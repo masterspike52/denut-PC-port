@@ -1,0 +1,295 @@
+== XuiHtmlElement
+#27914 unk04 flags
+#27915 unk08 parent
+#27916 unk0C firstChild
+#27917 unk10 lastChild
+#27918 unk14 next
+#27919 unk18 previous
+#27920 unk1C documentText
+#27921 unk20 textStart
+#27922 unk24 textEnd
+#27923 unk2C style
+#27924 unk30 x
+#27925 unk34 y
+#27926 unk38 width
+#27927 unk3C height
+#27928 unk40 measuredWidth
+#27929 unk44 measuredHeight
+#27930 unk50 descent
+#27931 unk54 contentHeight
+#27932 unk58 scroll
+#27933 unk64 rest
+#27934 unk68 font
+#27935 unk6C skippedSpaces
+
+== XuiHtmlTextData and XuiHtmlCharBounds
+#27936 dword_82DA8D10 g_xuiHtmlControlClass
+#27937 dword_82DA8D14 g_xuiHtmlPresenterClass
+#27938 dword_82DA8D18 g_xuiHtmlElementClass
+#27939 unk00 object
+#27940 unk0C document
+#27941 unk64 needsLayout
+#27942 unk68 stylesMade
+#27943 unk6C teletypeCount
+#27944 unk70 text
+#27945 unk74 association
+#27946 unk78 parentControl
+#27947 unk00 character
+#27948 unk04 left
+#27949 unk08 top
+#27950 unk0C right
+#27951 unk10 bottom
+
+== XuiHtmlControlData
+#27952 unk00 object
+#27953 unk08 presenter
+#27954 unk0C presenterData
+#27955 unk10 scrollMode
+#27956 unk14 scroll
+#27957 unk18 scrollTarget
+#27958 unk1C maxScroll
+#27959 unk20 direction
+#27960 unk24 scrollUpState
+#27961 unk28 scrollDownState
+#27962 unk2C scrollUp
+#27963 unk30 scrollDown
+#27964 unk34 scrollBar
+#27965 unk38 isKeyHeld
+#27966 unk3C viewWidth
+#27967 unk40 viewHeight
+#27968 unk44 textHeight
+#27969 unk48 scrollStart
+#27970 unk4C scrollStartTime
+#27971 unk50 repeatsWhileHeld
+#27972 unk54 lineHeight
+#27973 unk64 teletypeCount
+#27974 unk68 scrollTime
+#27975 unk6C scrollPosition
+#27976 unk70 scrollSpeed
+#27977 unk74 scrollBaseSpeed
+#27978 unk78 scrollAcceleration
+#27979 unk7C scrollMaxSpeed
+
+== Line and Flow
+#27980 unk00 nextX
+#27981 unk04 maxWidth
+#27982 unk08 tallestHeight
+#27983 unk0C tallestDescent
+#27984 unk10 tallest
+#27985 unk14 height
+#27986 unk1C elements
+#27987 unk38 flow
+#27988 unk3C breakElement
+#27989 unk40 breakCharacter
+#27990 unk44 breakWidth
+#27991 unk48 lastCharacter
+#27992 unk00 lines
+#27993 unk1C currentLine
+#27994 unk24 lineTop
+#27995 unk28 area
+#27996 unk3C height
+#27997 unk40 context
+
+== the scroll end, common list and scroll bar
+#27998 unk00 object
+#27999 unk04 direction
+#28000 unk08 state
+#28001 unk00 object
+#28002 unk04 itemsText
+#28003 unk08 itemsImage
+#28004 unk0C itemsNavPath
+#28005 unk00 object
+#28006 unk04 direction
+#28007 unk18 total
+#28008 unk1C firstInView
+#28009 unk20 inViewCount
+#28010 unk24 minThumbSize
+#28011 unk28 body
+#28012 unk2C thumb
+
+== messages
+#28013 dword_82DA3488 g_xuiElementClass
+#28014 unk00 x
+#28015 unk04 y
+#28016 unk08 isInside
+#28017 unk00 hasParent
+#28018 unk04 oldParent
+#28019 unk08 newParent
+#28020 unk00 oldWidth
+#28021 unk04 oldHeight
+#28022 unk08 newWidth
+#28023 unk0C newHeight
+#28024 unk00 otherElement
+#28025 unk04 user
+#28026 unk00 child
+#28027 unk04 answer
+#28028 unk00 key
+#28029 unk04 character
+#28030 unk08 flags
+#28031 unk0C user
+#28032 unk00 character
+#28033 unk04 flags
+#28034 unk08 user
+
+== XuiClassRecord
+#28035 unk04 name
+#28036 unk08 baseName
+#28037 unk10 objectProc
+#28038 unk14 create
+#28039 unk18 destroy
+#28040 unk1C properties
+#28041 unk20 propertyCount
+#28042 unk28 base
+#28043 unk2C firstPropertyId
+#28044 unk34 useCount
+#28045 dword_82DA8F64 g_xuiTextClass
+#28046 dword_82DA8F74 g_xuiSceneClass
+#28047 dword_82DA8F9C g_xuiTransitionClass
+
+== XuiObjectRecord
+#28048 unk00 handle
+#28049 unk04 base
+#28050 unk08 derived
+#28051 unk0C outer
+#28052 unk10 messageDepth
+#28053 unk14 flags
+#28054 unk18 objectClass
+#28055 unk1C objectProc
+#28056 unk20 instance
+#28057 unk00 getDefinitions
+
+== XuiElementData
+#28058 unk00 object
+#28059 unk04 id
+#28060 unk08 loadNumber
+#28061 unk0C width
+#28062 unk10 height
+#28063 unk14 opacity
+#28064 unk18 firstChild
+#28065 unk1C lastChild
+#28066 unk20 next
+#28067 unk24 previous
+#28068 unk28 parent
+#28069 unk2C firstEffect
+#28070 unk30 position
+#28071 unk3C scale
+#28072 unk48 rotation
+#28073 unk58 pivot
+#28074 unk64 localMatrix
+#28075 unkA4 worldMatrix
+#28076 unkE4 timeline
+#28077 unkE8 anchor
+#28078 unkEC blendMode
+#28079 unkF0 flags
+#28080 unkF4 renderTarget
+#28081 unkF8 basePosition
+#28082 unk104 baseWidth
+#28083 unk108 baseHeight
+#28084 unk10C baseParentWidth
+#28085 unk110 baseParentHeight
+#28086 unk114 baseScaleX
+#28087 unk118 baseScaleY
+
+== XuiRenderSavedState
+#28088 unk00 colour
+#28089 unk04 blendMode
+#28090 unk08 channels
+#28091 unk0C clipPlanes
+
+== XuiTextPresenterData
+#28092 unk00 object
+#28093 unk04 textColour
+#28094 unk08 shadowColour
+#28095 unk0C pointSize
+#28096 unk10 fontName
+#28097 unk14 font
+#28098 unk18 textStyle
+#28099 unk1C lineSpacing
+#28100 unk20 fontSize
+#28101 unk24 parentControl
+#28102 unk28 association
+
+== XuiImageData
+#28103 unk00 object
+#28104 unk04 imagePath
+#28105 unk08 sizeMode
+#28106 unk0C needsPlacement
+#28107 unk10 imageRect
+#28108 unk60 objectScale
+#28109 unk6C objectPosition
+#28110 unk78 shownKind
+#28111 unk7C source
+#28112 unk84 brushFlags
+#28113 unk88 image
+#28114 unk8C parentControl
+#28115 unk90 association
+#28116 unk98 brushMatrix
+
+== XuiNineGridData
+#28117 unk00 object
+#28118 unk04 flags
+#28119 unk08 textureFileName
+#28120 unk0C leftOffset
+#28121 unk10 topOffset
+#28122 unk14 rightOffset
+#28123 unk18 bottomOffset
+#28124 unk1C brush
+#28125 unk20 hidesCenter
+#28126 unk24 vertices
+
+== rendering
+#28127 unk clearColour
+#28128 unk18 -
+#28129 unk -
+#28130 unk ignoresHeight
+#28131 unkA0 clearColour
+
+== XuiSceneData
+#28132 unk00 object
+#28133 unk04 defaultFocus
+#28134 unk08 currentControl
+#28135 unk0C unfocusedInputControls
+#28136 unk18 basePath
+#28137 unk1C visualPrefix
+#28138 unk20 backScene
+#28139 unk24 otherScene
+#28140 unk28 transFrom
+#28141 unk2C transTo
+#28142 unk30 transBackFrom
+#28143 unk34 transBackTo
+#28144 unk38 flags
+#28145 unk3C interruptTransitions
+#28146 unk40 transitionKind
+#28147 unk44 transitionMode
+// the numbers its transition frames' names end with
+#28148 unk48 sourceTransition
+#28149 unk4C destinationTransition
+#28150 unk50 nextTabIndex
+
+== XuiTransitionInstance and a class with a handle only
+#28151 unk00 object
+#28152 unk04 mode
+#28153 unk08 kind
+#28154 unk1C savedPivot
+#28155 unk00 object
+
+== OwnedTypeface
+#28156 unk08 reserved
+#28157 unk10 fallback
+#28158 unk0C baselineAdjust
+
+== XuiVideoData
+#28159 unk00 object
+#28160 unk04 filePath
+#28161 unk0C flags
+#28162 unk10 sizeMode
+#28163 unk14 textures
+#28164 unk2C texturesMade
+#28165 unk30 needsPlacement
+#28166 unk34 shownTextures
+#28167 unk38 width
+#28168 unk3C height
+#28169 unk4C player
+#28170 unk50 shownRect
+#28171 unk60 volume
+#28172 unk64 isMuted

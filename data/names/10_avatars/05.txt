@@ -1,0 +1,349 @@
+== EntityAvatarShowDownTownJiggyBankParams
+#18610 unk1C0 bankedTypeName
+#18611 unk200 reachRadius
+#18612 unk204 reachDepth
+#18613 unk208 bankDistance
+#18614 unk20C maxShownJiggies
+#18615 unk210 jiggyAsset
+#18616 unk214 digitModels
+#18617 unk23C boltHeadJiggies
+#18618 unk3C4 boltHeadCutscene
+#18619 unk3C8 boltHeadLockedScript
+#18620 unk3CC boltHeadScript
+#18621 unk3D0 boltHeadFlagName
+#18622 unk410 endingCutscene
+#18623 unk00 boltHeadId
+#18624 unk01 jiggyFlagName
+
+== JiggyBankPulled
+#18625 unk00 jiggy
+#18626 unk04 timeLeft
+#18627 unk08 wasMoved
+#18628 unk0C previousFilterInfo
+#18629 unk10 isPulled
+
+== JiggyBankBody
+#18630 unk00 body
+#18631 unk10 transform
+#18632 unk50 effects
+
+== EntityAvatarShowDownTownJiggyBank_Slot12
+#18633 unk localPlayers
+
+== UsesStr_JiggyBank_helper_825489B8
+#18634 unk9C friction
+#18635 unkA0 restitution
+
+== EntityAvatarSphereDock_util_82548688
+#18636 unk9C friction
+#18637 unkA0 restitution
+
+== EntityAvatarShowDownTownFlagParams
+#18638 unk1C0 gameFlagName
+
+== EntityAvatarShowDownTownLockupParams
+#18639 unk200 minjoDialog
+
+== EntityAvatarShowDownTownLOGsPalaceParams::(unnamed)
+#18640 unk00 gameFlagName
+#18641 unk40 objectAsset
+#18642 unk44 enoughJiggiesDialog
+#18643 unk48 requiredJiggies
+
+== EntityAvatarShowDownTownLOGsPalaceParams
+#18644 unk1C0 stages
+
+== EntityAvatarShowDownTownJigOVendParams
+#18645 unk200 counterName
+#18646 unk240 jiggyLifetime
+#18647 unk244 jiggySpeed
+#18648 unk248 jiggyAsset
+#18649 unk24C digitModels
+#18650 unk274 modelTexture
+#18651 unk278 readyCutscene
+#18652 unk27C readyFlagName
+#18653 unk2BC heldScript
+#18654 unk2C0 heldFlagName
+#18655 unk300 nearDistance
+#18656 unk304 nearScript
+#18657 unk308 nearFlagName
+
+== JigOVendJiggy
+#18658 unk00 jiggy
+#18659 unk04 outTime
+#18660 unk08 leavingTime
+#18661 unk0C isOut
+#18662 unk0D isLeaving
+#18663 unk0E isFullSize
+#18664 unk0F isHalfSize
+#18665 unk10 collides
+#18666 unk11 isBanked
+
+== EntityAvatarShowDownTownJigOVend_Slot12
+#18667 unk localPlayers
+
+== EntityAvatarActorGeneratorParams
+#18668 unk1C0 maxActors
+#18669 unk1C4 replacesGone
+#18670 unk1C8 -
+#18671 unk1CC firstDelay
+#18672 unk1D0 spawnInterval
+#18673 unk1D4 spawnIntervalVariation
+#18674 unk1D8 waitsForObject
+#18675 unk1DC awaitedTypeName
+#18676 unk21C awaitedDistance
+#18677 unk220 awaitsOnlyFirst
+#18678 unk224 waitsForCounter
+#18679 unk228 counterName
+#18680 unk268 counterTarget
+#18681 unk26C actorAsset
+#18682 unk270 actorExtraAsset
+#18683 unk274 picksFromList
+#18684 unk278 actorListAsset
+#18685 unk27C droneActionName
+#18686 unk2BC appearance
+#18687 unk2D8 push
+#18688 unk2E4 pushVariation
+#18689 unk2E8 maxPushTurn
+#18690 unk2EC blockerHeight
+#18691 unk2F0 blockerRadius
+#18692 unk2F4 minBlockerInterval
+#18693 unk2F8 maxBlockerInterval
+
+== EntityAvatarShowDownTownPoliceSpawnerParams
+#18694 unk2FC -
+#18695 unk300 timesOfDay
+
+== EntityAvatarShowDownTownPoliceSpawner_GetClass_callback_helper_822EE8D0
+#18696 unk extraAsset
+
+== EntityAvatarShowDownTownSafeHouseParams
+#18697 unk1C0 openFlagName
+#18698 unk200 unlockFlagName
+#18699 unk240 progressBit
+#18700 unk244 numberCounterName
+#18701 unk284 openCutscene
+#18702 unk288 lockedDialog
+#18703 unk28C numberDialog
+
+== MessageJiggyDisintegrate
+#18704 unk04 jiggy
+
+== MakeBody
+#18705 unk9C friction
+#18706 unkA0 restitution
+
+== MessageLockupMinjo
+#18707 unk04 isLockedUp
+#18708 unk08 isForced
+
+== MessageSetJinjoStatus
+#18709 unk08 status
+
+== MessageGetSphereDock (avatars_showdown_town_logs_palace.cpp)
+#18710 unk04 gameFlag
+#18711 unk08 dock
+
+== Class82001928
+#18712 Class82001928 PalaceLogPortrait
+#18713 unk50 palace
+#18714 unk54 texture
+#18715 unk58 actorType
+#18716 unk5C -
+#18717 unk60 view
+#18718 unkA0 projection
+#18719 unkE0 isDone
+#18720 unkE4 -
+#18721 unkF0 slotValues
+
+== Class82001928::Values
+#18722 unk00 modelEntry
+#18723 unk60 centre
+#18724 unk70 radius
+#18725 unk74 entryCount
+
+== MessageRegisterSpawnPoint
+#18726 unk04 spawner
+#18727 unk08 isAnswered
+
+== EntityAvatarShowDownTownPoliceSpawner_GetClass_callback_helper_822EE488
+#18728 unk extraAsset
+#18729 unk5 -
+
+== Class821155D8
+#18730 Class821155D8 BasketballHoopAction
+
+== EntityAvatarSpiralMountainDumpsterParams
+#18731 unk1C0 boxSize
+#18732 unk1CC wantedTypeName
+#18733 unk20C maxSpeed
+
+== EntityAvatarSpiralMountainDumpster
+#18734 unkAC0 box
+#18735 unkB94 wantedType
+#18736 unkB98 maxSpeed
+#18737 unkBA0 boxSize
+#18738 unkBB0 hasObject
+
+== EntityAvatarSpiralMountainHoneyCombParams
+#18739 unk1C0 propsParams
+#18740 unk2AC spinSpeed
+
+== EntityAvatarSpiralMountainHoneyComb
+#18741 unkBC0 spinSpeed
+#18742 unkBD0 startPosition
+#18743 unkBE0 vortex
+#18744 unkBE4 isSpinning
+#18745 unkBE8 wasTouched
+#18746 unkBEC effects
+
+== EntityAvatarTerroriumButtonParams
+#18747 unk1C0 spawnedAsset
+#18748 unk1C4 stayInTime
+#18749 unk1C8 travel
+#18750 unk1CC switchId
+#18751 unk1D0 tellsOnlySpawned
+#18752 unk1D4 requiredPush
+
+== EntityAvatarTerroriumFloatberrySeedParams
+#18753 unk1C0 initialState
+#18754 unk1C4 startsHot
+#18755 unk1C8 waterChangeTime
+#18756 unk1CC liquidHitChangeTime
+#18757 unk1D0 flamesChangeTime
+#18758 unk1D4 breathChangeTime
+#18759 unk1D8 burnOutTime
+#18760 unk1DC selfHeatTime
+#18761 unk1E0 recoverTime
+#18762 unk1E4 -
+#18763 unk1E8 -
+#18764 unk1EC -
+#18765 unk1F0 -
+#18766 unk1F4 coldScale
+#18767 unk1F8 hotScale
+#18768 unk1FC -
+#18769 unk200 endsWhenCold
+#18770 unk204 isDoneWhenHot
+#18771 unk208 staysOnceCollected
+#18772 unk20C floatHeight
+#18773 unk210 floatHeightRange
+#18774 unk214 freeingDamage
+
+== EntityAvatarTerroriumFlowerHeadParams
+#18775 unk1C0 openDelay
+
+== EntityAvatarTerroriumFungusBallParams
+#18776 unk1C0 startsActive
+#18777 unk1C4 -
+#18778 unk1C8 -
+#18779 unk1CC maxAddedMass
+#18780 unk1D0 maxMassHeight
+#18781 unk1D4 burstHeight
+
+== EntityAvatarTerroriumLiquidSquirterParams
+#18782 unk1C0 -
+#18783 unk1C4 -
+#18784 unk204 switchId
+
+== EntityAvatarTerroriumMudMonsterParams
+#18785 unk1FC landAnimation
+#18786 unk200 waterAnimation
+
+== EntityAvatarTerroriumRotatorParams
+#18787 unk1C0 turnSpeed
+
+== globals of src/game/avatars_world_of_sport.cpp
+#18788 flt_82E10068 s_minWobble
+#18789 flt_82E1006C s_maxWobble
+#18790 flt_82E10070 s_wobblePeriod
+#18791 flt_82E10074 s_wobbleTime
+#18792 flt_82E10078 s_upwardSpeedShare
+#18793 flt_82E1007C s_sidewaysSpeedShare
+#18794 flt_82E10080 s_bounceImpulse
+#18795 dword_82E10084 s_scalesByMass
+#18796 dword_82E10088 s_pushesCentre
+#18797 dword_82E1008C kHoldsActuator
+#18798 flt_82E10090 s_ignoreTime
+
+== WorldMessageFallenOver
+#18799 unk04 fallen
+
+== WorldMessageBoltHeadActivated
+#18800 unk04 turnCount
+#18801 unk08 boltHeadId
+#18802 unk0C canTurnAgain
+#18803 unk10 releasesTurner
+#18804 unk14 keepsHold
+
+== WorldMessageLastContactID
+#18805 unk04 isAnswered
+#18806 unk08 player
+
+== EntityAvatarBallParams
+#18807 unk1C0 makesNoBody
+#18808 unk1C4 usesModelRadius
+#18809 unk1C8 radius
+#18810 unk1CC angularDamping
+#18811 unk1D0 isInObjectGrid
+#18812 unk1D4 isBodyCentred
+#18813 unk1D8 restLinearDamping
+#18814 unk1DC dampedSpeed
+#18815 unk1E0 waterDrag
+#18816 unk1E4 hoversUntilTouched
+#18817 unk1E8 floatsAtHeight
+#18818 unk1EC floatHeight
+#18819 unk1F0 floatDistance
+#18820 unk1F4 floatSpeed
+#18821 unk1F8 floatTime
+
+== EntityAvatarWorldOfSportBallCoverParams
+#18822 unk1C0 bounceCue
+#18823 unk1C4 bounceInterval
+#18824 unk1C8 -
+#18825 unk1CC minWobble
+#18826 unk1D0 maxWobble
+#18827 unk1D4 wobblePeriod
+#18828 unk1D8 wobbleTime
+#18829 unk1DC upwardSpeedShare
+#18830 unk1E0 sidewaysSpeedShare
+#18831 unk1E4 bounceImpulse
+#18832 unk1E8 scalesByMass
+#18833 unk1EC pushesCentre
+#18834 unk1F4 ignoreTime
+
+== WorldOfSportBallCoverEntry
+#18835 unk00 ball
+#18836 unk04 ignoreTimeLeft
+#18837 unk08 holdsActuator
+
+== EntityAvatarWorldOfSportDartboardPlatformParams
+#18838 unk1C0 moveTime
+#18839 unk1C4 platformRise
+#18840 unk1C8 wreathRise
+#18841 unk1CC fullRise
+#18842 unk1D0 maxTip
+#18843 unk1D4 platformChallengeGroups
+#18844 unk1D8 wreathChallengeGroups
+#18845 unk1DC fullChallengeGroups
+#18846 unk1E0 standInAsset
+#18847 unk1E4 raisedAsset
+
+== WorldOfSportDartboardPart
+#18848 unk00 part
+#18849 unk10 startRotation
+#18850 unk20 startTransform
+#18851 unk60 inverseStartTransform
+#18852 unkA0 isPlatform
+#18853 unkA4 followsPlatform
+#18854 unkA8 usesBodyTransform
+#18855 unkC0 statePositions
+
+== EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPart
+#18856 unkA0 isPlatform
+#18857 unkA4 followsPlatform
+#18858 unkA8 usesBodyTransform
+
+== EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPartsByName
+#18859 unkA0 isPlatform
+#18860 unkA4 followsPlatform
+#18861 unkA8 usesBodyTransform

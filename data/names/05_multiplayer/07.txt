@@ -1,0 +1,264 @@
+== NetMachineFields
+#9301 Struct82D99B5C_11E4_4C NetMachineFields
+#9302 unkA4_ migrationStateField
+#9303 unkE8_ migrationSessionField
+#9304 unk12C machine
+#9305 unk130_ sessionField
+#9306 unk168_ stateOrInfoField
+#9307 unk1A0_ seedOrTimeField
+#9308 unk1D8_ isInCarparkField
+#9309 unkA4 migrationState
+#9310 unkE8 migrationSession
+#9311 unk130 session
+#9312 unk168 stateOrInfo
+#9313 unk1A0 seedOrTime
+#9314 unk1D8 isInCarpark
+
+== HostMigration
+#9315 Struct82D99B5C_11E4_74 HostMigration
+#9316 unk08 stateTime
+#9317 unk10 heirKey
+#9318 unk14 party
+#9319 unk18 machine
+#9320 unk1C hostLeft
+
+== NetMachine
+#9321 Class82163F38_AC MachineLinkStatus
+#9322 unk00 machineKey
+#9323 unk04 isReached
+#9324 unk08 count
+#9325 unk04 state
+#9326 unk08 peerSlot
+#9327 unk0C key
+#9328 unk10 playerCount
+#9329 unk14 lastHeardTime
+#9330 unk18 lastReportTime
+#9331 unk1C lastAckTime
+#9332 unk20 -
+#9333 unk24 isHost
+#9334 unk25 isLeaveAcked
+#9335 unk28 peerId
+#9336 unk2C name
+#9337 unk48 fieldScope
+#9338 unk4C fields
+#9339 unk50 party
+#9340 unk54 players
+#9341 unk74 hostMigration
+#9342 unk74_ address
+#9343 unk98 linkState
+#9344 unk9C linkStateTime
+#9345 unkA0 fieldsSentTime
+#9346 unkA4 isConnectionOk
+#9347 unkA5 wasQueried
+#9348 unkA6 isReachable
+#9349 unkA7 hasMachineStatuses
+#9350 unkA8 load
+#9351 unkAC machineStatuses
+#9352 unkC4 pickCount
+#9353 unkC8 isTimeoutHandled
+#9354 unkC9 awaitsActivation
+#9355 unkCA isLossReported
+#9356 unkCB isReconnecting
+#9357 unkCC reconnectTries
+#9358 unkD0 lastReconnectTime
+#9359 unkD8 lastPingTime
+#9360 unkE0 lastQueryReplyTime
+#9361 Class821646A0 RemoteNetMachine
+#9362 Class821644CC LocalNetMachine
+
+== PartyClock
+#9363 Struct82D99B5C_1240 PartyClock
+#9364 unk08 party
+#9365 unk10 lastAskTime
+#9366 unk18 isSynced
+#9367 unk20 offset
+#9368 unk28 pendingCorrection
+#9369 unk30 lastFoldTime
+#9370 unk38 lastTime
+
+== SessionArbitration
+#9371 Struct82D99B5C_F0_18 ArbitrationMachine
+#9372 unk00 machineKey
+#9373 unk04 isSettled
+#9374 unk05 isRegistered
+#9375 Struct82D99B5C_F0 SessionArbitration
+#9376 unk08 party
+#9377 unk0C state
+#9378 unk10 stateTime
+#9379 unk18 machines
+#9380 Class8216529C PartyGlobalObject
+
+== Codecs
+#9381 Struct82D99B5C_1280 NetFieldCodec
+#9382 unk04 scopeKind
+#9383 unk08 indexBits
+#9384 unk isDone
+#9385 unk asHtml
+#9386 Class82165DDC MachineFieldCodec
+#9387 unk isDone
+#9388 Class82165E14 ObjectFieldCodec
+#9389 Struct82D99B5C_12CC DeletedNetObject
+#9390 unk00 time
+#9391 unk04 key
+
+== Voice
+#9392 Class82165E8C_0C_04 PartyVoicePacket
+#9393 unk04 userIndex
+#9394 unk08 bytes
+#9395 Class82165E8C_0C VoiceTarget
+#9396 unk00 machine
+#9397 unk04 packets
+#9398 Class82165E8C VoiceRouteMachine
+#9399 unk04 machine
+#9400 unk08 targetCount
+#9401 unk0C targets
+#9402 unk04 party
+#9403 unk08 kind
+#9404 unk0C machines
+#9405 unk24 name
+
+== Messages
+#9406 unk50 senderSlot
+#9407 unk54 routeKind
+#9408 unk58 packets
+#9409 unk50 isRequest
+#9410 unk58 requestTime
+#9411 unk60 replyArrivalTime
+#9412 unk68 requestArrivalTime
+#9413 unk78 hostTime
+#9414 unk50 syncType
+#9415 unk54 address
+#9416 unk78 peerSlot
+#9417 unk7C machineKey
+#9418 unk80 isConnected
+#9419 unk84 playerCount
+#9420 unk88 machineName
+#9421 unk50 isVersionMatched
+#9422 unk54 protocolVersion
+#9423 unk58 localPlayers
+#9424 unk5C totalPlayers
+#9425 unk60 heldSlotId
+#9426 unk68 joinNumber
+#9427 unk70 joinerParty
+#9428 unk74 hostParty
+#9429 unk78 joinerName
+#9430 unk94 constantFlags
+#9431 unk95 variableFlags
+#9432 unk96 isForced
+#9433 unk96 isForced
+#9434 Class821645F8 JoinerObjectList
+#9435 unk04 entries
+#9436 unk1C peerSlot
+#9437 unk00 classId
+#9438 unk02 objectId
+#9439 unk50 hostSlot
+#9440 unk54 hostKey
+#9441 unk58 hostPlayers
+#9442 unk5C joinerSlot
+#9443 unk60 joinerKey
+#9444 unk64 response
+#9445 unk68 joinNumber
+#9446 unk70 heldSlotId
+#9447 unk74 hostName
+#9448 unk90 joinerObjects
+#9449 Class82166658 MachineKeysMsg
+#9450 unk50 requestType
+#9451 unk54 machineKeys
+#9452 unk50 queryType
+#9453 unk54 machines
+#9454 unk6C load
+#9455 unk50 errorType
+#9456 unk54 machineKey
+
+== Session lists and Live contexts
+#9457 Struct82D99B5C_160 HeldJoinSlot
+#9458 unk00 id
+#9459 unk04 takenTime
+#9460 Struct82D99B5C_194 PendingSessionPlayer
+#9461 unk00 xuid
+#9462 unk08 userIndex
+#9463 unk0C isLocal
+#9464 unk0D joins
+#9465 unk0E isPrivateSlot
+#9466 Struct82D99B5C_17C_04 LiveContextValue
+#9467 unk04 id
+#9468 unk08 name
+#9469 Struct82D99B5C_17C LiveContext
+#9470 unk04 values
+#9471 unk1C id
+#9472 unk20 name
+
+== FoundMatch
+#9473 unk08 contexts
+#9474 unk20 sessionId
+#9475 unk28 sessionKey
+#9476 unk38 host
+#9477 unk5C isLive
+#9478 unk60 foundTime
+#9479 unk68 matchNumber
+#9480 unk6C name
+#9481 unk88 party
+#9482 unk8C probe
+#9483 unk94 isProbed
+#9484 unk95 isWorthTrying
+#9485 unk96 hasConnected
+#9486 unk98 pingQuality
+#9487 unk9C isProbeAnswered
+#9488 unk9D constantFlags
+#9489 unk9E variableFlags
+#9490 unkA0 protocolVersion
+#9491 unkA4 roomScore
+#9492 unkA8 probeScore
+// always 1
+#9493 unkAC -
+#9494 unkB0 slots
+
+== MatchSearch
+#9495 unk now
+#9496 unk04 matches
+#9497 unk1C party
+#9498 unk20 searchNumber
+#9499 unk24 kind
+#9500 unk28 probeKind
+#9501 unk2C searchState
+#9502 unk30 maxMatches
+#9503 unk34 references
+#9504 unk60 checkValue
+#9505 unk00 search
+
+== PartyMover
+#9506 Struct82D99B5C_12F0 PartyMover
+#9507 unk08 state
+#9508 unk0C step
+#9509 unk10 stepTime
+#9510 unk14 leader
+#9511 unk18 follower
+#9512 unk1C joinUser
+#9513 unk20 isMoveWanted
+#9514 unk21 hasAnswer
+#9515 unk22 mayMove
+#9516 unk24 gameMode
+#9517 unk28 wasToldToGo
+#9518 unk30 joinTime
+#9519 unk38 moveField
+
+== PartyMatchProbes
+#9520 Struct82D99B5C_12F4_1C MatchProbe
+#9521 unk00 qosProbe
+#9522 unk08 matchNumber
+#9523 unk0C state
+#9524 unk10 quality
+#9525 unk14 host
+#9526 unk38 sessionId
+#9527 unk40 sessionKey
+#9528 Struct82D99B5C_12F4_04 MachineMatchProbes
+#9529 unk00 machineKey
+#9530 unk04 probes
+#9531 Struct82D99B5C_12F4 PartyMatchProbes
+#9532 unk04 remoteProbes
+#9533 unk1C localProbes
+#9534 unk34 party
+#9535 unk38 searchParty
+#9536 unk3C state
+#9537 unk40 stateTime
+#9538 unk usesPrivateSlot

@@ -1,0 +1,346 @@
+== globals of cutscene.cpp
+#15877 unk_82D9CA38 g_animEventTypes
+#15878 unk_82110FF8 kAnimEventSizes
+#15879 dword_82DE97D8 g_cutsceneActorParams
+#15880 unk_821060A0 kDefaultTint
+#15881 dword_82DF0C30 g_particleSpawnAttach
+#15882 unk_82E2B730 kActorOrigin
+#15883 dword_82E185F0 s_keepsCutsceneHeld
+
+== CutCamAssetKey
+#15884 unk00 position
+#15885 unk0C angles
+#15886 unk18 moveKind
+#15887 unk1C fov
+#15888 unk20 holdTime
+#15889 unk24 moveTime
+#15890 unk28 usesDepthOfField
+#15891 unk2C depthOfField
+
+== DataRef_82D9CB20
+#15892 unk34 offset
+#15893 unk28 decay
+
+== Cutscene_SpawnActors
+#15894 unk -
+#15895 unk2 cutsceneUpdates
+
+== Cutscene_CreateActor
+#15896 unk -
+
+== CutscenePlayer_Play
+#15897 unk blendsCameraKeys
+#15898 unk2 canSkip
+#15899 unk3 endsWhenDone
+
+== CutsceneEvent
+#15900 unk04 startTime
+#15901 unk08 endTime
+#15902 unk0C type
+
+== CutsceneEventState
+#15903 unk00 cues
+#15904 unk0C -
+#15905 unk10 activeEventValue
+
+== CutsceneActor
+#15906 unk10 entity
+#15907 unk14 events
+#15908 unk18 -
+#15909 unk1C skipsAnimation
+#15910 unk20 worldUpdates
+#15911 unk24 isSpawned
+#15912 unk28 spawnedEntity
+
+== Cutscene
+#15913 unk00 cameraOrigin
+#15914 unk10 cameraScale
+#15915 unk20 blendFromPosition
+#15916 unk30 blendFromRotation
+#15917 unk40 blendTimeLeft
+#15918 unk44 blendTime
+#15919 unk50 player
+#15920 unk54 cameraAngles
+#15921 unk60 events
+#15922 unk64 cameraIndex
+#15923 unk68 isCameraCut
+#15924 unk6C pad
+#15925 unk70 isSkipped
+#15926 unk74 showsSkipPrompt
+#15927 unk78 time
+#15928 unk7C previousTime
+#15929 unk80 cameraCutTime
+#15930 unk84 length
+#15931 unk88 timeStep
+#15932 unk8C asset
+#15933 unk90 actorCount
+#15934 unk94 actors
+#15935 unk98 avatar
+#15936 unkA0 eventState
+#15937 unkB4 lookAheadDistance
+#15938 unkB8 -
+#15939 unkBC valueCallback
+#15940 unkC0 valueContext
+#15941 unkC4 assetId
+#15942 unkC8 holdCount
+#15943 unkCC autoReleasesHold
+#15944 unkD0 releaseCallback
+#15945 unkD4 releaseContext
+#15946 unkD8 flags
+#15947 unkDC isHeldByDialog
+#15948 unkE0 seeksToEnd
+#15949 unkE4 seekTime
+#15950 unkE8 dialogId
+#15951 unkEC stopDialog
+#15952 unkF0 -
+
+== AnimEventType
+#15953 unk00 handler
+#15954 unk04 onLoad
+
+== Struct822D6408
+#15955 Struct822D6408 CutsceneCameraChannel
+#15956 unk00 keyCount
+#15957 unk04 length
+#15958 unk08 keys
+
+== CutsceneCamera
+#15959 unk04 channels
+
+== Dialog_Init
+#15960 unk popsWhenClosed
+#15961 unk2 holdsWorld
+
+== Common_util_823F0890
+#15962 unk3 popsWhenClosed
+#15963 unk4 ownScene
+#15964 unk6 holdsWorld
+#15965 unk7 skipIfQueued
+#15966 unk8 scene
+#15967 unk9 scene2
+
+== CharacterInfoRecord
+#15968 unk00 characterName
+#15969 unk40 objectTypeName
+#15970 unk80 dialogActorAsset
+
+== DialogPrepareMessage (dialog_update.cpp)
+#15971 unk08 elementId
+#15972 unk0C actorsMeet
+
+== entity_mind::SetDestination
+#15973 unk180 -
+
+== MindSteer
+#15974 unk00 position
+#15975 unk10 aimPoint
+#15976 unk20 toAimPoint
+#15977 unk30 pathPoint
+#15978 unk40 stepMove
+#15979 unk50 vehicle
+#15980 unk54 buggy
+#15981 unk58 vehicleKind
+#15982 unk5C speed
+#15983 unk60 aimYaw
+#15984 unk64 aimPitch
+#15985 unk68 movingYaw
+#15986 unk6C facingYaw
+#15987 unk70 yawError
+#15988 unk74 wantedHeight
+#15989 unk78 nextYaw
+#15990 unk7C turnDistance
+#15991 unk80 timeStep
+#15992 unk88 pathSpeedLimit
+#15993 unk8C speedScale
+#15994 unk90 gravity
+#15995 unk94 isOnPath
+
+== MindDrive
+#15996 unk00 vehicleKind
+#15997 unk08 turnSpeedLimit
+#15998 unk0C speedError
+#15999 unk10 speedErrorSum
+#16000 unk14 wantedSpeed
+#16001 unk18 throttle
+#16002 unk1C previousAimYaw
+#16003 unk20 movingYawError
+#16004 unk24 facingYawError
+#16005 unk28 previousAimPitch
+#16006 unk2C pitchError
+#16007 unk30 previousWantedHeight
+#16008 unk34 heightError
+#16009 unk38 heightErrorSum
+#16010 unk3C -
+#16011 unk40 -
+#16012 unk44 throttleGainPart
+#16013 unk48 throttleRatePart
+#16014 unk4C helicopterPitch
+#16015 unk50 helicopterGainPart
+#16016 unk54 helicopterRatePart
+#16017 unk58 stuckTime
+#16018 unk5C flippedTime
+#16019 unk60 wheelsOffTime
+#16020 unk64 offPathTime
+#16021 unk68 reverseTime
+#16022 unk6C jumpDelay
+#16023 unk70 obstacleDelay
+#16024 unk74 wantsOvertakeTime
+#16025 unk78 overtakeDelay
+#16026 unk7C overtakingTime
+#16027 unk80 isBraking
+#16028 unk84 isReversing
+
+== MindFlock
+#16029 unk00 groupKind
+#16030 unk04 lookAngle
+#16031 unk0C avoidDistance
+#16032 unk10 avoidStrength
+#16033 unk18 leaderCentreStrength
+#16034 unk20 followStrength
+#16035 unk28 speedWhenFaster
+#16036 unk2C speedWhenSlower
+
+== MindFlyParams
+#16037 unk00 minSpeed
+#16038 unk04 maxSpeed
+#16039 unk08 arriveDistance
+#16040 unk0C slowDistance
+#16041 unk10 allowsFloor
+#16042 unk14 fliesInGroup
+#16043 unk18 flockAsset
+
+== MindFlyState
+#16044 unk00 topSpeed
+#16045 unk08 flock
+
+== MarkerSearch
+#16046 unk00 kind
+#16047 unk04 minDistance
+#16048 unk08 maxDistance
+#16049 unk10 origin
+#16050 unk20 found
+
+== entityMindHuman_Slot7_helper_824FC028
+#16051 unkEB0 needsAmmo
+#16052 unkEAC needsFuel
+
+== EntityMindHuman
+#16053 unk1A0 -
+#16054 unk1A4 -
+
+== EntityMindHumanParams
+#16055 unkA8 -
+#16056 unkAC -
+
+== MindJumpParams
+#16057 unk00 boxSize
+#16058 unk0C stayTime
+#16059 unk10 countsInAir
+#16060 unk14 mayLeaveBox
+#16061 unk18 endFlagName
+#16062 unk58 keptFlagName
+
+== MindJumpState
+#16063 unk00 boxMin
+#16064 unk10 boxMax
+#16065 unk20 jumpCount
+#16066 unk24 buttonFrames
+#16067 unk28 timeInBox
+#16068 unk2C endFlag
+#16069 unk30 keptFlag
+
+== entityMindHuman_Slot7_helper_825FA288
+#16070 unk -
+
+== MindPathPoint
+#16071 unk00 position
+#16072 unk10 link
+
+== SetEnclosedAreaMessage (entity_mind_player.cpp)
+#16073 unk04 area
+
+== QueueDialog
+#16074 unk ownScene
+
+== Class82113AE8
+#16075 Class82113AE8 GravityGunBeam
+
+== EntityMindPlayer
+#16076 unk1A0 cameraShape
+#16077 unk1A4 enterIndicator
+#16078 unk1A8 editIndicator
+#16079 unk1AC attachIndicator
+#16080 unk1B0 climbPoleIndicator
+#16081 unk1B4 firstEditDialog
+#16082 unk1B8 firstRepairDialog
+#16083 unk1BC editor
+#16084 unk1C0 addToVehicle
+#16085 unk1C4 editedVehicle
+#16086 unk1C8 editBeam
+#16087 unk1CC editDelay
+#16088 unk1D0 seatFlags
+#16089 unk1D4 togglesGarage
+#16090 unk1D5 stopsLevelClock
+#16091 unk1D6 ranInteractiveGoal
+#16092 unk1D7 spawnsPickedVehicle
+#16093 unk1D8 showsMapAndHealth
+
+== EntityMindPlayerParams
+#16094 unkA8 cameraMode
+#16095 unkAC cameraSettings
+#16096 unkB4 enterIndicatorName
+#16097 unkF4 editIndicatorName
+#16098 unk134 attachIndicatorName
+#16099 unk174 climbPoleIndicatorName
+#16100 unk1B4 editorParams
+#16101 unk1E4 firstEditDialog
+#16102 unk1E8 firstRepairDialog
+#16103 unk1EC changeRefusedDialog
+
+== WorldMessageWeaponFire
+#16104 unk04 block
+#16105 unk08 vehicle
+#16106 unk0C skipsSelfHitTest
+#16107 unk10 skipsCanFireTest
+#16108 unk14 hasFired
+
+== WorldMessageWeaponAIParams
+#16109 unk04 hasAnswered
+#16110 unk08 pointsUp
+#16111 unk0C range
+#16112 unk10 angle
+
+== TargetListQuery
+#16113 unk00 entity
+#16114 unk04 -
+#16115 unk08 targets
+#16116 unk10 position
+#16117 unk20 radius
+#16118 unk24 kinds
+#16119 unk28 flags
+#16120 unk2C ownSideBits
+#16121 unk30 objectType
+#16122 unk34 limit
+
+== globals of entity_strategy.cpp
+#16123 unk_82E1A914 g_lastActionParams
+
+== Common_util_823AC3F0
+#16124 unk24 hidesPrompt
+#16125 unk28 talksInPlace
+#16126 unk20 talkAngle
+
+== Common_util_8239E390
+#16127 unk -
+#16128 unk2 ownSideBits
+
+== SendWithinRadius
+#16129 unk00 message
+#16130 unk10 point
+#16131 unk20 radiusSq
+
+== WorldMessageDespawn
+#16132 unk04 element
+#16133 unk08 limit
+#16134 unk0C despawnCount
+#16135 unk10 remainingCount

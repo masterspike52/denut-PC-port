@@ -1,0 +1,273 @@
+== Pause_PlayerList
+#30113 unk1C itemCount
+#30114 unk20 voiceIcon
+#30115 unk24 voiceSpeakingIcon
+#30116 unk28 muteIcon
+#30117 unk2C trueskillIcon
+#30118 unk30 listsParty
+#30119 unk34 entries
+
+== player_stats.cpp
+#30120 unk_82100658 kPlayerStatBounds
+
+== globals of player_storage.cpp
+#30121 dword_82DE9198 g_storageDatabasesInUse
+#30122 byte_82E18237 g_isDlcBundleLoaded
+#30123 byte_82E18238 g_isDlcCorrupt
+#30124 dword_82D9D3F0 g_corruptDlcPad
+#30125 dword_82D9D3EC g_storageSceneToClose
+#30126 byte_82E18234 g_isStoragePromptDone
+#30127 dword_82E28C4C g_pendingSaveLoads
+#30128 unk_82D8CDF4 g_saveDisplayName
+#30129 unk_82D8CCF4 g_saveLoadFailedText
+#30130 unk_8210828C kGamerSettingIds
+
+== SaveHeader
+#30131 unk04 isValid
+
+== parameters of player_storage.cpp
+// A profile has two devices: the one saves go on (0x14C to 0x154) and the one photos and the like do (0xE8 to 0xF0).
+#30132 unk fromSaveDatabase
+#30133 unk2 fromDlcDatabase
+#30134 unk3 reload
+#30135 unk forceSelector
+#30136 unk3 changesSaveDevice
+#30137 unk detachesSaveDevice
+#30138 unk saveData
+#30139 unk onSaveDevice
+#30140 unk inDlcDatabase
+#30141 unk fetchArg
+#30142 unk fetchArg
+#30143 unk fetchArg
+
+== globals of profiles.cpp
+#30144 dword_82D8CCF0 g_savesInFlight
+#30145 byte_82E1AA9A g_haveSignInsBeenPolled
+#30146 byte_82E1AA9B g_isSignOutPending
+#30147 byte_82E1AABA g_haveVoiceRightsChanged
+#30148 dword_82E1AAD0 g_nextProfileKey
+#30149 dword_82E1AAD4 g_systemListener
+#30150 qword_82E1AAD8 g_signOutStartTime
+#30151 dword_82E293BC g_allProfiles
+#30152 dword_82E293DC g_localProfiles
+#30153 dword_82E293FC g_aiProfiles
+#30154 dword_82E2941C g_remoteProfiles
+
+== Profile::Profile
+#30155 unk local
+#30156 unk2 ai
+#30157 unk3 pad
+#30158 unk4 multiplayer
+#30159 unk5 guest
+#30160 unk6 sponsor
+#30161 unk7 userContent
+#30162 unk8 profileViewing
+#30163 unk9 signedOut
+#30164 unk10 communicationsBlocked
+
+== Player::Player
+#30165 unk local
+#30166 unk2 ai
+#30167 unk3 pad
+#30168 unk4 multiplayer
+#30169 unk5 guest
+#30170 unk6 sponsor
+#30171 unk7 userContent
+#30172 unk8 profileViewing
+#30173 unk9 signedOut
+#30174 unk10 communicationsBlocked
+
+== Profile_CreateLocal
+#30175 unk address
+
+== ProfileVolatileData
+#30176 unk00 bitCount
+
+== Profile
+#30177 unk08 isLocal
+#30178 unk0C userName
+#30179 unk28 xuid
+#30180 unk30 netAddress
+#30181 unk54 profileKey
+#30182 unk58 isAlive
+#30183 unk59 isAI
+#30184 unk5C mutedXuids
+#30185 unk7C multiplayerPrivilege
+#30186 unk80 padIndex
+#30187 unk84 isGuest
+#30188 unk88 sponsorPad
+#30189 unk8C userContentPrivilege
+#30190 unk90 profileViewingPrivilege
+#30191 unk94 lacksCommunications
+#30192 unk95 remoteHasGamercard
+#30193 unk98 referenceCount
+#30194 unk9C skillGames
+#30195 unkB0 skillMu
+#30196 unkC4 skillSigma
+#30197 unkD8 hasRequestedSkill
+#30198 unkDC skillRequest
+#30199 unkE0 isSignedOut
+#30200 unkE1 -
+#30201 unkE8 contentDevice
+#30202 unkEC isContentDeviceReady
+#30203 unkF0 contentDatabase
+#30204 unkF4 hasAchievement41
+#30205 unkF8 gameEndTime
+#30206 unkFC team
+#30207 unk100 playerColour
+#30208 unk104 otherTitleSaves
+#30209 unk112 isBanned
+#30210 unk114 flags
+#30211 unk118 globalFlags
+#30212 unk11C volatileFlags
+#30213 unk120 -
+#30214 unk124 collectedNotes
+#30215 unk128 -
+#30216 unk12C -
+#30217 unk130 progressFlags
+#30218 unk134 counters
+#30219 unk138 canSave
+#30220 unk13C firstUnsavedTime
+#30221 unk140 lastProgressTime
+#30222 unk144 hasUnsavedProgress
+#30223 unk145 hasBackupToWrite
+#30224 unk148 backupSave
+#30225 unk14C saveDevice
+#30226 unk150 isSaveDeviceReady
+#30227 unk154 saveDatabase
+#30228 unk158 dlcDatabase
+#30229 unk15C dlcDevice
+#30230 unk160 isDlcReady
+#30231 unk164 enumeratedAchievements
+#30232 unk168 enumerationBufferSize
+#30233 unk16C enumerationBuffer
+#30234 unk170 enumerationOverlapped
+#30235 unk18C enumerator
+#30236 unk190 liveListener
+#30237 unk194 needsStorageCheck
+#30238 unk195 asksAboutExistingSave
+#30239 unk196 isSaveDeviceSettled
+
+== PlayerSaveRequest
+#30240 unk00 callback
+#30241 unk04 context
+#30242 unk08 profile
+#30243 unk0C waitingScene
+#30244 unk10 forceSelector
+#30245 unk14 changesSaveDevice
+#30246 unk18 mountsRunning
+#30247 unk1C isAfterDeviceRemoval
+
+== SaveLoadRequest
+#30248 unk00 isFinished
+#30249 unk04 profile
+#30250 unk08 saveData
+#30251 unk0C saveSize
+#30252 unk10 slot
+#30253 unk14 loadingBox
+#30254 unk18 callback
+#30255 unk1C context
+
+== the save's copy
+#30256 Struct824E9330 SaveBackup
+#30257 unk00 profile
+#30258 unk04 saveCopy
+
+== save queue
+#30259 dword_82DE8988 g_saveJob
+#30260 dword_82E187F8 -
+#30261 unk_82E187FC g_saveRequests
+#30262 dword_82E1989C g_isSaveRequestRunning
+#30263 unk forceSelector
+#30264 unk2 changesSaveDevice
+#30265 unk00 isQueued
+#30266 unk04 isStarted
+#30267 unk08 profile
+#30268 unk0C forceSelector // XCONTENTFLAG_FORCE_SHOW_UI
+#30269 unk10 callbacks
+#30270 unk110 callbackArgs
+#30271 unk210 changesSaveDevice
+#30272 unk00 overlapped
+#30273 unk1C profile
+#30274 unk20 contentType
+#30275 unk24 contentFlags
+#30276 unk28 requestedBytes
+#30277 unk30 deviceOut
+
+== globals of settings_menus.cpp
+#30278 dword_82E10270 g_audioSettingsClass
+#30279 dword_82E1026C g_audioSettingsBaseClass
+#30280 dword_82E10298 g_controlSettingsClass
+#30281 dword_82E10294 g_controlSettingsBaseClass
+#30282 dword_82E102A0 g_displaySettingsClass
+#30283 dword_82E1029C g_displaySettingsBaseClass
+#30284 dword_82E102A8 g_fakePauseScreenClass
+#30285 dword_82E102A4 g_fakePauseScreenBaseClass
+
+== SettingsParams
+#30286 unk00 buttonBarScene
+#30287 unk04 backLabel
+#30288 unk08 hidesBigFont
+
+== AudioSettings
+#30289 unkC0 speechVolumeSlider
+#30290 unkC4 sfxVolumeSlider
+#30291 unkC8 musicVolumeSlider
+#30292 unkCC movingSlider
+#30293 unkD4 isMovingSlider
+#30294 unkD8 buttonBarScene
+#30295 unkDC backLabel
+#30296 unkE0 speechSpeaker
+#30297 unkE4 speechCue
+
+== ControlSettings
+#30298 unk1C itemCount
+#30299 unk20 playerSlot
+
+== DisplaySettingsScene
+#30300 unk -
+#30301 unkC0 brightnessSlider
+#30302 unkC4 contrastSlider
+#30303 unkC8 movingSlider
+#30304 unkCC bigFontButton
+#30305 unkD0 tick
+#30306 unkD4 tickBox
+#30307 unkD8 aButton
+#30308 unkDC isMovingSlider
+#30309 unkE0 buttonBarScene
+#30310 unkE4 backLabel
+#30311 unkE8 hidesBigFont
+#30312 unkEC isBigFontOn
+
+== FakePauseScreen
+#30313 unkC0 captionText
+#30314 unkC4 frontendText
+
+== globals of start_menu.cpp
+#30315 dword_82E1A0BC g_startMenuScene
+#30316 byte_82E19E2F g_isOnlineAwaitingSignIn
+#30317 dword_82D8F748 g_hasStartMenuPageMoved
+#30318 dword_82E1A8F8 g_startScreen
+#30319 dword_82E10580 g_startMenuClass
+#30320 dword_82E1057C g_startMenuBaseClass
+#30321 dword_82E10578 g_startMenuToolBarListClass
+#30322 dword_82E10574 g_startMenuToolBarListBaseClass
+#30323 dword_82E10598 g_singlePlayerListClass
+#30324 dword_82E10594 g_singlePlayerListBaseClass
+#30325 dword_82E10588 g_multiplayerListClass
+#30326 dword_82E10584 g_multiplayerListBaseClass
+#30327 dword_82E10590 g_startMenuPhotosListClass
+#30328 dword_82E1058C g_startMenuPhotosListBaseClass
+
+== AlbumSceneParams in start_menu.cpp
+#30329 unk00 onClosed
+#30330 unk04 context
+#30331 unk08 picksEntry
+#30332 unk0C pickedEntry
+
+== PartyFriend and PartyFriends
+#30333 unk00 xuid
+#30334 unk20 titleId
+#30335 unk28 sessionInfo
+#30336 unk00 friendCount
+#30337 unk08 friends

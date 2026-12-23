@@ -1,0 +1,203 @@
+== Struct82395370_Block, VehicleBlock (06_network/01)
+#23530 unk30 joinedPointCount
+#23531 unk34_array pointList
+#23532 unk34 points
+#23533 unk38 pointsEnd
+#23534 unk50 localTransform
+#23535 unk90 transform
+#23536 unkD0 boxCentre
+#23537 unkE0 boxMin
+#23538 unkE4 boxMax
+#23539 unkE8 boxReach
+#23540 unkEC cell
+#23541 unkF0 turn
+#23542 unkF4_array cellList
+#23543 unkF4 cells
+#23544 unkF8 cellsEnd
+#23545 unk110 mirrorTurnX
+#23546 unk114 mirrorTurnY
+#23547 unk118 mirrorTurnZ
+#23548 unk120 shape
+#23549 unk124 -
+#23550 unk128 shapeKind
+#23551 unk12C shapeCopies
+#23552 unk130 -
+#23553 unk140 massProperties
+#23554 unk190 shapeTransform
+#23555 unk1D0 shapeAsset
+#23556 unk1D4 firstShapeIndex
+#23557 unk1D8 shapeModelValues
+#23558 unk220 shapesAreHeld
+#23559 unk224 usesFoldedPhantom
+#23560 unk228 foldedPhantom
+#23561 unk230 editorFlags
+#23562 unk234 carriedCount
+#23563 unk238 isChecked
+#23564 unk23C ignoresTurn
+#23565 unk240 setting
+#23566 unk250 leftVehicleAt
+#23567 unk260 collisionSoundIndex
+#23568 unk264 group
+#23569 unk268 baseHealth
+#23570 unk26C maxHealth
+#23571 unk270 health
+#23572 unk274 healthShare
+#23573 unk278 healDelay
+#23574 unk27C flashTime
+#23575 unk280 healthChanged
+#23576 unk284 damageStage
+#23577 unk288 damageColumn
+#23578 unk28C ownDamageType
+#23579 unk290 animState
+#23580 unk294 animPlayer
+#23581 unk298 animation
+#23582 unk29C poseCopiesLeft
+#23583 unk2A0 animStateTimeLeft
+#23584 unk2A4 ownsAnimPlayer
+#23585 unk2A8 closesBackwards
+#23586 unk2AC animMode
+#23587 unk2B0 holdsAnimState
+#23588 unk2B4 keepsAnimAsset
+#23589 unk2B8 animAsset
+#23590 unk2C0 stateAnimations
+#23591 unk310 weight
+#23592 unk314 usesProbeShift
+#23593 unk318 probeShift
+#23594 unk31C shapes
+#23595 unk330 soundSlots
+#23596 unk334 isDriverSeat
+#23597 unk338 ejectsRider
+#23598 unk33C -
+
+== its places: where a rider sits, of which kind, who, and how many are on the way
+#23599 unk340 firstPoint
+#23600 unk344 firstKind
+#23601 unk348 firstRider
+#23602 unk34C firstClaims
+#23603 unk350 secondPoint
+#23604 unk354 secondKind
+#23605 unk358 secondRider
+#23606 unk35C secondClaims
+#23607 unk360 thirdPoint
+#23608 unk364 thirdKind
+#23609 unk368 thirdRider
+#23610 unk36C thirdClaims
+#23611 unk370 arrivingRider
+
+#23612 unk380 model
+#23613 unk384 drawFlags
+#23614 unk388 colour
+#23615 unk38C assetColour
+#23616 unk390 unpackedColour
+#23617 unk3A0 modelAsset
+#23618 unk3B0 attachedEffect
+#23619 unk3B4 empSmoke
+#23620 unk3B8 hasButton
+#23621 unk3BC lastButtons
+#23622 unk3C0 buttonEntryCount
+#23623 unk3C4 buttonEntries
+#23624 unk3DC asset
+#23625 unk3E0 icon
+#23626 unk3E4 name
+#23627 unk464 kind
+#23628 unk466 looseId
+#23629 unk468 id
+#23630 unk46C vehicle
+#23631 unk470 lastVehicle
+#23632 unk474 flags
+#23633 unk478 blockBits
+#23634 unk650 aimOrigin
+#23635 unk668 aimPitch
+#23636 unk670 aimYaw
+#23637 unk674 yawSpeed
+#23638 unk678 pitchSpeed
+#23639 unk690 minPitchDegrees
+#23640 unk694 maxPitchDegrees
+#23641 unk6B8 firePoint
+#23642 unk6F8 flames
+#23643 unk6FC hasRemoteProjectiles
+#23644 unk700 remoteProjectiles
+
+== an entry of its stateAnimations, as VehicleBlockParams'
+#23645 unk00 animation
+#23646 unk04 heldAsset
+
+== an entry of its buttonEntries
+#23647 unk00 isFired
+#23648 unk04 defaultButtons
+#23649 unk08 buttons
+
+== Entity_AC0Vehicle
+#23650 unk00 carCount
+#23651 unk04 cars
+#23652 unk104 gripScale
+#23653 unk108 suspensionShare
+#23654 unk10C airTimeLeft
+#23655 unk110 -
+#23656 unk114 speedMph
+#23657 unk118 touchCounts
+#23658 unk12C springs
+
+== Entity_C10Vehicle
+#23659 unk00 elements
+#23660 unk04 elementCount
+#23661 unk08 capacityAndFlags
+#23662 unk10 massProperties
+
+== Entity_1060
+#23663 unk04 vehicle
+#23664 unk08 activity // 0 while the part does nothing
+
+== Entity_1498
+#23665 unk00 flags
+#23666 unk04 block
+#23667 unk10 model
+#23668 unk14 graph
+#23669 unk20 transform
+#23670 unk60 sphereCentre
+#23671 unk70 sphereRadius
+#23672 unk80 tint
+#23673 unk90 colour
+#23674 unkA0 packedTint
+#23675 unkA4 packedColour
+#23676 unkA8 drawFlags
+
+== Entity_11E4
+#23677 unk00 editor
+#23678 unk04 isPicked
+#23679 unk08 nearStep
+#23680 unk10 cannotPlace
+#23681 unk14 wouldNotJoin
+
+== Entity_14B0
+#23682 unk00 asset
+#23683 unk04 model
+#23684 unk08 cell
+#23685 unk0C turn
+#23686 unk10 isFilled
+
+== VehicleBlockGrid
+#23687 unk00 centre
+#23688 unk10 weightedSum
+#23689 unk20 cells
+#23690 unk24 size
+#23691 unk28 layerSize
+#23692 unk2C sizeX
+#23693 unk30 sizeY
+#23694 unk34 sizeZ
+#23695 unk38 cellCount
+#23696 unk3C filledCellCount
+#23697 unk40 blockCount
+#23698 unk44 sizesAreStale
+#23699 unk48 vehicle
+#23700 unk4C mass
+#23701 unk50 centreIsStale
+
+== Entity_1630, as ModelLight (03_render/05)
+#23702 unk00 block
+#23703 unk04 innerRadius
+#23704 unk08 radius
+#23705 unk0C coneAngle
+#23706 unk10 colour
+#23707 unk20 position
+#23708 unk30 direction

@@ -1,0 +1,333 @@
+== EntityAvatarWorldOfSportHoopParams
+#18862 unk1C0 moveTime
+#18863 unk1C4 risePerPoint
+#18864 unk1C8 maxRise
+#18865 unk1CC riseDelay
+#18866 unk1D0 scoreRadius
+#18867 unk1D4 scoreLength
+#18868 unk1D8 ballTypeName
+#18869 unk218 hoverCue
+#18870 unk21C riseCue
+
+== WorldOfSportHoopEntry
+#18871 unk00 ball
+#18872 unk04 timeSinceEntry
+#18873 unk08 isInside
+#18874 unk0C canScore
+#18875 unk10 canBeReported
+
+== WorldOfSportHoopSound
+#18876 unk00 emitter
+#18877 unk10 position
+#18878 unk20 direction
+
+== EntityAvatarWorldOfSportHurdleParams
+#18879 unk1C0 riseTime
+#18880 unk1C4 sinkTime
+#18881 unk1C8 riseHeight
+
+== WorldOfSportHurdleDust
+#18882 unk00 locator
+#18883 unk10 position
+#18884 unk20 direction
+#18885 unk30 effects
+
+== EntityAvatarWorldOfSportPizzaStallParams
+#18886 unk200 pizzaSpeed
+#18887 unk204 pizzaAsset
+#18888 unk208 maxPizzas
+
+== WorldOfSportPizzaStallEntry
+#18889 unk00 pizza
+#18890 unk04 age
+#18891 unk08 -
+#18892 unk0C isFullSize
+#18893 unk10 wasActivated
+
+== EntityAvatarWorldOfSportRostrumParams
+#18894 unk1C0 boxSize
+#18895 unk1CC standerTypeName
+#18896 unk20C placeRange
+#18897 unk210 placeHeightRange
+#18898 unk214 maxStandSpeed
+#18899 unk218 placeHeight
+
+== EntityAvatarWorldOfSportScoreboardParams
+#18900 unk1C0 lightTexture
+
+== EntityWorldOfSportScoreboard
+#18901 unkAC0_texture boardTexture
+#18902 unkAC4_texture lightTexture
+#18903 unkAC8_text text
+#18904 unk1AC8 firstCharacterX
+#18905 unk1AD0 font
+#18906 unk1AD4 firstCharacter
+#18907 unk1AD8 characterCount
+
+== EntityAvatarWorldOfSportSumoBlockParams
+#18908 unk1C0 impactCue
+#18909 unk1C4 impactInterval
+#18910 unk1C8 minImpulse
+
+== EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPartGroups (lambda)
+#18911 unkA0 isPlatform
+#18912 unkA4 followsPlatform
+#18913 unkA8 usesBodyTransform
+
+== BeginCollectingMessage
+#18914 unk04 indicatorType
+#18915 unk08 indicators
+
+== globals of src/game/boggys_gym.cpp
+#18916 dword_82D8BEEC g_minigameButtonMenus
+
+== UpgradeMessage
+#18917 unk04 upgrade
+
+== BoggysGymSettings
+#18918 unk00 speedPrices
+#18919 unk0C strengthPrices
+#18920 unk18 staminaPrices
+#18921 unk2C leaveDialog
+#18922 unk30 notEnoughNotesDialog
+#18923 unk34 speedDialog
+#18924 unk38 strengthDialog
+#18925 unk3C staminaDialog
+#18926 unk40 speedBoughtDialog
+#18927 unk44 strengthBoughtDialog
+#18928 unk48 staminaBoughtDialog
+#18929 unk4C speedSoldOutDialog
+#18930 unk50 strengthSoldOutDialog
+#18931 unk54 staminaSoldOutDialog
+
+== BoggysGymUpgrade
+#18932 unk00 cursor
+#18933 unk04 indicatorsOff
+#18934 unk10 indicatorsOn
+#18935 unk1C soldOut
+#18936 unk20 price
+#18937 unk24 button
+
+== BoggysGym
+#18938 unkC0 titleText
+#18939 unkC4 strengthLabel
+#18940 unkC8 staminaLabel
+#18941 unkCC speedLabel
+#18942 unkD0 upgrades
+#18943 unk148 backButton
+#18944 unk14C settings
+#18945 unk150 state
+#18946 unk160 camera
+#18947 unk230 needsFraming
+#18948 unk234 texts
+#18949 unk258 buttonMenus
+#18950 unk25C isLeaving
+
+== Struct82E181F4_04_6E0
+#18951 Struct82E181F4_04_6E0 BreakOffPartsRegistry
+
+== globals of src/game/collectable.cpp
+#18952 off_82D9EB28 kSpinHook
+
+== Collectable_GetClass_callback_8221E218
+#18953 unk localPlayers
+
+== CollectableParams
+#18954 unk1C0 kind
+#18955 unk1C4 index
+#18956 unk1C8 noteCount
+#18957 unk1CC places
+#18958 unk1D0 firstDialog
+#18959 unk1D4 dialogFlagName
+#18960 unk214 nearEffect
+#18961 unk218 collectedEffect
+
+== CollectableListener
+#18962 unk04 isDynamic
+#18963 unk08 touchingBody
+#18964 unk0C isPlayerTouch
+#18965 unk10 wasTouched
+#18966 unk14 lastContactBody
+#18967 unk18 contactSpeed
+#18968 unk1C minContactSpeed
+
+== CollectableItem
+#18969 unk00 rotation
+#18970 unk10 position
+#18971 unk28 idAndFlags
+#18972 unk1C body
+#18973 unk20 effect
+#18974 unk24 listener
+#18975 unk2C lastImpactTime
+
+== ComboLock
+#18976 unkC0 reels
+#18977 unkD0 titleText
+#18978 unkD4 state
+#18979 unkD8 focusedReel
+
+== HumbaShopItem
+#18980 unk00 asset
+#18981 unk04 gameFlagName
+#18982 unk44 price
+#18983 unk48 hint
+
+== HumbaShopTier
+#18984 unk00 itemsAsset
+#18985 unk04 unlockFlagName
+
+== HumbaShopSettings
+#18986 unk00 greetingDialog
+#18987 unk04 leaveDialog
+#18988 unk08 notEnoughNotesDialog
+#18989 unk0C noBlueprintsDialog
+#18990 unk10 noComponentsDialog
+#18991 unk14 blueprintBoughtDialog
+#18992 unk1C componentTiers
+#18993 unk2C4 blueprintTiers
+
+== HumbaShop
+#18994 unkC0 optionsTitle
+#18995 unkC4 backButton
+#18996 unkC8 buyBlueprintButton
+#18997 unkCC buyComponentButton
+#18998 unkD0 inputDelay
+#18999 unkD4 restoresButtonMenus
+#19000 unkD8 pickedBlueprint
+#19001 unkDC blueprintPrice
+#19002 unkE0 pickedComponent
+#19003 unkE4 texts
+#19004 unk108 settings
+#19005 unk10C buttonMenus
+
+== globals of src/game/jinjo_bingo.cpp
+#19006 dword_82D8B0C0 kSquareColourNames
+#19007 unk_82D8B280 kTokenColourNames
+#19008 dword_82E10808 g_bingoSquareClass
+#19009 dword_82E10804 g_bingoCheckboxClass
+#19010 dword_82E10800 g_jinjoBingoClass
+#19011 dword_82E107FC g_jinjoBingoSceneClass
+
+== JinjoBingoSettings
+#19012 unk00 rowPrizeFlagNames
+#19013 unk300 columnNotes
+#19014 unk338 leaveDialog
+#19015 unk33C rowPrizeDialog
+#19016 unk340 columnPrizeDialog
+#19017 unk344 greetingDialog
+#19018 unk348 firstPickUpDialog
+#19019 unk34C firstPlacedDialog
+
+== JinjoBingoToken
+#19020 unk00 button
+#19021 unk04 countText
+#19022 unk08 textureAsset
+#19023 unk0C texture
+#19024 unk10 count
+
+== JinjoBingoBackground
+#19025 unk00 textureAsset
+#19026 unk04 activeTextureAsset
+#19027 unk08 texture
+#19028 unk0C activeTexture
+
+== JinjoBingoPrize
+#19029 unk00 model
+#19030 unk04 name
+#19031 unk44 modelRadius
+
+== JinjoBingo
+#19032 unkC0 backButton
+#19033 unkC4 isLeaving
+#19034 unkC8 colouredSquareCount
+#19035 unkCC squares
+#19036 unk30C columnPrizeNameText
+#19037 unk310 rowPrizeValue
+#19038 unk314 rowPrizeText
+#19039 unk318 columnPrizeText
+#19040 unk31C titleText
+#19041 unk320 acceptText
+#19042 unk324 cancelText
+#19043 unk328 prizeCue
+#19044 unk32C tokens
+#19045 unk3B8 backgrounds
+#19046 unk428 areSquaresSetUp
+#19047 unk42C heldTokenSource
+#19048 unk430 heldTokenColour
+#19049 unk434 heldTokenSquare
+#19050 unk438 crossTextureAsset
+#19051 unk43C crossTexture
+#19052 unk440 crossTexturePath
+#19053 unk480 blockPreview
+#19054 unk484 prizeView
+#19055 unk488 prizeAngles
+#19056 unk494 prizes
+#19057 unk7F4 settings
+
+== BingoSquare
+#19058 unk04 object
+#19059 unk08 state
+#19060 unk0C tokenPlacedImage
+#19061 unk10 tokenOverImage
+#19062 unk14 squareNumberText
+#19063 unk18 tokenOverlayImage
+#19064 unk1C backgroundImage
+#19065 unk20 activeBackgroundImage
+#19066 unk24 colour
+#19067 unk28 number
+#19068 unk2C isVisualSetUp
+
+== BingoSquareNotify
+#19069 unk00 number
+#19070 unk04 state
+
+== WorldMessagePropDestroyed
+#19071 unk04 prop
+#19072 unk08 world
+#19073 unk0C -
+
+== WorldMessageAttachPointTags
+#19074 unk04 attachTag
+#19075 unk08 attachDistance
+
+== PropsParams
+#19076 unk1C0 -
+#19077 unk1C1 -
+#19078 unk1C2 canBeSuckedUp
+#19079 unk1C7 hasTargetBox
+#19080 unk1C8 targetBoxFlags
+#19081 unk1CC allegiance
+#19082 unk1D0 takesDamage
+#19083 unk1D1 -
+#19084 unk1D2 reddensWhenDamaged
+#19085 unk1D3 -
+#19086 unk1D4 startsAttached
+#19087 unk1D5 impulseDetaches
+#19088 unk1D6 damageDetaches
+#19089 unk1D7 totalDamageDetaches
+#19090 unk1D8 detachImpulse
+#19091 unk1DC detachDamage
+#19092 unk1E0 detachTotalDamage
+#19093 unk1E4 totalDamageDecay
+#19094 unk1E8 minDamage
+#19095 unk1EC strength
+#19096 unk1F0 damageColumnName
+#19097 unk230 destroyingRowName
+#19098 unk270 destroyedStayTime
+#19099 unk274 leftObjectCount
+#19100 unk275 leftObjectKind
+#19101 unk276 leftBlockGroup
+#19102 unk278 leftObjectAsset
+#19103 unk27C leftObjectExtraAsset
+#19104 unk280 drag
+#19105 unk28C ownPointTag
+#19106 unk290 attachTag
+#19107 unk294 attachDistance
+#19108 unk298 lifetime
+#19109 unk2A0 setsModelValues
+#19110 unk2A1 firstModelValueSlot
+#19111 unk2A2 firstModelValue
+#19112 unk2A3 secondModelValueSlot
+#19113 unk2A4 secondModelValue
+#19114 unk2A5 locatorChallengeKind
+#19115 unk2A8 locatorChallengeBits

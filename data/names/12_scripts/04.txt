@@ -1,0 +1,366 @@
+== Challenges
+#25241 unk00 avatarPosition
+#25242 unk10 garagePosition
+#25243 unk20 pageCameraPositions
+#25244 unk70 pageCameraTargets
+#25245 unkC0 world
+#25246 unkC4 pitStop
+#25247 unkC8 locText
+#25248 unkEC paintSets
+#25249 unk100 hints
+#25250 unk104 pulse
+#25251 unk108 pulseBase
+#25252 unk10C pulseAmount
+#25253 unk110 pulseTimeLeft
+#25254 unk114 pulseLength
+#25255 unk118 nextPulseTime
+#25256 unk11C pulsesPerSecond
+#25257 unk120 holdsTransition
+#25258 unk124 firstVisitDialog
+#25259 unk128 secondVisitDialog
+#25260 unk12C visitDialogId
+#25261 unk130 tutorials
+#25262 unk134 blockSpawnEffect
+#25263 unk138 takeBackEffect
+#25264 unk13C showsBlockGoal
+#25265 unk140 blueprintSpawnEffect
+#25266 unk148 pageCutscenes
+#25267 unk170 openCue
+#25268 unk174 secondOpenCue
+#25269 unk178 nearCameraCue
+#25270 unk17C farCameraCue
+#25271 unk180 cueVolume
+#25272 unk184 fallbackBlueprints
+#25273 unk18C packedSize
+#25274 unk950 enteringPlayerSlot
+#25275 unk954 removedCameras
+#25276 unk97C removedCameraPlayers
+#25277 unk984 hiddenEntities
+#25278 unk998 floorWasLookedFor
+#25279 unk99C floorHeight
+#25280 unk9A0 leavesVehicleBehind
+#25281 unk9A4 sponsorScene
+#25282 unk9A8 saveBackPointer
+#25283 unk9AC leaveSaveIsDone
+#25284 unk9B0 leaveSaveWorked
+#25285 unk9B4 blocksClosing
+#25286 unk9B8 openScene
+#25287 unk9BC savingPlayer
+
+== MultiPlayerDuringChallenge
+#25288 unkC0 quitToLobbyButton
+#25289 unkC4 componentSelectionButton
+#25290 unkC8 backButton
+#25291 unkCC currentChallengeText
+#25292 unkD0 currentVehicleText
+#25293 unkD4 currentChallengeTitleText
+#25294 unkD8 currentVehicleTitleText
+#25295 unkDC titleText
+#25296 unkE0 challenge
+#25297 unkE8 gameRecords
+#25298 unkEC locText
+#25299 unk110 componentSelectionScene
+#25300 unk114 musicCueId
+#25301 unk118 holdsTimer
+#25302 unk119 isLeaving
+
+== FinishPositions
+#25303 unkC0 rowCount
+#25304 unkC4 background
+#25305 unkC8 finishedMarks
+#25306 unkE8 placeTexts
+#25307 unk108 nameTexts
+#25308 unk128 scoreTexts
+#25309 unk148 isWidened
+#25310 unk149 showsScores
+#25311 unk14C quitText
+
+== Struct823A2E48_Params
+// the same places as ActorParams' strategyAsset and mindAsset
+#25312 Struct823A2E48_Params SpawnedObjectParams
+#25313 unk1D0 strategyAsset
+#25314 unk1D4 mindAsset
+
+== World_SpawnObjectFromAsset
+#25315 unk mindAsset
+#25316 unk2 strategyAsset
+#25317 unk3 gameRef
+#25318 unk4 staysAfterGame
+#25319 unk5 typeBits
+
+== World_SpawnObjectFromAssetUnscaled
+#25320 unk mindAsset
+#25321 unk2 strategyAsset
+#25322 unk3 gameRef
+#25323 unk4 staysAfterGame
+#25324 unk5 typeBits
+
+== LevelElement5, an avatar
+#25325 unk34 modelId
+#25326 unk38 animationId
+#25327 unk3C animationEventsId
+#25328 unk44 -
+#25329 unk48 placesByBase
+#25330 unk4C indicatorName
+
+== LevelElement6, an actor
+#25331 unk34 placesByBase
+#25332 unk38 actorAsset
+#25333 unk3C randomActorAssets
+#25334 unk40 strategyAsset
+#25335 unk44 objectTypeName
+#25336 unk84 droneActionName
+#25337 unkC4 droneIdleKind
+#25338 unkC8 searchShapeId
+#25339 unkD0 droneEffects
+#25340 unkEC indicatorName
+
+== globals of level_elements.cpp
+#25341 off_82D9D9D8 kDroneActionNames
+#25342 dword_82D99C28 g_levelElementTypes
+#25343 byte_82E198D1 g_runsDeferredElements
+#25344 dword_82E1BCF0 g_deferredElementIds
+#25345 dword_82E1BD08 g_deferredRunObjectCounts
+#25346 dword_82E19948 g_deferredRun
+
+== LevelElement8, a cylinder, polygon or (type 13) box shape
+#25347 unk34 shapeFlags
+#25348 unk38 radiusOrHalfWidth
+#25349 unk3C heightOrHalfHeight
+#25350 unk40 halfDepth
+#25351 unk44 objectTypeName
+#25352 unk84 shapeId
+#25353 unk85 cameraMode
+#25354 unk86 cameraDistanceKind
+#25355 unk87 -
+#25356 unk88 -
+#25357 unk89 -
+#25358 unk8A amount
+
+== LevelElement9, an entitySceneControlFx
+#25359 unk34 effect
+#25360 unk38 spread
+#25361 unk3C emitterCount
+#25362 unk40 playAndRestTimes
+#25363 unk50 ratesAndRunAhead
+
+== LevelElement14
+#25364 unk34 objectAsset
+#25365 unk38 placesByBase
+#25366 unk3C indicatorName
+
+== LevelElement15
+#25367 unk34 height
+#25368 unk38 radius
+
+== LevelElement18
+#25369 unk34 objectAsset
+#25370 unk38 collectableId
+
+== LevelElement24, a prop
+#25371 unk34 propAsset
+#25372 unk38 leftoverAsset
+#25373 unk3C looseBlockCount
+#25374 unk40 destroyedStayTime
+#25375 unk44 leftoverCount
+#25376 unk48 indicatorName
+
+== LevelElement25
+#25377 unk38 radius
+#25378 unk48 objectAssets
+
+== LevelElement28, a portal
+#25379 unk34 -
+#25380 unk38 -
+#25381 unk3C portalAsset
+#25382 unk40 level
+#25383 unk44 openingCutscene
+#25384 unk48 gameFlagName
+#25385 unk88 requiredJiggies
+#25386 unk8C -
+#25387 unk90 indicatorName
+
+== LevelElement33, a bolt head
+#25388 unk34 boltHeadAsset
+#25389 unk38 indicatorName
+#25390 unk78 boltHeadId
+#25391 unk7C waitTime
+
+== LevelElement34
+#25392 unk34 indicatorName
+#25393 unk74 hologramModel
+
+== LevelElement35, a weight switch
+#25394 unk34 switchAsset
+#25395 unk38 switchId
+#25396 unk3C requiredWeight
+
+== LevelElement36, a component crate and who sits on it
+#25397 unk34 crateAsset
+#25398 unk38 -
+#25399 unk3C unlockFlagName
+#25400 unk7C neededFlagName
+#25401 unkBC modelVariation
+#25402 unkC0 usesTint
+#25403 unkC1 tintIndex
+#25404 unkC2 setsModelValue17
+#25405 unkC4 indicatorName
+#25406 unk104 riderAsset
+#25407 unk108 riderLeftFlagName
+
+== Element36Params
+#25408 unk1C0 -
+#25409 unk1C4 unlockFlagName
+
+== Element36Params2
+#25410 unk1D0 leftFlag
+#25411 unk1D4 seat
+
+== LevelElement37
+#25412 unk34 objectAsset
+#25413 unk38 -
+#25414 unk3C -
+
+== LevelElement38, a dialog broadcast every so often
+#25415 unk34 dialogAsset
+#25416 unk38 hearingRange
+#25417 unk3C lifeTime
+#25418 unk40 interval
+
+== LevelElement39, a box of an enclosed area
+#25419 unk34 areaId
+#25420 unk35 surfaceKind
+#25421 unk38 halfSize
+
+== LevelElement40
+#25422 unk34 hasNoTube
+#25423 unk38 tubeTexture
+
+== LevelElement41, a cylinder flyers keep to
+#25424 unk34 -
+#25425 unk38 kindBits
+#25426 unk3C radius
+#25427 unk40 height
+
+== LevelElement42
+#25428 unk34 houseColor
+#25429 unk38 tagName
+
+== LevelElement43
+#25430 unk34 tagName
+#25431 unk74 lockupDialog
+
+== LevelElement44
+#25432 unk34 objectAsset
+#25433 unk38 tagName
+
+== LevelElement11, a spot for the townsfolk
+#25434 unk34 kind
+#25435 unk38 width
+#25436 unk3C depth
+#25437 unk40 -
+#25438 unk44 maxUsers
+
+== LevelElement45
+#25439 unk34 objectAsset
+#25440 unk3C -
+
+== LevelElement47, a region filled with townsfolk
+#25441 unk34 -
+#25442 unk38 width
+#25443 unk3C depth
+#25444 unk40 height
+#25445 unk44 fillMargin
+#25446 unk48 spotMargin
+#25447 unk4C maxPlaced
+#25448 unk50 objectAssets
+
+== LevelElement48
+#25449 unk34 objectAsset
+#25450 unk38 modelVariant
+#25451 unk3C isDisabled
+
+== LevelElement49
+#25452 unk34 objectAsset
+#25453 unk38 placeChance
+#25454 unk3C needsAffordableItem
+
+== LevelElement50
+#25455 unk34 linksOnward
+#25456 unk38 linkKind
+#25457 unk3C linkPenalty
+
+== Element24Params
+#25458 unk270 destroyedStayTime
+#25459 unk274 leftoverCount
+#25460 unk275 leftoverKind
+#25461 unk276 looseBlockCount
+#25462 unk278 leftoverAsset
+
+== Element28Params
+#25463 unk1C0 level
+#25464 unk1C4 openingCutscene
+#25465 unk1C8 gameFlagName
+#25466 unk208 requiredJiggies
+#25467 unk20C -
+#25468 unk210 indicatorName
+
+== Element33Params
+#25469 unk1C4 boltHeadId
+#25470 unk1C5 indicatorName
+#25471 unk208 waitTime
+
+== Element35Params
+#25472 unk1C0 requiredWeight
+#25473 unk1C4 switchId
+
+== Element37Params
+#25474 unk1C0 -
+#25475 unk1C4 -
+
+== Element43Params
+#25476 unk200 lockupDialog
+
+== Element45Params
+#25477 unk2FC -
+
+== EntitySceneControlFxParams of level_elements.cpp
+#25478 unkA4 positionAndAngles
+#25479 unkBC scale
+#25480 unkC0 spread
+#25481 unkC4 emitterCount
+#25482 unkC8 effect
+#25483 unkCC playAndRestTimes
+#25484 unkDC ratesAndRunAhead
+
+== LevelElementType_bool
+#25485 unk onRequest
+
+== LevelElement4_Run
+#25486 unk onRequest
+
+== EntityAvatarShowDownTownPoliceSpawner_util_823A3060
+#25487 unk strategyAsset
+#25488 unk2 droneIdleKind
+#25489 unk3 droneEffects
+#25490 unk4 gameRef
+#25491 unk5 staysAfterGame
+#25492 unk6 typeBits
+
+== GateParams
+#25493 unk1C4 isRectangle
+#25494 unk1C8 radius
+#25495 unk1CC halfHeight
+
+== UsesStr_gate_params_helper
+#25496 unk gameRef
+#25497 unk2 staysAfterGame
+
+== LevelElement22_Run
+#25498 unk onRequest
+
+== LevelElement21_Run
+#25499 unk strategyAsset
+
+== LevelElement23_Run
+#25500 unk onRequest

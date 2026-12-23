@@ -1,0 +1,312 @@
+== EntityAvatarNuttyAcresCoconutCocoon
+#18359 unkAC0 -
+#18360 unkAD0 reach
+#18361 unkBA0 isOn
+#18362 unkBA4 -
+#18363 unkBA8 reachRadius
+#18364 unkBAC reachLength
+#18365 unkBB0 coneCosine
+#18366 unkBB4 suckTime
+#18367 unkBC0 mouth
+#18368 unkBD0 isKnockedLoose
+#18369 unkBD4 isFixed
+#18370 unkBD8 spinsTargets
+#18371 unkBDC knockLooseImpact
+#18372 unkBE0 knockLooseCue
+#18373 unkBE4 -
+#18374 unkBE8 needsClearPath
+#18375 unkBEC targets
+#18376 unkC00 effects
+#18377 unkC68 hasTargetInReach
+#18378 unkC6C suckedTypes
+#18379 unkC80 funnels
+#18380 unkC84 funnelTimeLeft
+
+== EntityAvatarNuttyAcresFireballParams
+#18381 unk1C0 -
+#18382 unk1C4 -
+#18383 unk1C8 startsHot
+#18384 unk1CC waterChangeTime
+#18385 unk1D0 liquidHitChangeTime
+#18386 unk1D4 freezeChangeTime
+#18387 unk1D8 flamesChangeTime
+#18388 unk1DC breathChangeTime
+#18389 unk1E0 burnOutTime
+#18390 unk1E4 recoverTime
+#18391 unk1E8 hotColour
+#18392 unk1EC -
+#18393 unk1F0 coldColour
+#18394 unk1F4 glowStrength
+#18395 unk1F8 colourScale
+#18396 unk1FC pulseTime
+#18397 unk200 endsWhenCold
+#18398 unk204 staysOnceCollected
+#18399 unk208 -
+#18400 unk20C indicatorAsset
+
+== EntityAvatarNuttyAcresFireball
+#18401 unkAC0 -
+#18402 unkAC4 heat
+#18403 unkB24 -
+#18404 unkB28 -
+#18405 unkB2C hotColour
+#18406 unkB30 -
+#18407 unkB34 coldColour
+#18408 unkB38 glowStrength
+#18409 unkB3C colourScale
+#18410 unkB40 timeSinceChange
+#18411 unkB44 burnOutTime
+#18412 unkB48 pulseTime
+#18413 unkB4C endsWhenCold
+#18414 unkB50 staysOnceCollected
+#18415 unkB54 wasCollected
+#18416 unkB5C tintWeight
+#18417 unkB60 fireEffects
+#18418 unkBC8 changingEffects
+#18419 unkC30 showsHotEffects
+#18420 unkC34 showsColdEffects
+#18421 unkC38 startedChangingEffects
+#18422 unkC3C indicatorAsset
+
+== NuttyAcresPropsParams
+#18423 unk1C0 propsParams
+
+== EntityPropsNuttyAcresCookingEggParams
+#18424 unk2AC waterCookTime
+#18425 unk2B0 flamesCookTime
+#18426 unk2B4 waterCoolTime
+#18427 unk2B8 airCoolTime
+#18428 unk2FC -
+
+== EntityPropsNuttyAcresCookingEgg
+#18429 unkBC0 -
+#18430 unkBC4 isCooked
+#18431 unkBC8 changeProgress
+#18432 unkBCC waterCookTime
+#18433 unkBD0 flamesCookTime
+#18434 unkBD4 waterCoolTime
+#18435 unkBD8 airCoolTime
+#18436 unkBDC initialSize
+#18437 unkBE0 tintWeight
+#18438 unkBE8 flamesTimeLeft
+#18439 unkBEC -
+#18440 unkBF4 coolsAsInWater
+#18441 unkBF8 cookedEffects
+#18442 unkC60 cookingEffects
+#18443 unkCC8 breathDamageRow
+
+== EntityPropsNuttyAcresStatueParams
+#18444 unk2AC materialHeight
+#18445 unk2B0 lowerMaterialName
+#18446 unk2F0 upperMaterialName
+
+== EntityPropsNuttyAcresStatue
+#18447 unkBC0 materialHeight
+#18448 unkBC4 lowerMaterial
+#18449 unkBC8 upperMaterial
+
+== WorldMessageIndicatorOverride
+#18450 unk04 showsHologram
+#18451 unk08 shownObject
+#18452 unk0C shownAsset
+#18453 unk10 showDistance
+
+== globals of src/game/avatars_nutty_acres_mr_patch.cpp
+#18454 dword_82E295BC kLiftsFirstBodyOnly
+
+== Class82123408::Class82123408
+#18455 unk28_ takesWeight
+
+== Class82123408
+#18456 Class82123408 MrPatchAction
+#18457 unk24 time
+#18458 unk28 carriesWeight
+#18459 unk30 pushForce
+#18460 unk40 hitForce
+
+== Class82123408::Class82123408 (header)
+#18461 unk28 bearsWeight
+
+== EntityAvatarNuttyAcresMrPatchParams
+#18462 unk1C0 tieAsset
+#18463 unk1C4 isBanjolands
+#18464 unk1C8 maxHits
+#18465 unk1CC -
+#18466 unk1D0 patchStrength
+#18467 unk1D4 minPatchesGone
+#18468 unk1D8 maxSpawned
+#18469 unk1DC spawnInterval
+#18470 unk1E0 fullLocatorScale
+#18471 unk1E4 emptyLocatorScale
+#18472 unk1E8 patchGoneCue
+#18473 unk1EC spawnedAsset
+#18474 unk1F0 pathGroup
+#18475 unk1F4 companionAsset
+#18476 unk204 restLinearDamping
+#18477 unk208 restAngularDamping
+
+== MrPatchPatch
+#18478 unk00 locator
+#18479 unk04 effects
+#18480 unk6C health
+#18481 unk70 number
+#18482 unk74 isGone
+#18483 unk78 goneSound
+#18484 unk84 goneAnimation
+#18485 unk8C damage
+#18486 unk90 boxShape
+#18487 unkD0 box
+#18488 unkE0 lastPosition
+
+== MrPatchSpawned
+#18489 unk00 entity
+#18490 unk04 isHeld
+#18491 unk08 wasPushed
+#18492 unk0C time
+#18493 unk10 impulse
+
+== EntityAvatarNuttyAcresMrPatch
+#18494 unkAC0 state
+#18495 unkAC4 action
+#18496 unkAC8 unhurtTimeLeft
+#18497 unkACC patchesLeft
+#18498 unkAD0 patchCount
+#18499 unkAD4 patchStrength
+#18500 unkAD8 -
+#18501 unkADC patches
+#18502 unkAF0 spawned
+#18503 unkB04 minPatchesGone
+#18504 unkB08 maxSpawned
+#18505 unkB10 spawnInterval
+#18506 unkB14 locatorScale
+#18507 unkB18 fullLocatorScale
+#18508 unkB1C emptyLocatorScale
+#18509 unkB20 isBanjolands
+#18510 unkB30 hitterPosition
+#18511 unkB40 hitCount
+#18512 unkB44 maxHits
+#18513 unkB48 pushTimeLeft
+#18514 unkB4C timeSincePatchGone
+#18515 unkB50 stateTime
+#18516 unkB54 timeSinceSpawn
+#18517 unkB58 keepsTiePoint
+#18518 unkB60 tiePoint
+#18519 unkB70 mouthLocator
+#18520 unkB74 tieNode
+#18521 unkB78 tie
+#18522 unkB7C tieAsset
+#18523 unkB80 isTieMade
+#18524 unkB84 cannotBeHurt
+#18525 unkB88 damageTableColumn
+#18526 unkB8C patchGoneCue
+#18527 unkB90 -
+#18528 unkB94 spawnedAsset
+#18529 unkB9C hasListeners
+#18530 unkBA0 pathGroup
+#18531 unkBA4 animations
+#18532 unkBDC companionAsset
+#18533 unkBE0 companion
+#18534 unkBE4 linearDamping
+#18535 unkBE8 angularDamping
+#18536 unkBEC restLinearDamping
+#18537 unkBF0 restAngularDamping
+#18538 unkC00 hitPoint
+#18539 unkC10 hitDirection
+#18540 unkC20 hitDamage
+#18541 unkC24 timeSinceHit
+#18542 unkC30 idleCalloutDelay
+#18543 unkC34 hurtCalloutDelay
+#18544 unkC38 isInChallenge
+#18545 unkC3C isUntied
+#18546 unkC40 uprightActuator
+
+== WorldMessageIndicatorStatus
+#18547 unk04 status
+
+== WorldMessageBoltHeadLockOn
+#18548 unk10 canBeTurned
+#18549 unk14 turnsInSteps
+#18550 unk20 standPosition
+#18551 unk30 standRotation
+#18552 unk40 hasStandPosition
+#18553 unk50 turner
+
+== WorldMessageBoltHeadProgress
+#18554 unk04 turns
+#18555 unk08 isStep
+#18556 unk0C isReversed
+#18557 unk10 isOver
+
+== WorldMessageBoltHeadCombo
+#18558 unk04 isOver
+#18559 unk08 direction
+
+== WorldMessageBoltHeadRegister
+#18560 unk04 boltHeadId
+#18561 unk08 canBeTurned
+#18562 unk0C releasesAfterTurn
+#18563 unk10 combination
+#18564 unk14 isSilent
+#18565 unk18 proximityRange
+#18566 unk1C waitTime
+#18567 unk20 turnedEntity
+#18568 unk24 boltHead
+#18569 unk28 isRegistered
+
+== WorldMessageBoltHeadActiveStatus
+#18570 unk04 canBeTurned
+#18571 unk08 boltHeadId
+
+== WorldMessageCheckInContainer
+#18572 unk04 body
+#18573 unk08 object
+#18574 unk0C objectType
+#18575 unk10 isInside
+
+== WorldMessageValue
+#18576 unk04 answer
+
+== WorldMessageHornActivated
+#18577 unk10 position
+
+== EntityAvatarShowDownTownCraneParams
+#18578 unk1C0 cargoAsset
+#18579 unk1C4 parentAsset
+#18580 unk1C8 attachmentAsset
+#18581 unk1CC doneFlagName
+#18582 unk20C holdingFlagName
+#18583 unk24C replacementTypeName
+#18584 unk28C -
+#18585 unk28D maxTurns
+#18586 unk290 reachHalfWidth
+#18587 unk294 reachDepth
+#18588 unk298 moveCutscene
+#18589 unk29C releaseCutscene
+
+== EntityAvatarShowDownTownCraneSmallParams
+#18590 unk1C0 crateTypeName
+#18591 unk240 moveCutscene
+#18592 unk244 releaseCutscene
+#18593 unk248 attachmentAsset
+#18594 unk24C attachmentName
+#18595 unk26C maxTurns
+
+== EntityAvatarShowDownTownGhostCharacterParams
+#18596 unk1C0 seatOffset
+#18597 unk1CC leaveScript
+#18598 unk1D0 leftFlag
+#18599 unk1D4 seat
+
+== Struct823FA928
+#18600 Struct823FA928 EntityPresenceTracker
+#18601 unk00 reportsAtOnce
+#18602 unk04 onEnter
+#18603 unk08 onStay
+#18604 unk0C onLeave
+#18605 unk10 owner
+#18606 unk14 entries
+
+== Struct823FA928_Entry
+#18607 Struct823FA928_Entry TrackedPresence
+#18608 unk00 entity
+#18609 unk04 state

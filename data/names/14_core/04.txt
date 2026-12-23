@@ -1,0 +1,226 @@
+== globals of game_information.cpp
+#28936 dword_82E102B0 g_infoMenuEntries
+#28937 dword_82E102AC g_infoMenuEntryCount
+#28938 dword_82D8BE74 g_gameInformationSceneId
+#28939 dword_821019D8 kStatsPageFlags
+#28940 dword_82E102CC g_gameInformationClass
+#28941 dword_82E102C8 g_gameInformationBaseClass
+#28942 dword_82E102C4 g_infoMenuListClass
+#28943 dword_82E102C0 g_infoMenuListBaseClass
+#28944 dword_82E102DC g_gameStatsListClass
+#28945 dword_82E102D8 g_gameStatsListBaseClass
+#28946 dword_82E102D4 g_townStatsListClass
+#28947 dword_82E102D0 g_townStatsListBaseClass
+#28948 dword_82E105A8 g_worldToolBarClass
+#28949 dword_82E105A4 g_worldToolBarBaseClass
+
+== GameInformationParams
+#28950 unk00 buttonBarSceneId
+#28951 unk04 backLabelKey
+#28952 unk08 menuControl
+#28953 unk0C boardHiddenElement
+#28954 unk10 titleText
+#28955 unk14 offersCredits
+
+== GameInformation
+#28956 unkC0 leaderboardHandle
+#28957 unkC4 leaderboardsListHandle
+#28958 unkC8 menuListHandle
+#28959 unkCC gameStatsListHandle
+#28960 unkD0 detailedStatsListHandle
+#28961 unkD4 townStatsListHandle
+#28962 unkD8 worldToolBarHandle
+#28963 unkDC menuControl
+#28964 unkE0 aButton
+#28965 unkE4 backButton
+#28966 unkE8 leftButton
+#28967 unkEC rightButton
+#28968 unkF0 xButton
+#28969 unkF4 yButton
+#28970 unkF8 leaderboardErrorText
+#28971 unkFC subtitleText
+#28972 unk100 subSubtitleText
+#28973 unk104 titleText
+#28974 unk108 subtitleBackdrop
+#28975 unk10C boardHiddenElement
+#28976 unk110 leaderboard
+#28977 unk114 leaderboardsList
+#28978 unk118 worldToolBar
+#28979 unk11C gameStatsList
+#28980 unk120 detailedStatsList
+#28981 unk124 townStatsList
+#28982 unk128 statsPage
+#28983 unk12C leaderboardWorld
+#28984 unk130 buttonBarSceneId
+#28985 unk134 backLabelKey
+#28986 unk138 startedCredits
+#28987 unk13C showsNotConnected
+#28988 unk140 currentPage
+#28989 unk144 pageBeforeBox
+#28990 unk148 openingTitle
+
+== the lists
+#28991 unk1C itemCount
+#28992 unk1C itemCount
+#28993 unk20 statsPage
+#28994 unk1C itemCount
+#28995 unk1C itemCount
+#28996 unk20 worldsOnly
+
+== globals of game_main.cpp
+#28997 dword_82DE89F4 g_framesSinceWorldDestroy
+#28998 flt_82DE89F8 g_rawElapsedTime
+
+== globals of game_mode.cpp
+#28999 dword_82DE89D8 g_gameMode
+// Mode 2 is entered when a pad of the world is disconnected and left once none is.
+#29000 dword_82DE89DC g_isPadLost
+#29001 dword_82DE89E0 g_hasPadLeft
+#29002 dword_82DE89E8 g_gameplayStateTwoCount
+#29003 dword_82E185F8 g_activeModeBits
+#29004 dword_82E180E0 g_lastLoadingPumpTime
+#29005 dword_82E180E4 g_isLoadingPumping
+#29006 dword_82E18128 g_gameplayHoldCount
+#29007 dword_82E18144 g_pendingUnloads
+#29008 dword_82E18148 g_pendingLoads
+#29009 dword_82E1814C g_loadSkipsFirstState
+#29010 dword_82E185B8 g_canResumeGameplay
+#29011 unk_82E0B180 g_rumbleMotors
+#29012 dword_82E0B170 g_rumbleEffects
+
+== Struct82E0B180
+#29013 Struct82E0B180 RumbleMotors
+#29014 unk00 position
+#29015 unk10 isEnabled
+#29016 unk18 requestedLevels
+#29017 unk20 sentLevels
+#29018 unk28 motorSpeeds
+
+== GameStateDefinition
+#29019 unk08 clearsFlags
+#29020 unk0C -
+#29021 unk10 clearsVolatileFlags
+
+== BundleRequest
+#29022 unk00 state
+#29023 unk04 asset
+#29024 unk08 assetSize
+#29025 unk0C assetId
+#29026 unk10 isReleasing
+#29027 unk14 player
+
+== Huffman codes
+#29028 Class821649E0 HuffmanNodeBase
+#29029 unk04 parent
+#29030 unk08 weight
+#29031 unk0C symbol
+#29032 unk0C height
+#29033 unk10 zeroBranch
+#29034 unk14 oneBranch
+#29035 unk04 escapeLeaf
+#29036 unk08 root
+#29037 unk0C leaves
+#29038 unk00 symbol
+#29039 unk04 isEscape
+
+#29040 dword_821051D8 kConnectedPadBits
+
+== PadSample
+#29041 unk00 pressed
+#29042 unk04 released
+#29043 unk08 held
+#29044 unk0C buttons
+#29045 unk10 leftX
+#29046 unk14 leftY
+#29047 unk18 rightX
+#29048 unk1C rightY
+#29049 unk20 leftTrigger
+#29050 unk24 rightTrigger
+
+== PadState
+#29051 unk00 latestIndex
+#29052 unk04 samples
+#29053 unk54 heldTimes
+#29054 unkD4 previousHeldTimes
+#29055 unk154 activityFlags
+#29056 unk158 idleTime
+
+== RumbleAssetChannel
+#29057 unk00 levelCurve
+#29058 unk28 falloffCurve
+#29059 unk50 waveLow
+#29060 unk54 waveHigh
+#29061 unk58 waveSpeed
+#29062 unk5C startPhase
+#29063 unk60 falloffNear
+#29064 unk64 falloffFar
+#29065 unk68 frontSpeed
+
+== RumbleAsset
+#29066 unk00 duration
+#29067 unk04 channels
+
+== RumbleChannel
+#29068 unk00 level
+#29069 unk04 frontDistance
+#29070 unk08 wavePhase
+#29071 unk0C waveAmplitude
+#29072 unk10 waveOffset
+
+== RumbleEffect
+#29073 unk00 channels
+#29074 unk28 asset
+#29075 unk2C elapsedTime
+#29076 unk30 position
+#29077 unk40 strength
+#29078 unk44 padIndex
+
+== globals of localization.cpp
+#29079 dword_82E19C34 g_challengeText
+#29080 dword_82E19C58 g_dlcChallengeText
+#29081 dword_82E19C7C g_ingameText
+#29082 dword_82E19CA0 g_dlcIngameText
+#29083 dword_82E19CC4 g_vehicleText
+#29084 dword_82E19CE8 g_dlcVehicleText
+#29085 dword_82E19D0C g_blockText
+#29086 dword_82E19D30 g_buttonMenuText
+#29087 dword_82E19D54 g_dlcButtonMenuText
+#29088 dword_82E19D78 g_multiplayerText
+#29089 dword_82E19D9C g_liveChallengeText
+#29090 unk_82E19DC0 g_frontEndText
+#29091 unk_82E19DE4 g_dlcFrontEndText
+#29092 dword_82E19E08 g_klungosDlcText
+#29093 dword_82E1BE20 g_fallbackStrings
+
+== the text functions
+// Upper case for the first two languages only.
+#29094 unk uppercase
+#29095 unk uppercase
+#29096 unk uppercase
+#29097 unk uppercase
+#29098 unk uppercase
+#29099 unk uppercase
+#29100 unk uppercase
+
+== LocTextView
+#29101 unk00 tableHeader
+#29102 unk04 records
+#29103 unk08 strings
+#29104 unk0C isDisabled
+
+== pending.h
+#29105 unk10 sharedMemory
+#29106 unk -
+#29107 unk -
+#29108 unk -
+#29109 unk -
+#29110 unk -
+#29111 unk -
+#29112 unk playerAvatars
+
+== XFileOverlapped
+#29113 unk00 status
+#29114 unk04 bytesTransferred
+#29115 unk08 offset
+#29116 unk0C offsetHigh
+#29117 unk10 event

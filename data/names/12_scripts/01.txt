@@ -1,0 +1,313 @@
+== Quaternion_Rotate
+#24521 v0 vx
+#24522 v1 vy
+#24523 v2 vz
+
+== AnimPlayhead
+#24524 unk00 time
+#24525 unk04 previousTime
+#24526 unk08 speed
+#24527 unk0C timePerSecond
+#24528 unk10 wrapMode
+#24529 unk14 addedKeys
+#24530 unk16 laps
+
+== AnimAsset
+#24531 unk1C length
+#24532 unk20 boneCount
+#24533 unk22 keyCount
+#24534 unk24 boneBlock
+#24535 unk28 channelBlock
+#24536 unk2C switchBlock
+#24537 unk30 rootRecord
+#24538 unk34 undoParentScaleBits
+#24539 unk38 groupProperties
+#24540 unk48 skeleton
+#24541 unk4C depthRemap
+#24542 unk50 valuesPerBone
+#24543 unk52 floatChannelCount
+#24544 unk54 switchCount
+#24545 unk56 extraChannelCount
+#24546 unk5C keyRate
+
+== AnimRootRecord
+#24547 unk00 startPosition
+#24548 unk0C angles
+#24549 unk1C translationAnimated
+#24550 unk1F rotationAnimated
+#24551 unk22 rotationFlag
+#24552 unk23 usesQuaternion
+#24553 unk24 keys
+#24554 unk28 keyRate
+
+== AnimBlock
+#24555 unk16 codec
+#24556 unk18 header
+
+== AnimUncompressedHeader
+#24557 unk00 floatsPerKey
+#24558 unk04 keys
+
+== AnimBitstreamHeader
+#24559 unk04 scales
+#24560 unk08 defaults
+#24561 unk0C controlBytes
+#24562 unk10 bases
+#24563 unk14 widths
+#24564 unk18 baseBytes
+#24565 unk1A keyBitsOffset
+#24566 unk1C bytesPerKey
+#24567 unk1E valuesPerItem
+#24568 unk20 cachedFloatsPerItem
+#24569 unk22 itemCount
+#24570 unk24 keyCount
+#24571 unk26 isWide
+
+== AnimVariableHeader
+#24572 unk00 records
+#24573 unk04 cursorCount
+#24574 unk08 keyIndexWidth
+#24575 unk0A valuesPerItem
+#24576 unk0C defaults
+#24577 unk10 kindBits
+
+== AnimVariableRecord
+#24578 unk00 bits
+#24579 unk04 base
+#24580 unk08 scale
+#24581 unk0C bitWidth
+
+== AnimVariableDecoder
+#24582 unk00 itemsAreBones
+#24583 unk04 blendsKeys
+#24584 unk08 itemCount
+#24585 unk0C floatsPerItem
+#24586 unk10 blend
+#24587 unk14 inRange
+#24588 unk18 outOfRangeFloats
+#24589 unk1C subset
+#24590 unk20 cursors
+
+== AnimClip
+#24591 unk00 asset
+#24592 unk04 ownPose
+#24593 unk94 targetPose
+#24594 unk98 boneSubset
+#24595 unk9C switchValues
+#24596 unkA0 playhead
+#24597 unkB8 blendsKeys
+#24598 unkBC isMirrored
+#24599 unkC0 rootEndTranslation
+#24600 unkCC rootEndRotation
+#24601 unkDC floatChannelCount
+#24602 unkDE extraChannelCount
+#24603 unkE0 switchCount
+#24604 unkE2 valuesPerBone
+#24605 unkE8 blockScratch
+
+== AnimEvent
+#24606 unk00 id
+#24607 unk04 startTime
+#24608 unk08 endTime
+
+== AnimEventAsset
+#24609 unk1C eventCount
+#24610 unk20 events
+
+== AnimEventRecord
+#24611 unk00 eventId
+#24612 unk04 eventIndex
+#24613 unk08 crossedFlags
+
+== AnimEventCursor
+#24614 unk00 asset
+#24615 unk04 playhead
+#24616 unk1C -
+
+== Class82166E88
+#24617 Class82166E88 AnimClipSource
+#24618 unk04 clipAsset
+#24619 unk08 eventAsset
+
+== AnimClipNode
+#24620 unk1C source
+#24621 unk20 clip
+#24622 unk114 eventCursor
+#24623 unk134 clipPose
+#24624 unk1C4 scratchBlock
+
+== Animation
+#24625 unk1C8 assetId
+#24626 unk1CC loadedAsset
+#24627 unk1D0 -
+
+== AnimCodec
+#24628 unk00 name
+#24629 unk18 decode
+#24630 unk1C scratchSize
+#24631 unk20 initScratch
+
+== AnimBitstreamCache
+#24632 unk00 slots
+#24633 unk04 slotStride
+#24634 unk08 slotOfKey
+#24635 unk0C slotKeys
+#24636 unk14 slotAges
+#24637 unk1C animatedBits
+#24638 unk22 floatsPerItem
+#24639 unk24 animatedWidths
+#24640 unk28 slotBytes
+#24641 unk2C itemsAreBones
+
+== AnimBitstreamDecoder
+#24642 unk00 keyWords
+#24643 unk08 lastValues
+#24644 unk10 keyShifts
+#24645 unk14 controlCursor
+#24646 unk18 base16Cursor
+#24647 unk1C base32Cursor
+#24648 unk20 widthCursor
+#24649 unk24 defaultBlend
+#24650 unk28 valueBlends
+#24651 unk2C afterCallbacks
+#24652 unk30 blend
+#24653 unk34 -
+#24654 unk35 atHighNibble
+#24655 unk36 -
+#24656 unk37 keyMask
+#24657 unk38 itemCount
+#24658 unk3A callbackItemCount
+#24659 unk3C itemsAreBones
+#24660 unk40 inRange
+#24661 unk44 outOfRangeFloats
+#24662 unk48 subset
+#24663 unk4C outOfRangeFloatCount
+#24664 unk50 floatsPerItem
+#24665 unk54 cache
+
+== globals of anim_codec.cpp
+#24666 off_82D7BC80 kAnimCodecNames
+
+== AnimCodecDesc
+#24667 unk16 codec
+
+== AnimHeader
+#24668 unk1C lengthAndCounts
+#24669 unk24 boneBlock
+#24670 unk28 channelBlock
+#24671 unk2C switchBlock
+
+== WorldHook4_util_823EB620
+#24672 unk atStart
+
+== AnimEventData
+#24673 unk04 startTime
+#24674 unk08 endTime
+#24675 unk10 dialogOrMessage
+#24676 unk14 seekTime
+#24677 unk18 holdsCutscene
+#24678 unk1C endsCutscene
+
+== Dialog_100_00_04
+#24679 unk00 animSet
+#24680 unk04 talkAnim
+#24681 unk08 afterAnim
+
+== Dialog_100_00
+#24682 unk00 asset
+#24683 unk04 talkAnims
+#24684 unk14 talkAnimCounts
+#24685 unk24 voiceCues
+#24686 unk34 referenceCount
+
+== DialogActorAsset
+#24687 unk00 usesTopRightBox
+#24688 unk04 cameraOffset
+#24689 unk10 lookAtPoint
+#24690 unk1C parentedHeightScale
+#24691 unk20 standInObject
+#24692 unk24 listenAnim
+#24693 unk28 startAnim
+#24694 unk2C startAnimSet2
+#24695 unk30 startAnimSets1And3
+#24696 unk34 -
+#24697 unk38 delayedAnim
+#24698 unk3C modelSwitchBits
+#24699 unk40 boxLocatorNumber
+#24700 unk44 boxCanMove
+#24701 unk48 boxLocatorDistance
+#24702 unk4C boxPosition
+#24703 unk58 faceCameraPosition
+#24704 unk64 nearPlane
+#24705 unk68 farPlane
+#24706 unk6C horizontalFov
+#24707 unk70 verticalFov
+#24708 unk74 modelHeightOffset
+#24709 unk90 voiceCuesSet0
+#24710 unk9C voiceCuesSet2
+#24711 unkA8 voiceCuesSet1
+#24712 unkB4 voiceCuesSet3
+#24713 unkC0 talkAnims
+
+== Dialog_100
+#24714 unk00 loadedActor
+#24715 unk04 actor
+#24716 unk08 playsAnims
+#24717 unk0C standIn
+
+== Struct82554AA0
+#24718 Struct82554AA0 DialogSpeechBox
+#24719 unk00 sceneId
+#24720 unk04 isShown
+#24721 unk05 hasOwnScene
+
+== DialogBoxMotion
+#24722 unk00 position
+#24723 unk10 homePosition
+#24724 unk20 faceCameraPosition
+#24725 unk30 targetPosition
+#24726 unk40 facesCamera
+#24727 unk44 canMove
+
+== DialogRecord
+#24728 unk00 kind
+#24729 unk04 size
+
+== DialogHeaderRecord
+#24730 unk08 locText
+#24731 unk0C holdsWorld
+#24732 unk10 slowsWorld
+#24733 unk14 usesCamera
+#24734 unk18 takesInput
+#24735 unk1C holdsOpen
+#24736 unk20 priority
+#24737 unk24 replacesQueued
+#24738 unk28 playsTalkAnims
+#24739 unk2C followUpDelay
+#24740 unk30 followUpDialog
+#24741 unk34 isInterruptible
+
+== DialogSpeechRecord
+#24742 unk08 speakerSlot
+#24743 unk0C listenerSlot
+#24744 unk10 -
+#24745 unk14 choiceButtons
+#24746 unk18 textKey
+#24747 unk58 messageId
+#24748 unk5C cameraFraming
+#24749 unk60 cameraDistance
+#24750 unk64 cameraAngle
+
+== DialogValueRecord
+#24751 unk08 kindValue
+
+== DialogPairRecord
+#24752 unk08 firstName
+#24753 unk48 firstElementId
+#24754 unk4C secondName
+#24755 unk8C secondElementId
+#24756 unk90 actorsMeet
+
+== DialogObjectRecord
+#24757 unk08 typeName
+#24758 unk48 showsObjects

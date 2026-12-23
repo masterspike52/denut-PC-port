@@ -1,0 +1,320 @@
+#28689 unk_82DE8D70 g_bundleSlots
+#28690 unk_82DE94F0 g_assetTypeSlots
+
+== ModelVertexBufferDesc
+#28691 unk00 kindWord
+#28692 unk18 baseAddress
+#28693 unk1C sizeInBytes
+
+== ModelVertexDataEntry
+#28694 unk00 sourceObject
+#28695 unk04 -
+#28696 unk08 vertexBuffer
+#28697 unk20 -
+
+== ModelVertexData
+#28698 unk04 entries
+
+== AnimTableAsset
+#28699 unk00 hasEntries
+#28700 unk04 entries
+
+== CutsceneTrack
+#28701 unk00 model
+#28702 unk04 vehicleBlueprint
+#28703 unk08 rider
+#28704 unk0C secondRider
+#28705 unk10 thirdRider
+#28706 unk14 actorOffset
+#28707 unk20 suspensionShare
+#28708 unk24 animation
+#28709 unk28 scale
+#28710 unk2C actorId
+#28711 unk2D trackFlags
+
+== CutsceneAsset
+#28712 unk00 cameraFrameCount
+#28713 unk02 cameraCount
+#28714 unk03 trackCount
+#28715 unk04 length
+#28716 unk08 cameras
+#28717 unk0C tracks
+
+== TextureAsset
+#28718 unk18 format
+#28719 unk1C kind
+#28720 unk24 width
+#28721 unk26 height
+#28722 unk28 baseData
+#28723 unk2C mipData
+#28724 unk30 levelCount
+#28725 unk34 textureHeader
+#28726 unk38 frameCount
+#28727 unk3C frameBaseData
+#28728 unk40 frameMipData
+#28729 unk44 frameWidths
+#28730 unk48 frameHeights
+#28731 unk4C frameLevelCounts
+#28732 unk50 framesPerSecond
+
+== ModelTextureList
+#28733 unk04 textures
+#28734 unk08 textureIds
+
+#28735 unk60 renderGraph
+
+#28736 unk04 address
+
+== ModelAsset
+#28737 unk00 chunkTable
+#28738 unk04 chunkCount
+#28739 unk08 modelFlags
+#28740 unk10 parts
+
+== HavokAsset
+#28741 unk00 chunkTable
+#28742 unk04 chunkCount
+#28743 unk08 mainObject
+#28744 unk0C loaderKind
+#28745 unk10 physicsData
+#28746 unk14 loadedObjects
+#28747 unk18 physicsSystem
+
+== HavokShapesChunk
+#28748 unk00 text
+#28749 unk04 textSize
+#28750 unk08 blockShapes
+#28751 unk0C shapeCount
+#28752 unk10 textOffsets
+#28753 unk14 textSizes
+#28754 unk18 massProperties
+
+== HavokMeshChunk
+#28755 unk00 text
+#28756 unk04 textSize
+#28757 unk08 indices
+#28758 unk0C indexCount
+#28759 unk10 vertices
+#28760 unk14 vertexCount
+#28761 unk18 triangleMaterials
+#28762 unk1C materials
+#28763 unk20 materialCount
+#28764 unk30 volume
+#28765 unk40 centerOfMass
+#28766 unk50 inertiaTensor
+
+== HavokPackfileChunk
+#28767 unk00 text
+#28768 unk04 textSize
+#28769 unk08 systemText
+#28770 unk0C systemTextSize
+
+== HavokRagdollChunk
+// The three counts are of number lists nothing reads.
+#28771 unk00 text
+#28772 unk04 textSize
+#28773 unk0C -
+#28774 unk14 -
+#28775 unk1C -
+
+== CalloutRecord
+#28776 unk00 nextOffset
+#28777 unk04 hasNext
+#28778 unk48 assetId
+#28779 unk4C loadedAsset
+
+== LocTextEntry and LocTextAsset
+#28780 unk00 name
+#28781 unk04 nameHash
+#28782 unk06 stringId
+#28783 unk00 stringTable
+#28784 unk04 entries
+#28785 unk08 entryCount
+
+== globals of engine.cpp
+#28786 byte_82E108A5 g_isNetworkUp
+#28787 dword_82E19998 g_drawContexts
+// The four words of the lock DebugConsole_VPrintf holds.
+#28788 dword_82DE9800 g_consoleLockOwner
+#28789 dword_82DE9804 g_consoleLockRecursion
+#28790 dword_82DE9808 g_consoleLockEvent
+#28791 dword_82DE980C g_consoleLockWaiters
+#28792 dword_82E0B144 g_randomSeed
+#28793 dword_82DE9810 g_engineBlock
+#28794 dword_82DE9814 g_engineBlockLimit
+#28795 dword_82DE9818 g_engineBlockCursor
+#28796 dword_82DE981C -
+#28797 unk_82E18408 g_consolePrefix
+#28798 dword_82DE9194 g_storageNotifyNode
+#28799 byte_82DE8AEC g_checksNewStorage
+#28800 dword_82DE9184 g_storageMessageBoxIds
+#28801 dword_82DE9180 g_dlcCorruptMessageBoxId
+#28802 byte_82E18235 g_storageBoxState
+#28803 dword_82E1822C g_loadedDlcCount
+#28804 dword_82E1B6E0 g_streamedTextureLock
+#28805 dword_82E1B6F0 g_texturePaintLock
+#28806 dword_82E1B700 g_streamedTextures
+#28807 qword_82E1B748 g_streamedTextureCursor
+#28808 byte_82E1B750 g_hasTextureCursor
+#28809 dword_82E1B754 g_streamedTexturePool
+#28810 dword_82E1B764 g_viewportGridCells
+#28811 dword_82E1B76C g_leftGridCell
+#28812 dword_82E1B790 g_textureReleaseQueue
+#28813 byte_82E1B794 g_textureFlushCount
+#28814 dword_82E1B798 g_textureLoadsInFlight
+#28815 dword_82E1B79C g_texturePaintThreads
+#28816 dword_82E0BC14 g_hologramLinesTexture
+#28817 dword_82E0B150 -
+#28818 dword_82E0B154 -
+#28819 dword_82E0B158 g_controllerPads
+#28820 dword_82E18298 g_viewportCameraLists
+#28821 dword_82E182A8 g_viewportCameras
+#28822 byte_82E18400 g_isViewportUsed
+#28823 unk_82DE97CC g_cameraEffects
+#28824 dword_82DE97DC g_screenDrawDepth
+#28825 flt_82DF0B08 -
+#28826 dword_82DF0B0C -
+#28827 dword_82DF0B10 -
+#28828 dword_82E185FC -
+#28829 unk_82E17130 g_achievementQueues
+#28830 unk_82E1AB00 g_presenceRecords
+#28831 dword_82E1024C g_firstMessageBoxId
+#28832 dword_82E10250 g_secondMessageBoxId
+#28833 dword_82E10254 g_thirdMessageBoxId
+
+== StreamedTextureRequest
+#28834 unk00 texture
+#28835 unk04 releaseFlush
+
+== Struct82E0B158
+#28836 Struct82E0B158 ControllerPad
+#28837 unk04 sticks
+#28838 unk34 padState
+#28839 unk00 deadZone
+#28840 unk04 centreX
+#28841 unk08 centreY
+#28842 unk0C lastX
+#28843 unk10 lastY
+#28844 unk14 restTime
+
+== CameraList
+#28845 unk00 previous
+#28846 unk04 first
+
+== AchievementQueue
+#28847 unk3C0 overlapped
+#28848 unk3DC isWriting
+#28849 unk3E0 writingPad
+#28850 unk3E4 writingAchievement
+
+== arenas and pools
+#28851 unk00 previous
+#28852 unk04 next
+#28853 unk20 newestChunk
+#28854 unk24 chunkSize
+#28855 unk28 zeroesChunks
+#28856 unk04 freeCount
+#28857 unk34 newestFree
+#28858 unk38 oldestFree
+#28859 unk00 chunk
+#28860 unk04 element
+
+== Struct823D5288_Section
+#28861 Struct823D5288_Section PendingChallengeSection
+#28862 unk00 kind
+#28863 unk0C nextOffset
+#28864 unkC8 dialog
+#28865 unk2A0 awardsBingoCard
+
+== Struct823D5288_Params
+#28866 Struct823D5288_Params ChallengeAwardParams
+#28867 unk2AC -
+#28868 unk2B0 owner
+
+== WorldMessageMoveToPosition, the same message as ActorMoveToMessage
+#28869 unk10 position
+#28870 unk20 angles
+#28871 unk30 velocity
+#28872 unk40 angularVelocity
+#28873 unk50 movesResetPlace
+#28874 unk54 cameraGroup
+#28875 unk58 keepsCameraGroup
+
+== WorldMessageTalkToNPC
+#28876 unk04 objectType
+#28877 unk08 player
+
+== Common_util_821D23E0
+#28878 unk movesResetPlace
+#28879 unk2 cameraGroup
+
+== banjoactor_util_822B0B20
+#28880 unk keepsCameraGroup
+
+== Common_util_helper_825537B8
+#28881 unk rating
+#28882 unk2 isScore
+#28883 unk3 nameKey
+#28884 unk4 -
+#28885 unk5 replayGame
+#28886 unk6 result
+
+== the world's blocks
+#28887 Struct82E181F4_04_60 EntityGroupPauses
+#28888 Struct82E181F4_04_90 WorldTypeSettings
+#28889 Struct82E181F4_04_90_170 ChallengeStartPlace
+#28890 Struct82E181F4_15B0 WorldLevel
+
+== ChallengeAutobeginEntry
+#28891 unk00 challenge
+#28892 unk04 scene
+
+== globals of game_globals.cpp
+#28893 flt_82DEFDB0 g_redGamma
+#28894 flt_82DEFDB4 g_greenGamma
+#28895 flt_82DEFDB8 g_blueGamma
+#28896 flt_82DEFDBC g_masterGamma
+#28897 flt_82DEFDC0 g_displayBrightness
+#28898 flt_82DEFDC4 g_displayContrast
+#28899 dword_82E0B244 g_vibrationOffFlag
+#28900 dword_82E100B8 g_collectableBitCount
+#28901 dword_82E100BC g_progressBitCount
+#28902 dword_82E0B148 g_liveObjectCount
+#28903 dword_82DE8224 -
+#28904 dword_82DE8228 -
+#28905 dword_82E0BDAC g_isWidescreen
+#28906 dword_82E180D8 g_gameName
+
+== globals of game_hooks.cpp
+#28907 dword_82E0B16C g_hudRenderHook
+#28908 dword_82E0B584 g_nodeRemovedHook
+#28909 dword_82E0B588 g_scenePassHook
+#28910 dword_82E0B58C g_laterScenePassHook
+#28911 dword_82E19A1C g_spawnPlayerHook
+#28912 dword_82E19A20 g_playerActorHook
+#28913 dword_82E0B38C g_worldHooks
+#28914 dword_82D8CCEC g_quitMessageBoxId
+#28915 dword_82E0B594 -
+#28916 dword_82D8B080 g_countScalePowerOverride
+#28917 flt_82D8B084 g_minCountScale
+#28918 flt_82D8B088 g_maxCountScale
+#28919 flt_82D8B08C g_countScaleStep
+#28920 byte_82E19C29 s_raisedUiPause
+#28921 byte_82E19C2A s_heldPlayTimer
+#28922 byte_82E19C2B s_openedPauseMenu
+#28923 byte_82E19C2C s_startedGameplay
+#28924 byte_82E19C2D s_askedToQuit
+#28925 byte_82E19C2E s_quitConfirmed
+#28926 byte_82E19C2F s_leftForFrontend
+
+== WorldHooks
+#28927 unk04 createLevel
+#28928 unk08 destroyLevel
+#28929 unk0C onStateStep
+#28930 unk10 onWorldStep
+// Called in states 0 and 3, where the world's time stands still.
+#28931 unk14 onStoppedStep
+#28932 unk18 onUpdateStart
+#28933 unk1C onUpdateEnd
+#28934 unk20 onFrameEnd
+#28935 unk24 onStateChange

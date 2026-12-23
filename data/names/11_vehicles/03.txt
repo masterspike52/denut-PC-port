@@ -1,0 +1,277 @@
+== BlueprintUnlockRow
+#21089 unk00 blueprint
+#21090 unk04 ownedFlag
+#21091 unk44 price
+#21092 unk48 hint
+
+== HumbaShopTier
+#21093 unk00 unlockTable
+#21094 unk04 openFlag
+
+== SharedVf1_util_825C4480
+#21095 unk -
+
+== IngameLoadVehicleDisplay_c_SetMenuMode
+#21096 unk selectedBlueprint
+#21097 unk2 saveSize // Storage_HasFreeSpace's size
+
+== IngameLoadVehicleDisplay_c_SetStatusDials
+#21098 unk power
+#21099 unk2 fuel
+#21100 unk3 ammo
+#21101 unk4 weight
+#21102 unk5 strength
+#21103 unk6 blockCount
+
+== LoadVehicleDisplay_ListCategories_c_AddLoadCategories
+#21104 unk34 needsConnected
+#21105 unk3C checksRestrictions
+#21106 unk40 needsSeat
+
+== LoadVehicleDisplay_ListCategories_c_AddTemplatesCategory
+#21107 unk34 needsConnected
+#21108 unk40 needsSeat
+
+== LoadVehicleCategory
+#21109 unk00 blueprints
+#21110 unk04 nameKey
+#21111 unk24 prices
+#21112 unk28 hints
+#21113 unk2C checksParts
+#21114 unk30 needsBlocks
+#21115 unk34 needsConnected
+#21116 unk38 isOnline
+#21117 unk3C checksRestrictions
+#21118 unk40 needsSeat
+#21119 unk44 reportsCorrupt
+#21120 unk48 showsPrices
+#21121 unk4C givesOnlineAdvice
+#21122 unk50 showsHints
+
+== LoadVehicleDisplay_ListCategories
+#21123 unk1C itemCount
+#21124 unk20 categories
+#21125 unk34 player
+#21126 unk38 firstVehicle
+
+== LoadVehicleDisplay_Vehicle
+#21127 unk00 needsSetup
+#21128 unk04 request
+#21129 unk08 canPick
+#21130 unk0C name
+#21131 unk100C dialValues
+#21132 unk1020 blockCount
+#21133 unk1024 blockBits
+#21134 unk1028 warnings
+#21135 unk102C blockingProblems
+#21136 unk1030 givesOnlineAdvice
+#21137 unk1034 isCreateNew
+
+== LoadVehicleDisplay_ListVehicles
+#21138 unk1C itemCount
+#21139 unk20 player
+#21140 unk24 category
+#21141 unk78 vehicles
+#21142 unk7C firstVehicle
+#21143 unk80 queuedVehicles
+
+== LoadVehicleComponent
+#21144 unk00 block
+#21145 unk04 count
+#21146 unk08 order
+
+== LoadVehicleDisplay_ListComponents
+#21147 unk1C itemCount
+#21148 unk20 components
+#21149 unk34 player
+
+== globals of load_vehicle_display.h
+#21150 dword_82E1075C g_frontendLoadVehicleDisplayBaseClass
+#21151 dword_82E10760 g_frontendLoadVehicleDisplayClass
+
+== HavokActionMouseSpring
+#21152 unk20 localPoint
+#21153 unk30 target
+#21154 unk40 damping
+#21155 unk44 elasticity
+#21156 unk48 maxAcceleration
+#21157 unk4C keptSpeed
+#21158 unk50 shapeKey
+
+== Common_util_82600600
+#21159 unk3 isRunning
+#21160 unk noFade
+
+== vehicleBlockWeapon_util_826004A0
+#21161 unk held // Block_StartState's held
+
+== Vehicle_util_825EE8B8
+#21162 unk brightness
+
+== FnTable821007C8_util_825ED4E0
+#21163 unk usesBody
+
+== BeingEditedChangeMessage
+#21164 unk04 isEdited
+
+== Vehicle_util_825ED570
+#21165 unk usesBody
+
+#21166 Struct82E181F4_15B0_1B04 VehiclePhysicsLists
+#21167 Struct82395370_Block_34 VehicleBlockPoint
+
+== globals of vehicle_block_accessory.cpp
+#21168 off_82D9F4F8 kAngleBoneHook
+
+== VehicleBlockAccessoryParams
+#21169 unk3C0 spins
+#21170 unk3C4 swings
+#21171 unk3C8 bothSwing
+#21172 unk3CC animatesBySpeed
+#21173 unk3D0 sound
+#21174 unk410 drivenModelValue
+#21175 unk414 secondDrivenModelValue
+
+== VehicleBlockAccessorySwing
+#21176 unk00 mass
+#21177 unk04 restLength
+#21178 unk08 maxLength
+#21179 unk0C stiffness
+#21180 unk10 keptVelocity
+#21181 unk20 position
+#21182 unk30 velocity
+
+== VehicleBlockAccessory
+#21183 unk480 spins
+#21184 unk484 swings
+#21185 unk488 bothSwing
+#21186 unk48C animatesBySpeed
+#21187 unk490 bones
+#21188 unk498 boneAngles
+#21189 unk4B0 springs
+#21190 unk530 soundHandle
+#21191 unk534 sound
+#21192 unk580 lastVehicleVelocity
+#21193 unk590 drivenModelValue
+#21194 unk594 secondDrivenModelValue
+#21195 unk598 spinSpeed
+#21196 unk59C animationSpeed
+
+== VehicleBlockAerialParams
+#21197 unk3C4 sound
+
+== VehicleBlockAerial
+#21198 unk480 timeSinceMessage
+#21199 unk484 bone
+#21200 unk488 boneAngles
+#21201 unk4A0 weightPosition
+#21202 unk4B0 weightVelocity
+#21203 unk4C0 soundHandle
+#21204 unk4C4 sound
+#21205 unk510 lastVehicleVelocity
+
+== globals of vehicle_block_blower.cpp
+#21206 off_82D9F540 kBlowerBoneHook
+
+== VehicleBlockBlowerParams
+#21207 unk3C0 funnelStartRadius
+#21208 unk3C4 pushStartRadius
+#21209 unk3C8 endRadius
+#21210 unk3CC reach
+#21211 unk3D0 suckPush
+#21212 unk3D4 suckFadeTime
+#21213 unk3D8 suckKindTime
+#21214 unk3DC suckSound
+#21215 unk41C suckEndSound
+#21216 unk45C suckPushKind
+#21217 unk460 suckDirectShare // the pusher's unk128: past it a point is pulled straight to the origin
+#21218 unk464 blowPush
+#21219 unk468 blowFadeTime
+#21220 unk46C blowKindTime
+#21221 unk470 blowSound
+#21222 unk4B0 blowEndSound
+#21223 unk4F0 blowPushKind
+#21224 unk4F4 recoil
+#21225 unk4F8 fanRpm
+#21226 unk4FC fanSpinUpTime
+#21227 unk500 fanSpinDownTime
+
+== VehicleBlockBlower
+#21228 unk480 pusher
+#21229 unk484 funnelStartRadius
+#21230 unk488 pushStartRadius
+#21231 unk48C endRadius
+#21232 unk490 reach
+#21233 unk494 currentPush
+#21234 unk498 suckPush
+#21235 unk49C suckFadeTime
+#21236 unk4A0 suckKindTime
+#21237 unk4A4 suckSoundHandle
+#21238 unk4A8 suckEndSoundHandle
+#21239 unk4AC suckPushKind
+#21240 unk4B0 suckDirectShare
+#21241 unk4B4 blowPush
+#21242 unk4B8 blowFadeTime
+#21243 unk4BC blowKindTime
+#21244 unk4C0 blowSoundHandle
+#21245 unk4C4 blowEndSoundHandle
+#21246 unk4C8 blowPushKind
+#21247 unk4CC recoil
+#21248 unk4D0 kindTimeLeft
+#21249 unk4D4 fadeTimeLeft
+#21250 unk4D8 isOn
+#21251 unk4DC isBlowing
+#21252 unk4E0 wasBlowing
+#21253 unk4E4 hasPushed
+#21254 unk4E8 freeReach
+#21255 unk4F0 localPosition
+#21256 unk500 localDirection
+#21257 unk510 localRotation
+#21258 unk520 fanTopSpeed
+#21259 unk524 fanAcceleration
+#21260 unk528 fanDeceleration
+#21261 unk52C fanSpeed
+#21262 unk530 fanBone
+#21263 unk534 fanAngle
+#21264 unk538 secondFanBone
+#21265 unk53C secondFanAngle
+#21266 unk540 suckSound
+#21267 unk580 suckEndSound
+#21268 unk5C0 blowSound
+#21269 unk600 blowEndSound
+#21270 unk640 funnels
+#21271 unk644 showsBubbles
+
+== VehicleBlockBootInABoxParams
+#21272 unk3C0 fullLength
+#21273 unk3C4 strength
+#21274 unk3C8 damping
+#21275 unk3CC goInTime
+#21276 unk3D0 goOutTime
+#21277 unk3D4 outTime
+#21278 unk3D8 inTime
+#21279 unk3DC onCompression
+#21280 unk3E0 onExtension
+#21281 unk3E4 outSound
+#21282 unk424 hitSound
+#21283 unk464 backSound
+#21284 unk4A4 retractSound
+#21285 unk4E4 worldSwingSound
+#21286 unk524 objectSwingSound
+#21287 unk564 hasDamageType
+#21288 unk568 hitDamageTypeName
+#21289 unk5A8 swings
+#21290 unk5AC objectSwingTime
+#21291 unk5B0 worldSwingTime
+#21292 unk5B4 missedSwingTime
+#21293 unk5B8 swingFrequency
+#21294 unk5BC swingDistance
+#21295 unk5CC direction
+#21296 unk5D8 startDelay
+#21297 unk5DC returnDelay
+#21298 unk5E0 -
+#21299 unk5E4 boneLead
+#21300 unk5E8 radius
+#21301 unk5EC forceShare
+#21302 unk5F0 hitEffect
+#21303 unk5F4 hitRumble

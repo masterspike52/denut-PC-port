@@ -1,0 +1,304 @@
+== NineBallStrategy
+#16617 unkA0 actionParams
+#16618 unk150 farExtraSpeed
+#16619 unk15C nearExtraSpeed
+#16620 unk168 farDistance
+#16621 unk174 middleSpeedChallenge
+#16622 unk178 lastSpeedChallenge
+#16623 unk17C turnRange
+#16624 unk180 isTarget
+#16625 unk184 leavePathDelay
+#16626 unk18C targets
+#16627 unk190 weapon
+#16628 unk1C0 leavePoint
+#16629 unk1D0 smoothedSpeed
+#16630 unk1D4 jetTimeLeft
+#16631 unk1D8 jetDelay
+#16632 unk1DC flyHeight
+#16633 unk1E0 flySpeed
+#16634 unk1E4 challengeIndex
+#16635 unk1E8 floorHeight
+#16636 unk1EC ceilingHeight
+#16637 unk1F0 sideOffset
+#16638 unk1F4 wantedAngles
+#16639 unk200 previousAngles
+#16640 unk20C hasPreviousAngles
+#16641 unk210 anglesFromAxes
+
+== NineBallParams
+#16642 unk278 actionParamsAsset
+#16643 unk27C weaponTimes
+#16644 unk294 speedRows
+#16645 unk2B8 middleSpeedChallenge
+#16646 unk2BC lastSpeedChallenge
+#16647 unk2C0 turnRange
+#16648 unk2C4 isTarget
+
+== StepAttack
+#16649 unkC70Clear wheelsOffGround
+
+== NPCStrategy
+#16650 unkA0 lookDelay
+#16651 unkA4 talkDelay
+#16652 unkA8 -
+#16653 unkAC hasIdleAction
+#16654 unkB0 canBeTalkedTo
+#16655 unkB4 setupReturn
+#16656 unkC0 droneDialog
+#16657 unkC4 talkSprite
+#16658 unkC8 idleSprite
+#16659 unkCC challengeSprite
+#16660 unkD0 doneSprite
+#16661 unkD4 spriteHeight
+#16662 unkD8 boxHeight
+#16663 unkDC spriteHalfSize
+#16664 unkE0 boxScene
+#16665 unkE4 undoneIndicator
+#16666 unkE8 doneIndicator
+#16667 unkEC flagIndicator
+#16668 unkF0 showsSpecialIndicator
+#16669 unkF4 leavesAsBingoCard
+#16670 unkFC warpsToDestination
+#16671 unk100 challengeFlag
+#16672 unk104 secondChallengeFlag
+#16673 unk108 recordFlag
+#16674 unk10C boxHasNoRatings
+#16675 unk110 wasDone
+#16676 unk114 challenge
+#16677 unk118 dlcRecords
+
+== NPCParams
+#16678 unk278 challengeSprite
+#16679 unk27C doneSprite
+#16680 unk280 droneDialog
+#16681 unk284 talkSprite
+#16682 unk288 idleSprite
+#16683 unk28C spriteHeight
+#16684 unk290 boxHeight
+#16685 unk294 spriteHalfSize
+#16686 unk298 undoneIndicatorName
+#16687 unk2D8 doneIndicatorName
+#16688 unk318 flagIndicatorName
+#16689 unk358 leavesAsBingoCard
+#16690 unk35C setupReturnRadius
+#16691 unk360 destinationId
+
+== entityStrategyNPC_Slot5_helper_8226E628
+#16692 unk1C angle
+#16693 unk30 growDistance
+#16694 unk34 raisesWhenGrown
+
+== PassengerStrategy
+#16695 unkA0 showsIndicator
+#16696 unkA4 onlyTalks
+#16697 unkA8 setupReturn
+#16698 unkB4 isCollected
+#16699 unkB8 isDelivered
+#16700 unkBC destinationRegion
+#16701 unkC0 boardsAtOnce
+#16702 unkC4 collectedAnim
+#16703 unkC8 collectedDialog
+#16704 unkCC hasQueuedDialog
+#16705 unkD0 waitingGoals
+#16706 unkD4 homeGoals
+#16707 unkD8 boardDelay
+#16708 unkDC reboardDelay
+
+== PassengerParams
+#16709 unk278 onlyTalks
+#16710 unk27C collectedAnimName
+#16711 unk2BC collectedDialog
+#16712 unk2C0 waitingGoals
+#16713 unk2C4 homeGoals
+#16714 unk2C8 vehicleRulesAsset
+
+== PlayerStrategy
+#16715 unkA0 talkTargetPosition
+#16716 unkB0 talkPosition
+#16717 unkC0 talkCandidate
+#16718 unkC4 hidesPrompt
+#16719 unkC5 talksInPlace
+#16720 unkC6 isWayClear
+#16721 unkC7 hasTalkPosition
+#16722 unkC8 talkAngle
+#16723 unkCC previousCandidate
+#16724 unkD0 talkTarget
+#16725 unkD4 talkWalkTimeLeft
+#16726 unkE0 hasEdgeIdle
+#16727 unkE1 hasWetIdle
+#16728 unkE2 canSummonVehicle
+#16729 unkE5 delaysGameplayStart
+#16730 unkE6 standsAtEdge
+#16731 unkE8 edgeCheckDelay
+#16732 unkEC wetTimeLeft
+#16733 unkF0 standingTime
+#16734 unkF4 summonHintDelay
+#16735 unkF8 summonHintDone
+#16736 unkFC summonHintDialog
+
+== PlayerParams
+#16737 unk278 summonHintDialog
+
+== PortalProximityMessage
+#16738 unk04 mayEnter
+#16739 unk08 actor
+
+== MoodReactionMessage (entity_strategy_player.cpp)
+#16740 unk04 mood
+#16741 unk0C actsOut
+
+== UpgradeReceivedMessage
+#16742 unk04 upgrade
+
+== PlayerTalkToNPCMessage
+#16743 unk04 objectType
+#16744 unk08 player
+
+== PoliceStrategy
+#16745 unkA0 buggyAsset
+#16746 unkB0 watchBox
+#16747 unk180 minPatrolTime
+#16748 unk184 maxPatrolTime
+#16749 unk188 patrolTimeLeft
+#16750 unk18C watchBoxSize
+#16751 unk190 speedLimit
+#16752 unk194 ramStrength
+#16753 unk198 chasePropertySteps
+#16754 unk19C buggyEffectOver
+#16755 unk1A0 fadeInTimeLeft
+#16756 unk1A4 fadeInTime
+#16757 unk1A8 hasSirenOn
+#16758 unk1AC helpedOfficer
+#16759 unk1B0 contactState
+#16760 unk1B4 chaseTimes
+#16761 unk1D4 -
+#16762 unk1D8 buggyBadge
+#16763 unk1DC showsBuggyBadge
+#16764 unk1E0 sirenCue
+#16765 unk1E4 sirenSound
+
+== PoliceParams
+#16766 unk278 buggyAsset
+#16767 unk27C minPatrolTime
+#16768 unk280 maxPatrolTime
+#16769 unk284 watchBoxSize
+#16770 unk288 ramStrength
+#16771 unk28C chaseTimes
+#16772 unk2AC -
+#16773 unk2B0 buggyBadge
+#16774 unk2B4 sirenCue
+
+== SpeedLimitMessage (entity_strategy_police.cpp)
+#16775 unk04 speedLimit
+
+== JinjoStatusMessage
+#16776 unk04 status
+#16777 unk08 hasAnswered
+
+== ContainerVehicleMessage
+#16778 unk08 vehicle
+
+== JoggerStrategy
+#16779 unkA0 isTarget
+#16780 unkA4 shapeGoals
+#16781 unkA8 targetGoals
+#16782 unkAC chasesFacedTarget
+#16783 unkB0 chaseAngle
+#16784 unkB4 -
+#16785 unkB8 weapon
+#16786 unkDC courseSpeed
+#16787 unkE0 offPathLimit
+#16788 unkE4 isMovedAlongPath
+#16789 unkE8 setsUpVehicle
+#16790 unkEC showsIndicator
+#16791 unkF0 avoidsVehicles
+#16792 unkF4 currentShape
+#16793 unkF8 previousShape
+#16794 unkFC answersTalk
+#16795 unk104 waitTimeLeft
+#16796 unk108 defaultWaitTime
+#16797 unk10C talkDialog
+#16798 unk110 talkScript
+#16799 unk114 targets
+#16800 unk118 listDelay
+
+== JoggerParams
+#16801 unk278 isTarget
+#16802 unk27C joggerHealth
+#16803 unk280 shapeGoals
+#16804 unk284 targetGoals
+#16805 unk288 chasesFacedTarget
+#16806 unk28C chaseAngle
+#16807 unk290 -
+#16808 unk294 weaponTimes
+#16809 unk2AC courseSpeed
+#16810 unk2B0 offPathLimit
+#16811 unk2B4 isMovedAlongPath
+#16812 unk2B8 setsUpVehicle
+#16813 unk2BC showsIndicator
+#16814 unk2C0 avoidsVehicles
+#16815 unk2C4 answersTalk
+#16816 unk2C8 talkDialog
+#16817 unk2CC talkScript
+#16818 unk2D0 defaultWaitTime
+
+== RacerStrategy
+#16819 unkA0 raceSpeed
+#16820 unkA4 offPathLimit
+#16821 unkA8 isMovedAlongPath
+#16822 unkAC setsUpVehicle
+#16823 unkB4 keepsLevelWithPlayers
+#16824 unkB8 levelBlend
+#16825 unkBC behindRange
+#16826 unkC0 aheadRange
+#16827 unkC4 levelRange
+#16828 unkCC targets
+#16829 unkD0 listDelay
+#16830 unkD4 weapon
+
+== RacerParams
+#16831 unk278 raceSpeed
+#16832 unk27C offPathLimit
+#16833 unk280 isMovedAlongPath
+#16834 unk284 setsUpVehicle
+#16835 unk28C keepsLevelWithPlayers
+#16836 unk290 levelBlend
+#16837 unk294 behindRange
+#16838 unk298 aheadRange
+#16839 unk29C levelRange
+#16840 unk2A0 weaponTimes
+
+== SumoStrategy
+#16841 unkA0 ringCentre
+#16842 unkB0 ringRadius
+#16843 unkB4 edgeDistance
+
+== SidekickStrategy
+#16844 unkA0 evadesVehicles
+#16845 unkA4 returnsToSetup
+#16846 unkA8 setupReturn
+#16847 unkB4 interruptedTarget
+#16848 unkB8 targetRange
+#16849 unkBC greetRange
+#16850 unkC0 greetInterval
+#16851 unkC4 greetDelay
+#16852 unkC8 lookDelay
+
+== SidekickParams
+#16853 unk278 targetRange
+#16854 unk27C greetRange
+#16855 unk280 greetInterval
+#16856 unk284 returnsToSetup
+
+== globals of entity_strategy_tapon.cpp
+#16857 flt_82E295DC s_flyPitchOffset
+#16858 flt_82E295E0 s_dropBuoyancyScale
+#16859 flt_82E295E4 s_dropWaveEasing
+#16860 flt_82E295E8 s_dropPitchOffset
+#16861 flt_82E295EC s_swayHeight
+#16862 flt_82E295F0 s_jumpHeight
+#16863 flt_82E295F4 s_diveHeight
+#16864 flt_82E295F8 s_diveThrust
+#16865 flt_82E295FC s_diveWaveEasing
+#16866 flt_82E29600 s_diveLift
+#16867 unk_82D8F514 s_attackWeights

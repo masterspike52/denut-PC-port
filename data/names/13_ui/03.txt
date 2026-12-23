@@ -1,0 +1,296 @@
+== Struct823B8AC8
+#26654 Struct823B8AC8 ChallengeCountdownParams
+#26655 unk00 onDone
+#26656 unk04 context
+#26657 unk08 player
+#26658 unk0C state
+#26659 unk10 rating
+#26660 unk14 result
+#26661 unk18 isScore
+#26662 unk1C nameKey
+#26663 unk20 -
+#26664 unk24 endsByItself
+#26665 unk28 replayGame
+
+== DialogSceneView_A0
+// the DialogSceneView_A0 type itself keeps its name here; its fields
+#26666 unk04 object
+#26667 unk08 app
+#26668 unk0C brush
+#26669 unk10 texture
+#26670 unk14 colourSurface
+#26671 unk18 depthSurface
+#26672 unk1C rect
+#26673 unk2C width
+#26674 unk30 height
+#26675 unk34 surfaceWidth
+#26676 unk38 surfaceHeight
+#26677 unk3C draw
+#26678 unk40 drawData
+#26679 unk44 cullMode
+#26680 unk48 maskTexture
+
+== globals of src/game/ingame_view.h
+#26681 dword_82E0BC24 g_dynamicTextureClass
+#26682 dword_82E0BC20 g_dynamicTextureBaseClass
+
+== DialogSceneView
+#26683 unk00 view
+#26684 unk40 projection
+#26685 unk80 centre
+#26686 unk90 lightDirection
+#26687 unkA0 target
+#26688 unkA4 model
+#26689 unkA8 angles
+#26690 unkBC tint
+#26691 unkC0 colour
+#26692 unkC4 hasTint
+#26693 unkC8 drawsSilhouette
+
+== DialogScene
+#26694 unkC0 speechBubble
+#26695 unkC4 box
+#26696 unkC8 topRightBox
+#26697 unkCC scrollUpArrow
+#26698 unkD0 scrollDownArrow
+#26699 unkD4 modelLeft
+#26700 unkD8 modelRight
+#26701 unkE4 continueIcon
+#26702 unkE8 modelView
+#26703 unkEC textState
+#26704 unkF0 boxState
+#26705 unkF4 hasFocus
+#26706 unkF8 isTopRight
+#26707 unk100 showsContinue
+#26708 unk104 growsToText
+#26709 unk108 mayShowContinue
+#26710 unk10C targetGrowth
+#26711 unk110 growth
+#26712 unk114 maskTexture
+#26713 unk118 callbackPending
+#26714 unk11C fadeTime
+#26715 unk120 onFadedOut
+#26716 unk124 dialog
+#26717 unk128 line
+#26718 unk130 framesFound
+#26719 unk134 frames
+
+== Struct823B8830
+#26720 Struct823B8830 DialogSceneParams
+#26721 unk00 isTopRight
+#26722 unk04 joinsSceneStack
+#26723 unk08 showsContinue
+#26724 unk0C growsToText
+
+== VehicleDials
+#26725 unkC4 fuelDial
+#26726 unkCC ammoDial
+#26727 unkD0 showsFuel
+#26728 unkD4 showsAmmo
+
+== VehicleDialsState
+#26729 unk00 sceneIndex
+#26730 unk04 showsFuel
+#26731 unk08 showsAmmo
+
+== Struct823B8D80
+#26732 Struct823B8D80 ReturnUIParams
+#26733 unk00 label
+#26734 unk100 showsBackIcon
+#26735 unk104 showsYIcon
+#26736 unk108 priority
+#26737 unk10C isOnline
+
+== Struct823B8D80_Scene
+#26738 Struct823B8D80_Scene ReturnUIScene
+#26739 unkC0 returnText
+#26740 unkC4 backIcon
+#26741 unkC8 yIcon
+#26742 unkCC priority
+
+== Struct82554828
+#26743 Struct82554828 NotesDisplayParams
+#26744 unk00 itemIcon
+#26745 unk04 worldIcon
+#26746 unk08 tokenIcon
+#26747 unk0C cycleStep
+#26748 unk10 cycleLength
+#26749 unk14 total
+#26750 unk18 startDelay
+#26751 unk1C stayTime
+#26752 unk20 stepInterval
+#26753 unk24 closesItself
+#26754 unk28 before
+#26755 unk2C after
+
+== ScoreTimeAwardScene
+#26756 unkC0 scoreBonusText
+#26757 unkC4 timeBonusText
+#26758 unkC8 framesFound
+#26759 unkCC frames
+#26760 unkE4 scorePlaying
+#26761 unkE8 timePlaying
+#26762 unkEC scoreTotal
+#26763 unkF0 timeTotal
+
+== NotesDisplay
+#26764 unkC0 countText
+#26765 unkC4 icons
+#26766 unk120 targetCount
+#26767 unk124 halfwayCount
+#26768 unk128 count
+#26769 unk12C speed
+#26770 unk130 holdCount
+#26771 unk134 stepTimer
+#26772 unk138 stayTime
+#26773 unk13C stepInterval
+#26774 unk140 itemIcon
+#26775 unk144 worldIcon
+#26776 unk148 tokenIcon
+#26777 unk14C firstCycleIcon
+#26778 unk150 cycleStep
+#26779 unk154 cycleLength
+#26780 unk158 total
+
+== Struct82553C78
+#26781 Struct82553C78 ChalScoreTimeParams
+#26782 unk00 showsTime
+#26783 unk04 showsScore
+#26784 unk08 showsRanking
+#26785 unk0C scoreIsPosition
+#26786 unk10 showsHealth
+#26787 unk14 scoreIcon
+#26788 unk18 score
+#26789 unk1C time
+#26790 unk24 rankMode
+#26791 unk28 -
+#26792 unk2C barValues
+#26793 unk30 isOnline
+
+== FinishPositionsParams
+#26794 unk00 rowCount
+#26795 unk04 showsScores
+
+== Struct823B8C38
+#26796 Struct823B8C38 ComponentInfoParams
+#26797 unk00 components
+#26798 unk04 listsSettings
+#26799 unk08 canToggleClass
+#26800 unk0C canPick
+#26801 unk10 onPicked
+#26802 unk14 getColour
+#26803 unk18 onFrame
+#26804 unk1C callbackData
+
+== IngameLoadVehicleDisplay
+#26805 unkC0 selectedVehicleText
+#26806 unkC4 slash
+#26807 unkC8 vehicleCountText
+#26808 unkCC vehicleNameText
+#26809 unkD0 titleText
+#26810 unkD4 categoryText
+#26811 unkD8 dialsGroup
+#26812 unkDC dialTitles
+#26813 unkF4 dials
+#26814 unk10C arrows
+#26815 unk110 leftArrow
+#26816 unk114 rightArrow
+#26817 unk118 categoryList
+#26818 unk11C vehicleList
+#26819 unk120 componentList
+#26820 unk124 backButton
+#26821 unk128 componentsInfoButton
+#26822 unk12C toggleButton
+#26823 unk130 selectDeviceButton
+#26824 unk134 previewTexture
+#26825 unk138 notesHeader
+#26826 unk13C preview
+#26827 unk140 callback
+#26828 unk144 callbackData
+#26829 unk148 mode
+#26830 unk14C vehicle
+#26831 unk150 firstVehicle
+#26832 unk154 canPick
+#26833 unk158 isCategoryOpen
+#26834 unk15C showsDials
+#26835 unk160 categoryCount
+#26836 unk164 openCategory
+#26837 unk168 focusedList
+#26838 unk16C loadingVehicle
+#26839 unk170 lastNotifyTime
+#26840 unk174 needsRefill
+#26841 unk178 saveSize
+#26842 unk17C holdsWorldGroups
+#26843 unk17D pickingDevice
+#26844 unk17E shownSaveState
+#26845 unk17F isLeaving
+
+== Struct82553AC0
+#26846 Struct82553AC0 MPTimerParams
+#26847 unk00 time
+#26848 unk04 label
+#26849 unk08 onTimeUp
+#26850 unk0C callbackData
+
+== ChallengeStartDisplay
+#26851 unkC0 worldTitleText
+#26852 unkC4 gameTitleText
+#26853 unkC8 styleTitleText
+#26854 unkCC bestTimeText
+#26855 unkD0 bestTimeTitleText
+#26856 unkD4 objectivesSummaryText
+#26857 unkD8 selectedVehicleTitleText
+#26858 unkDC vehicleNameText
+#26859 unkE0 previewTexture
+#26860 unkE4 objectivesButton
+#26861 unkE8 chooseVehicleButton
+#26862 unkEC createVehicleButton
+#26863 unkF0 startChallengeButton
+#26864 unkF4 backButton
+#26865 unkF8 replayButton
+#26866 unkFC iconBackground
+#26867 unk100 notesIcon
+#26868 unk104 jiggyIcon
+#26869 unk108 trophyIcon
+#26870 unk10C ratingNotesIcon
+#26871 unk110 ratingJiggyIcon
+#26872 unk114 ratingTrophyIcon
+#26873 unk118 preview
+#26874 unk11C vehicle
+#26875 unk120 challenge
+#26876 unk124 previewCoverCount
+#26877 unk128 goesToGarage
+#26878 unk12C isHidden
+#26879 unk130 step
+#26880 unk134 objectivesDialog
+#26881 unk138 vehicleDialog
+#26882 unk13C startDialog
+#26883 unk140 instructionDialog
+#26884 unk144 records
+#26885 unk148 awaitsTransition
+#26886 unk14C sawLoading
+#26887 unk150 timerShown
+#26888 unk151 albumSearched
+#26889 unk152 replayInfoLoaded
+#26890 unk154 bestReplay
+#26891 unk158 bestReplayValue
+#26892 unk15C albumEntry
+#26893 unk160 higherIsBetter
+#26894 unk164 gameAsset
+#26895 unk168 replayInfo
+#26896 unk17C inputDelay
+
+== ListMsgBoxParams
+#26897 unk00 text
+#26898 unk1000 callback
+#26899 unk1004 context
+#26900 unk1008 buttonLabels
+#26901 unk1088 itemCount
+#26902 unk108C itemText
+#26903 unk1090 firstItem
+
+== globals of src/game/list_msg_box.cpp
+#26904 dword_82E10744 g_listMsgBoxListBaseClass
+#26905 dword_82E10748 g_listMsgBoxListClass
+#26906 dword_82E1074C g_listMsgBoxBaseClass
+#26907 dword_82E10750 g_listMsgBoxClass

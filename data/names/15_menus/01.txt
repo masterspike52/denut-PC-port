@@ -1,0 +1,319 @@
+== achievements.cpp
+#29118 dword_82E2B200 s_userStatusCache
+#29119 unk itemIcon
+#29120 unk2 worldIcon
+
+== XOverlapped
+#29121 unk00 state
+#29122 unk04 result
+#29123 unk0C event
+#29124 unk18 extendedError
+
+== UserStatusCache
+#29125 unk08 storedCount
+#29126 unk10 entries
+#29127 unk470 answersUnavailable
+#29128 unk471 answersBanned
+
+== globals of content_albums.cpp
+#29129 dword_82E19BE4 g_uploadsInFlight
+#29130 byte_82E19AEE s_photoAlbumCreated
+#29131 dword_82E19BEC s_photoAlbum
+#29132 byte_82E19AEF s_replayAlbumCreated
+#29133 dword_82E19BF0 s_replayAlbum
+#29134 byte_82E19BF8 s_contentShareCreated
+#29135 dword_82E19BF4 s_contentShare
+#29136 byte_82E19BF9 s_replayShareCreated
+#29137 dword_82E19BFC s_replayShare
+#29138 byte_82E19BFA s_blueprintInboxCreated
+#29139 dword_82E19C00 s_blueprintInbox
+#29140 byte_82E19BFB s_blueprintOutboxCreated
+#29141 dword_82E19C04 s_blueprintOutbox
+
+== functions of content_albums.cpp
+#29142 unk -
+#29143 unk userData
+#29144 unk queryParams
+#29145 unk2 first
+#29146 unk3 maxCount
+#29147 unk entryTask
+#29148 unk entryTask
+#29149 unk entryTask
+#29150 unk saveAddress
+#29151 unk photoAddress
+#29152 unk08 isGameReplay
+#29153 unk10 gameAsset
+#29154 unk14 gameResult
+#29155 unk0C place
+#29156 unk2 first
+#29157 unk3 maxCount
+#29158 unk queryParams
+#29159 unk2 first
+#29160 unk3 maxCount
+#29161 unk2 first
+#29162 unk3 maxCount
+#29163 unk2 first
+#29164 unk3 maxCount
+#29165 unk2 first
+#29166 unk3 maxCount
+
+== Class82125034
+#29167 Class82125034 SaveSlotAlbum
+#29168 unk04 slotCount
+#29169 unk08 usedSlots
+#29170 unk0C slotNamePrefix
+
+== Class82124FC4
+#29171 Class82124FC4 ContentUpload
+#29172 unk08 uploadData
+#29173 unk0C uploadSize
+#29174 unk10 isUploading
+#29175 unk14 createTask
+#29176 unk18 onUploaded
+#29177 unk1C uploadUserData
+#29178 unk20 transferTask
+#29179 unk24 transferMovedTime
+#29180 unk28 transferProgress
+#29181 unk -
+#29182 unk userData
+
+== Class82124FF8
+#29183 Class82124FF8 ContentRequest
+#29184 unk04 onFinished
+#29185 unk08 callerCallback
+#29186 unk0C callerData
+#29187 unk10 isRunning
+#29188 unk14 task
+
+== Class82124FDC
+#29189 Class82124FDC ContentListing
+#29190 unk08 firstEntry
+#29191 unk0C totalEntries
+#29192 unk10 listedCount
+#29193 unk14 countedTotal
+#29194 unk18 countedEntries
+#29195 unk1C isFetching
+#29196 unk20 listedEnd
+#29197 unk24 fetchTask
+#29198 unk28 isListing
+#29199 unk2C listingTask
+#29200 unk30 onListed
+#29201 unk34 listedUserData
+#29202 unk38 onFetched
+#29203 unk3C fetchedUserData
+#29204 unk40 onDataRead
+#29205 unk44 dataReadUserData
+#29206 unk48 countRequest
+#29207 unk60 fetchMovedTime
+#29208 unk64 fetchProgress
+#29209 unk userData
+
+== Class8212502C and its derived requests
+#29210 Class8212502C ContentDeleteRequest
+#29211 unk04 isDeleting
+#29212 unk08 deleteTask
+#29213 unk0C onDeleted
+#29214 unk10 deletedUserData
+#29215 Class821250A0 ReplayDeleteRequest
+#29216 Class8212510C BlueprintDeleteRequest
+#29217 Class82125048 AlbumEntryCounter
+#29218 Class82125130 ShareEntryCounter
+
+== Struct824A5DB8
+#29219 Struct824A5DB8 SharedContentEntry
+#29220 unk00 fetchTask
+#29221 unk08 authorXuid
+#29222 unk10 date
+#29223 unk28 rating
+#29224 unk38 worldIndex
+#29225 unk13E title
+#29226 unk240 thumbnailSize
+#29227 unk244 thumbnail
+
+== PhotoAlbum_140_04
+#29228 unk00 succeeded
+#29229 unk04 photo
+#29230 unk08 photoSize
+#29231 unk0C worldIndex
+#29232 unk10 isOwnPhoto
+
+== PhotoAlbum_140
+#29233 unk00 isFinished
+#29234 unk04 result
+#29235 unk18 asset
+#29236 unk1C callback
+#29237 unk20 userData
+#29238 unk28 finishTime
+
+== PhotoAlbum_190
+#29239 unk00 bytes
+#29240 unk04 size
+
+== PhotoAlbum_148
+#29241 unk00 photo
+#29242 unk04 thumbnail
+#29243 unk08 worldIndex
+#29244 unk10 authorXuid
+#29245 unk2C isOwnPhoto
+
+== PhotoHeader
+#29246 unk00 worldIndex
+#29247 unk08 authorXuid
+#29248 unk10 isOwnPhoto
+
+== PhotoAlbum
+#29249 unk140 loads
+#29250 unk144 savedSlot
+#29251 unk148 pendingSave
+#29252 unk178 saveState
+#29253 unk17C saveSucceeded
+#29254 unk180 onSaved
+#29255 unk184 savedUserData
+#29256 unk188 onRetagged
+#29257 unk18C retaggedUserData
+#29258 unk190 retaggedPhoto
+#29259 unk198 retagAsset
+#29260 unk19C retagThumbnail
+#29261 unk4404 retagThumbnailSize
+#29262 unk4408 retagSlot
+#29263 unk440C retagEntry
+#29264 unk4410 retagName
+#29265 unk4610 retagState
+
+== Struct824A4958
+#29266 Struct824A4958 PhotoUploadParams
+#29267 unk00 entryIndex
+#29268 unk04 pictureType
+#29269 unk08 vehicleType
+#29270 unk0C description
+#29271 unk10 descriptionLength
+#29272 unk14 entryName
+
+== ReplayAlbum_FB8B8_04
+#29273 unk00 succeeded
+#29274 unk04 gameAsset
+#29275 unk08 gameResult
+#29276 unk0C isOwnReplay
+#29277 unk0D isGameReplay
+#29278 unk10 place
+
+== ReplayAlbum_FB8B8
+#29279 unk00 isFinished
+#29280 unk04 result
+#29281 unk18 asset
+#29282 unk1C callback
+#29283 unk20 userData
+#29284 unk28 finishTime
+
+== ReplayAlbum
+#29285 unk1B8 outboxEntries
+#29286 unkFB888 countResult
+#29287 unkFB8B8 loads
+#29288 unkFB8BC friendSaveState
+#29289 unkFB8C0 friendReplay
+#29290 unkFB8C4 friendReplaySize
+#29291 unkFB8C8 friendReplayIndex
+#29292 unkFB8CC friendReplaySlot
+#29293 unkFB8D0 onFriendReplaySaved
+#29294 unkFB8D4 friendSavedUserData
+
+== Struct824A5F70
+#29295 Struct824A5F70 ReplayUploadParams
+#29296 unk00 entryIndex
+#29297 unk08 recipientXuid
+#29298 unk10 recipientName
+#29299 unk20 description
+
+== ContentShare
+#29300 unk70 entries
+#29301 unk96E20 onEntryRead
+#29302 unk96E24 entryReadUserData
+#29303 unk96E28 ratingRequest
+#29304 unk96E40 flagRequest
+#29305 unk96E58 ratingBuffer
+
+== Struct824A65C8
+#29306 Struct824A65C8 ContentShareQuery
+#29307 unk00 pictureType
+#29308 unk04 vehicleType
+#29309 unk08 level
+#29310 unk0C searchText
+#29311 unk10 ownerFilter
+#29312 unk14 recentOnly
+#29313 unk18 ratingBand
+#29314 unk1C filtersByLevel
+
+== ReplayShare
+#29315 unk80 entries
+#29316 unk96E30 onPlaybackEnd
+#29317 unk96E34 playbackEndData
+#29318 unk96E38 countResult
+
+== BlueprintInboxEntry
+#29319 unk00 fetchTask
+#29320 unk08 senderXuid
+#29321 unk30 senderName
+#29322 unk244 blueprintSize
+#29323 unk248 blueprint
+
+== BlueprintInbox
+#29324 unk80 entries
+#29325 unk1792B8 countResult
+
+== BlueprintOutboxEntry
+#29326 unk00 fetchTask
+#29327 unk10 date
+#29328 unk132 recipientName
+#29329 unk238 recipientXuid
+
+== BlueprintOutbox
+#29330 unkA8 entries
+#29331 unk1792E0 countResult
+
+== Struct824A8280
+#29332 Struct824A8280 BlueprintUploadParams
+#29333 unk00 blueprint
+#29334 unk04 blueprintSize
+#29335 unk08 recipientXuid
+#29336 unk10 recipientName
+
+== globals of content_service.cpp
+#29337 dword_82E19BE8 g_contentService
+#29338 byte_82E19AED g_contentServiceCreated
+
+== ContentService's slots, which hand unnamed values to one that does nothing
+#29339 unk -
+#29340 unk2 -
+#29341 unk -
+#29342 unk2 -
+#29343 unk -
+#29344 unk2 -
+#29345 unk -
+#29346 unk2 -
+#29347 unk -
+#29348 unk2 -
+#29349 unk -
+#29350 unk2 -
+#29351 unk -
+#29352 unk2 -
+#29353 unk -
+#29354 unk -
+#29355 unk userData
+
+== content_service.h
+#29356 Struct82E19BE8_48 ContentTaskListener
+#29357 unk -
+#29358 Struct82E19BE8_0C_00 ContentTaskHandler
+#29359 Struct82E19BE8_0C ContentTaskEntry
+#29360 unk00 handler
+#29361 unk04 userData
+#29362 unk08 isCancelled
+#29363 unk -
+#29364 unk2 -
+#29365 unk3 -
+#29366 unk04 isRunning
+#29367 unk08 managerTask
+#29368 unk0C runningTasks
+#29369 unk2C lock
+#29370 unk48 listeners
+#29371 unk4C lastRunningTime

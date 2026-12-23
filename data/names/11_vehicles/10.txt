@@ -1,0 +1,287 @@
+== Struct8262D128, the vehicle editor
+#22783 unk00 heldRotation
+#22784 unk10 heldOffset
+#22785 unk14 world
+#22786 unk18 avatar
+#22787 unk1C garage
+#22788 unk20 cursorModel
+#22789 unk24 cues
+#22790 unk184 mode
+#22791 unk188 previousMode
+#22792 unk18C skipsStep
+#22793 unk190 player
+#22794 unk194 -
+#22795 unk19C -
+#22796 unk1A8 cursor
+#22797 unk1AC previousCursor
+#22798 unk1B0 startHeld
+#22799 unk1B4 vehicle
+#22800 unk1B8 outlineBlocks
+#22801 unk1CC -
+#22802 unk20C -
+#22803 unk210 startEffect
+#22804 unk214 markerTexture
+#22805 unk218 marker
+#22806 unk21C reach
+#22807 unk220 markerFadesIn
+#22808 unk224 markerFadesOut
+#22809 unk228 markerFadeTime
+#22810 unk22C vertexDeclaration
+#22811 unk230 vertexShader
+#22812 unk234 secondPixelShader
+#22813 unk238 firstPixelShader
+#22814 unk23C surface
+#22815 unk240 startTime
+#22816 unk244 isInGarage
+#22817 unk248 keepsDropped
+#22818 unk24C placesBlocks
+#22819 unk250 paintIsPicked
+#22820 unk254 isInTutorial
+#22821 unk258 tutorialPlacesBlock
+#22822 unk25C locksLeftRightTurn
+#22823 unk260 locksUpDownTurn
+#22824 unk264 locksLayer
+#22825 unk268 pickedVehicle
+#22826 unk26C pickedIndex
+#22827 unk270 previousPicked
+#22828 unk274 nearbyVehicles
+#22829 unk288 needsJoinCheck
+#22830 unk28C held
+#22831 unk290 turn
+#22832 unk294 placedTurn
+#22833 unk29C heldCentre
+#22834 unk2A0 heldOrigin
+#22835 unk2A4 canPlace
+#22836 unk2A8 cellsAreFree
+#22837 unk2AC joinsVehicle
+#22838 unk2B0 hasAnotherBlock
+#22839 unk2B4 resetsTurn
+#22840 unk2B8 turnRepeatDelay
+#22841 unk2BC dpadHeldTime
+#22842 unk2C0 blockingBlocks
+#22843 unk2C4 touchedBlocks
+#22844 unk2C8 cursorBlock
+#22845 unk2D0 removedBlocks
+#22846 unk2D4 canUndo
+#22847 unk2D8 undoCursor
+#22848 unk2DC selectHoldTime
+#22849 unk2E0 deselectHoldTime
+#22850 unk2E4 paintsAll
+#22851 unk2E8 damageDelay
+#22852 unk2EC minDamageDelay
+#22853 unk2F0 maxDamageDelay
+#22854 unk2F4 damage
+#22855 unk2F8 mirrorPlaces
+#22856 unk30C mirrorCell
+#22857 unk310 sticks
+
+// a region's scrolling walls with a rim, round, box or polygon
+#22858 Class82001814 RegionWalls
+
+== CueEntry
+#22859 unk00 index
+#22860 unk04 isPositional
+#22861 unk08 cue
+
+== Struct82633F20_Context
+#22862 Struct82633F20_Context NearbyVehicleSearch
+#22863 unk00 editor
+#22864 unk10 centre
+#22865 unk20 reachSquared
+#22866 unk24 yaw
+#22867 unk30 cursor
+
+== UsesStr_enter_parts_helper_82631498
+#22868 unk isLoose
+#22869 unk2 needsFuel
+#22870 unk3 needsEngine
+#22871 unk4 needsAmmo
+#22872 unk5 -
+
+== Struct826313F8_Context
+#22873 Struct826313F8_Context BlockOverlapSearch
+#22874 unk00 blocks
+#22875 unk04 vehicle
+
+== Struct826327E0_Context
+#22876 Struct826327E0_Context HeldTurnCheck
+#22877 unk00 vehicle
+#22878 unk04 held
+#22879 unk08 world
+#22880 unk0C cell
+
+== UsesStr_enter_parts_helper
+#22881 unk2 needsFuel
+#22882 unk3 needsEngine
+#22883 unk4 needsAmmo
+#22884 unk5 -
+
+== Class82160B84, the engine's listener
+#22885 Class82160B84 VehicleEngineListener
+#22886 unk04 sinceAirSteer
+#22887 unk08 dragScale
+#22888 unk0C isEnabled
+#22889 unk10 isOffGround
+#22890 unk18 dampsTurn
+#22891 unk1C controlsWork
+#22892 unk20 isLocal
+#22893 unk24 cushionCount
+#22894 unk28 balloonCount
+#22895 unk2C steeredInAir
+#22896 unk30 steerX
+#22897 unk34 steerY
+#22898 unk38 cameraSteerX
+#22899 unk3C cameraSteerZ
+
+== VehicleEngine1060
+#22900 unk0C throttle
+#22901 unk10 cushionCount
+#22902 unk20 inertia
+#22903 unk50 steerX
+#22904 unk54 steerY
+#22905 unk58 cameraSteerX
+#22906 unk5C cameraSteerZ
+#22907 unk60 listener
+
+== flight locals and parameters
+#22908 unk on
+#22909 unk takesRotation
+#22910 unk levelOnly
+#22911 unk isLocal
+
+== VehicleFlightMode
+#22912 unk04 flight
+#22913 unk08 rollRestTime
+#22914 unk0C pitchRestTime
+#22915 unk10 rollStick
+#22916 unk14 pitchStick
+#22917 unk18 cameraStickX
+#22918 unk1C cameraStickY
+#22919 unk20 cameraAheadX
+#22920 unk24 cameraAheadY
+#22921 unk28 brakeInput
+#22922 unk2C throttleInput
+#22923 unk30 leftShoulderHeld
+#22924 unk34 -
+#22925 unk38 hasControl
+#22926 unk3C rollDecay
+#22927 unk40 pitchDecay
+#22928 unk44 yawDecay
+#22929 unk48 -
+#22930 unk4C -
+#22931 unk50 -
+#22932 unk54 -
+
+== VehicleFlightHeliMode
+#22933 unk58 arrestsFall
+#22934 unk5C params
+#22935 unk11C isHovering
+#22936 unk120 wasHovering
+#22937 unk124 hoverHeight
+#22938 unk128 hoverSwitchDelay
+#22939 unk12C speedRampTimer
+#22940 unk130 stickHoldTime
+#22941 unk134 targetHeading
+#22942 unk138 turnsToHeading
+#22943 unk13C holdsHeading
+#22944 unk140 lastStickYaw
+#22945 unk144 cameraYaw
+#22946 unk148 followsCamera
+#22947 unk14C -
+#22948 unk150 liftEaseTime
+
+== VehicleFlightPlaneMode
+#22949 unk58 liftLimit
+#22950 unk5C lastLift
+#22951 unk60 fastTime
+#22952 unk64 params
+#22953 unk108 glideParams
+
+== VehicleFlightParams
+#22954 unk00 tuning
+#22955 unk60 windCue
+#22956 unk64 climbSpeed
+
+== VehicleFlight1064
+#22957 unk0C heliMode
+#22958 unk160 planeMode
+#22959 unk288 steadyFlyingTime
+#22960 unk28C flightKind
+#22961 unk290 mode
+#22962 unk294 otherMode
+#22963 unk298 listener
+#22964 unk29C throttle
+#22965 unk2A0 throttleTarget
+#22966 unk2A4 brakeInput
+#22967 unk2A8 canFly
+#22968 unk2AC isFlying
+#22969 unk2B0 wasFlying
+#22970 unk2B4 isOffGround
+#22971 unk2B8 isInWater
+#22972 unk2BC steeringIsOff
+#22973 unk2C0 isLocal
+#22974 unk2C4 wingsDisagree
+#22975 unk2C8 surfaces
+#22976 unk2D4 flyingTime
+#22977 unk2D8 notFlyingTime
+#22978 unk2E0 defaultForward
+#22979 unk2F0 defaultUp
+#22980 unk300 defaultRight
+#22981 unk310 frameRotation
+#22982 unk320 inverseFrameRotation
+#22983 unk330 localForward
+#22984 unk340 localUp
+#22985 unk350 localRight
+#22986 unk360 worldForward
+#22987 unk370 worldUp
+#22988 unk380 worldRight
+#22989 unk390 gravity
+#22990 unk3A0 gravityDirection
+#22991 unk3B0 pitch
+#22992 unk3B4 roll
+#22993 unk3B8 heading
+#22994 unk3C0 modeForward
+#22995 unk3D0 levelForward
+#22996 unk3E0 hasForward
+#22997 unk3E4 hasUp
+#22998 unk3E8 isGliding
+#22999 unk3EC lacksWingFrame
+#23000 unk3F0 controlStrength
+#23001 unk400 unbalancedTurn
+#23002 unk410 isUnbalanced
+#23003 unk414 params
+#23004 unk480 isTooWeakToLift
+#23005 unk484 liftFactor
+#23006 unk488 liftToWeight
+#23007 unk48C pushScale
+#23008 unk490 wingPush
+#23009 unk4A0 rotorPush
+#23010 unk4B0 rotorDirection
+#23011 unk4C0 -
+#23012 unk4D0 forwardThrust
+#23013 unk4D4 thrust
+#23014 unk4D8 rotorThrust
+#23015 unk4E0 thrustImpulse
+#23016 unk500 turnState
+#23017 unk530 lastPitchSpin
+#23018 unk540 lastRollSpin
+#23019 unk550 lastYawSpin
+#23020 unk560 -
+#23021 unk564 -
+#23022 unk568 -
+#23023 unk56C -
+#23024 unk570 rollControlKind
+#23025 unk574 pitchControlKind
+#23026 unk580 pitchAxis
+#23027 unk590 -
+#23028 unk5A0 -
+#23029 unk5B0 headingTurn
+#23030 unk5B4 yawEaseTime
+#23031 unk5B8 easesYaw
+#23032 unk5BC windSound
+#23033 unk5C8 windPlays
+#23034 unk5CC -
+#23035 unk5D0 -
+#23036 unk5D4 lastWindSpeed
+#23037 unk5D8 lastBankAngle
+#23038 unk5DC lastPitchAngle

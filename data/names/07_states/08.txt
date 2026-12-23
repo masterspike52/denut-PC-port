@@ -1,0 +1,296 @@
+== EntityStatePinballBumperParams::Kind
+#13214 unk00 minBumpAngle
+#13215 unk04 maxBumpAngle
+#13216 unk08 chargeTime
+#13217 unk0C chargeEffectExtraScale
+#13218 unk10 bumpTime
+#13219 unk14 bumpStrength
+#13220 unk18 -
+
+== EntityStatePinballBumperParams
+#13221 unkA8 kinds
+#13222 unk134 bumpCue
+#13223 unk138 chargeAnimation
+#13224 unk178 bumpAnimation
+#13225 unk1B8 afterAnimation
+
+== EntityStateShoot
+#13226 unk60 phase
+#13227 unk64 firstAimTime
+#13228 unk68 aimTimeLeft
+#13229 unk6C firstWaitTime
+#13230 unk70 waitTimeLeft
+#13231 unk7C nextAimTime
+#13232 unk80 nextWaitTime
+#13233 unk84 fullLeadDistanceSq
+#13234 unk88 shotsFired
+#13235 unk8C shotCount
+#13236 unk90 isFiring
+#13237 unk94 leadTime
+#13238 unk98 projectile
+#13239 unk9C projectiles
+
+== EntityStateShootParams::Kind
+#13240 unk00 firstAimTime
+#13241 unk04 firstWaitTime
+#13242 unk08 fullLeadDistance
+#13243 unk0C nextAimTime
+#13244 unk10 nextWaitTime
+#13245 unk14 shotCount
+#13246 unk1C projectile
+
+== EntityStateShootParams
+#13247 unkA8 kinds
+
+== EntityStateSuckOrBlow
+#13248 unk60 pusher
+#13249 unk64 startRadius
+#13250 unk68 endRadius
+#13251 unk6C length
+#13252 unk70 freeLength
+#13253 unk74 freeFraction
+#13254 unk78 strength
+#13255 unk7C duration
+#13256 unk80 timeLeft
+#13257 unk84 sucks
+#13258 unk88 loopCue
+#13259 unk8C endCue
+#13260 unk90 loopEmitter
+#13261 unk9C spreadsPushed
+#13262 unkA0 phase
+#13263 unkA4 leadTime
+#13264 unkAC funnels
+
+== EntityStateSuckOrBlowParams::Kind
+#13265 unk00 startRadius
+#13266 unk04 endRadius
+#13267 unk08 length
+#13268 unk0C strength
+#13269 unk10 duration
+
+== EntityStateSuckOrBlowParams
+#13270 unkA8 kinds
+#13271 unk10C loopCue
+#13272 unk110 endCue
+#13273 unk114 spreadsPushed
+
+== EntityStateSuckUp
+#13274 unk60 afterState
+#13275 unk64 tiltsWithGround
+#13276 unk68 soundPlaying
+#13277 unk6C removedOnceSwallowed
+#13278 unk70 isOffPhysics
+#13279 unk74 runSpeed
+#13280 unk80 suckedTo
+#13281 unk90 wasSucked
+#13282 unk94 suckedLastStep
+#13283 unk98 suckForce
+
+== EntityStateSuckUpParams
+#13284 unkA8 afterState
+#13285 unkE8 tiltsWithGround
+#13286 unkEC removedOnceSwallowed
+#13287 unkF0 sound
+#13288 unkF4 runSpeed
+#13289 unkF8 lowMass
+#13290 unkFC lowMassForce
+#13291 unk100 highMass
+#13292 unk104 highMassForce
+
+== EntityStateReorient
+#13293 unk60 phase
+#13294 unk68 stepsSinceJump
+#13295 unk74 jumpImpulse
+#13296 unk90 targetRotation
+#13297 unkB4 minUpDot
+#13298 unkB8 turnsAsItJumps
+#13299 unkBC afterState
+
+== EntityStateReorientParams
+#13300 unkA8 jumpImpulse
+#13301 unkAC turnsAsItJumps
+#13302 unkB0 minUpDot
+#13303 unkB4 afterState
+
+== EntityStateSaveBlueprint
+#13304 unk60 facedPosition
+#13305 unk70 hasFacedPosition
+#13306 unk74 animationStarted
+#13307 unk78 afterState
+#13308 unk7C saveAnimation
+#13309 unk80 displayTime
+#13310 unk84 displayShown
+#13311 unk88 waterState
+#13312 unk94 offFloorState
+
+== EntityStateSaveBlueprintParams
+#13313 unkA8 afterState
+#13314 unkE8 saveAnimation
+#13315 unk128 displayTime
+#13316 unk12C waterState
+#13317 unk1B0 offFloorState
+#13318 unk1F0 offFloorIgnoresMovable
+#13319 unk1F4 offFloorIgnoresTarget
+
+== EntityStateSummonVehicle
+#13320 unk60 phase
+#13321 unk64 holdTime
+#13322 unk68 activeFlag
+#13323 unk6C outOfAnimation
+#13324 unk70 fade
+#13325 unk74 fadeTimeLeft
+#13326 unk78 isCommitted
+#13327 unk7C soundPlaying
+#13328 unk80 blueprint
+#13329 unk84 flagPressState
+#13330 unk90 boltHeadState
+#13331 unk98 waterState
+#13332 unkA4 offFloorState
+#13333 unkB0 pressState
+#13334 unkB8 slideState
+#13335 unkBC fallState
+#13336 unkC0 interactions
+#13337 unkF0 lightning
+#13338 unkF4 lightningDelay
+
+== EntityStateSummonVehicleParams
+#13339 unkA8 holdTime
+#13340 unkAC activeFlag
+#13341 unkEC sound
+#13342 unkF0 flagPressState
+#13343 unk174 boltHeadState
+#13344 unk1B4 boltHeadButtons
+#13345 unk1B8 pressState
+#13346 unk1F8 pressButtons
+#13347 unk1FC slideState
+#13348 unk23C fallState
+#13349 unk27C waterState
+#13350 unk300 offFloorState
+#13351 unk340 offFloorIgnoresMovable
+#13352 unk344 offFloorIgnoresTarget
+#13353 unk348 interactions
+
+== state_summon.cpp|SetEnclosedAreaMessage
+#13354 unk04 area
+
+== EntityStateWalk::Band
+#13355 unk00 animation
+#13356 unk04 slowAnimationSpeed
+#13357 unk08 fastAnimationSpeed
+#13358 unk0C fastestSpeed
+
+== EntityStateWalk
+#13359 unk60 stopState
+#13360 unk64 pushState
+#13361 unk68 fastStopState
+#13362 unk6C fastStopSpeedSq
+#13363 unk70 turnRoundState
+#13364 unk74 hasSteadyState
+#13365 unk78 steadyState
+#13366 unk7C steadyNeedsTarget
+#13367 unk80 steadySpeedMargin
+#13368 unk84 steadyTime
+#13369 unk88 steadyTargetDistanceSq
+#13370 unk8C steadyTimeLeft
+#13371 unk90 tiltsWithGround
+#13372 unk94 stopsAtAnySpeed
+#13373 unk98 leadSteps
+#13374 unk9C maxStickAmount
+#13375 unkA0 speedScaleBefore
+#13376 unkA4 bandCount
+#13377 unkA6 bandIndex
+#13378 unkA8 bands
+#13379 unk108 fastSound
+#13380 unk10C fastSoundDelay
+#13381 unk110 minFastSoundDelay
+#13382 unk114 maxFastSoundDelay
+#13383 unk118 loopSoundPlaying
+#13384 unk119 keepsAnimationSpeeds
+#13385 unk11A goesForward
+#13386 unk11C forwardStickAmount
+#13387 unk120 activeFlag
+#13388 unk124 pressState
+#13389 unk12C tightropeState
+#13390 unk130 slideState
+#13391 unk134 flagPressState
+#13392 unk140 boltHeadState
+#13393 unk148 fallState
+#13394 unk14C waterState
+#13395 unk158 interactions
+#13396 unk184 touchedState
+#13397 unk190 startRotation
+#13398 unk1A0 lastTargetVelocity
+#13399 unk1B0 startGroundHeight
+#13400 unk1B4 stepsOffGround
+
+== EntityStateWalkParams::Band. The code gives unk44 to the state's slow speed and unk40 to its fast one
+#13401 unk00 animation
+#13402 unk40 fastAnimationSpeed
+#13403 unk44 slowAnimationSpeed
+#13404 unk48 fastestSpeed
+
+== EntityStateWalkParams
+#13405 unkA8 bands
+#13406 unk270 loopSound
+#13407 unk274 fastSound
+#13408 unk278 fastSoundDelay
+#13409 unk27C minFastSoundDelay
+#13410 unk280 maxFastSoundDelay
+#13411 unk284 stopState
+#13412 unk308 pushState
+#13413 unk348 fastStopState
+#13414 unk388 fastStopSpeed
+#13415 unk38C turnRoundState
+#13416 unk3CC hasSteadyState
+#13417 unk3D0 steadyState
+#13418 unk410 steadyNeedsTarget
+#13419 unk414 steadySpeedMargin
+#13420 unk418 steadyTime
+#13421 unk41C steadyTargetDistance
+#13422 unk420 activeFlag
+#13423 unk460 tiltsWithGround
+#13424 unk464 stopsAtAnySpeed
+#13425 unk468 maxStickAmount
+#13426 unk46C speedScale
+#13427 unk470 leadSteps
+#13428 unk474 goesForward
+#13429 unk478 forwardStickAmount
+#13430 unk47C keepsAnimationSpeeds
+#13431 unk480 turnScale
+#13432 unk484 pressState
+#13433 unk4C4 pressButtons
+#13434 unk4C8 tightropeState
+#13435 unk508 slideState
+#13436 unk548 flagPressState
+#13437 unk5CC boltHeadState
+#13438 unk60C boltHeadButtons
+#13439 unk610 fallState
+#13440 unk650 waterState
+#13441 unk6D4 interactions
+#13442 unk7E4 touchedState
+
+== EntityStateSpin
+#13443 unk60 phase
+#13444 unk6C spinTime
+#13445 unk70 spinTimeLeft
+#13446 unk74 launchImpulse
+#13447 unk78 riseImpulse
+#13448 unk7C -
+#13449 unk80 leadTime
+#13450 unk90 spinPosition
+#13451 unkA0 launchVector
+#13452 unkB0 spinAcceleration
+#13453 unkB4 -
+#13454 unkB8 spinSpeed
+#13455 unkBC spinAngle
+#13456 unkC0 aimTime
+#13457 unkC4 aimTimeLeft
+#13458 unkC8 aimYaw
+#13459 unkCC riseSteps
+#13460 unkD0 mass
+#13461 unkD4 stillSteps
+#13462 unkD8 launchSound
+#13463 unkDC spinSound
+#13464 unkE0 spinSoundPlaying
+#13465 unkE4 usualDamageRow
+#13466 unkE8 launchDamageRow

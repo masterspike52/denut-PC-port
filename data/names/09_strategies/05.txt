@@ -1,0 +1,344 @@
+== TapOnStrategy
+#16868 unkA0 actionParams
+#16869 unk150 destination
+#16870 unk160 wantedAngles
+#16871 unk16C previousAngles
+#16872 unk178 hasPreviousAngles
+#16873 unk17C flyHeight
+#16874 unk180 smoothedLift
+#16875 unk184 belowCheckDelay
+#16876 unk188 circleAngle
+#16877 unk18C stateTime
+#16878 unk190 jetThrust
+#16879 unk194 stateStep
+#16880 unk198 stepTimeLeft
+#16881 unk19C isBelowDestination
+#16882 unk1A0 anglesFromAxes
+#16883 unk1A4 startShapeId
+#16884 unk1A8 circleShapeId
+#16885 unk1AC minCircleTime
+#16886 unk1B0 maxCircleTime
+#16887 unk1B4 minKnockBackTime
+#16888 unk1B8 maxKnockBackTime
+#16889 unk1BC knockBackWeight
+#16890 unk1C0 gunnerWeight
+#16891 unk1C4 knockDownWeight
+#16892 unk1C8 buoyancyMode
+#16893 unk1CC buoyancyScale
+#16894 unk1D0 isTarget
+#16895 unk1D4 splashCue
+
+== TapOnParams
+#16896 unk278 actionParamsAsset
+#16897 unk27C startShapeId
+#16898 unk280 circleShapeId
+#16899 unk284 minCircleTime
+#16900 unk288 maxCircleTime
+#16901 unk28C minKnockBackTime
+#16902 unk290 maxKnockBackTime
+#16903 unk294 knockBackWeight
+#16904 unk298 gunnerWeight
+#16905 unk29C knockDownWeight
+#16906 unk2A0 isTarget
+#16907 unk2A4 splashCue
+
+== StateWeight
+#16908 unk00 state
+#16909 unk04 weight
+
+== UsedVehicle
+#16910 unk08 vehicle
+
+== TestPCStrategy
+#16911 unkA0 targetRange
+#16912 unkA4 exploreLimit
+#16913 unkA8 exploreCount
+#16914 unkAC driveLimit
+#16915 unkB0 driveCount
+#16916 unkB8 vehicle
+#16917 unkC0 usedVehicles
+
+== TestPCParams
+#16918 unk278 targetRange
+#16919 unk27C exploreLimit
+
+== StrategySetupReturn
+#16920 unk00 timeLeft
+#16921 unk04 radius
+#16922 unk08 blockedCount
+
+== TownsfolkStrategy
+#16923 unkA0 spot
+#16924 unkA4 recentSpots
+#16925 unkB8 nextRecentSpot
+#16926 unkC0 spotPlace
+#16927 unkD0 isAtSpot
+#16928 unkD4 spotSearchRadius
+#16929 unkD8 firstKindSearchRadius
+#16930 unkDC spotSearchHeight
+#16931 unkE0 spotSearchForward
+#16932 unkE4 minSpotWeight
+#16933 unkE8 goesToFullSpots
+#16934 unkEC stopDistance
+#16935 unkF0 slowDistance
+#16936 unkF4 idleChance
+#16937 unkF8 idlesAtSpot
+#16938 unkFC thinkDelay
+#16939 unk100 thinkInterval
+#16940 unk104 startChangeChance
+#16941 unk108 changeChance
+#16942 unk10C changeChanceStep
+#16943 unk110 talkChance
+#16944 unk114 talkRange
+#16945 unk118 meetingCapacity
+#16946 unk11C attractRange
+#16947 unk120 attractedChance
+#16948 unk124 meetingEndChance
+#16949 unk128 meetingWaitTime
+#16950 unk12C meetingDelay
+#16951 unk130 maxListenDelay
+#16952 unk134 -
+#16953 unk138 meetingDistance
+#16954 unk13C meetingRadius
+#16955 unk140 dialogs
+#16956 unk158 dialogId
+#16957 unk15C region
+#16958 unk160 regionKind
+
+== WorldMessageTownsfolkAttract
+#16959 unk04 partner
+#16960 unk08 spot
+
+== WorldMessageTownsfolkStartTalking
+#16961 unk04 spot
+#16962 unk08 talker
+#16963 unk10 listenerPositionSum
+#16964 unk20 listenerCount
+
+== WorldMessageTownsfolkStopTalking
+#16965 unk04 spot
+#16966 unk08 talker
+#16967 unk0C nextTalkerIndex
+#16968 unk10 visitedCount
+
+== WorldMessageTownsfolkTalkCandidate
+#16969 unk10 position
+#16970 unk20 nearestDistanceSq
+#16971 unk24 asker
+#16972 unk28 nearest
+
+== TownsfolkParams
+#16973 unk278 spotSearchRadius
+#16974 unk27C firstKindSearchRadius
+#16975 unk280 spotSearchHeight
+#16976 unk284 spotSearchForward
+#16977 unk288 minSpotWeight
+#16978 unk28C goesToFullSpots
+#16979 unk290 stopDistance
+#16980 unk294 slowDistance
+#16981 unk298 idleChance
+#16982 unk29C thinksPerSecond
+#16983 unk2A0 startChangeChance
+#16984 unk2A4 changeChanceStep
+#16985 unk2A8 talkChance
+#16986 unk2AC talkRange
+#16987 unk2B0 meetingCapacity
+#16988 unk2B4 attractRange
+#16989 unk2B8 attractedChance
+#16990 unk2BC meetingEndChance
+#16991 unk2C0 meetingWaitTime
+#16992 unk2C4 maxListenDelay
+#16993 unk2C8 -
+#16994 unk2CC meetingDistance
+#16995 unk2D0 meetingRadius
+#16996 unk2D4 dialogs
+
+== SpotRegionSearch
+#16997 unk00 region
+#16998 unk10 point
+
+== SpotSearch
+#16999 unk00 excludedSpots
+#17000 unk04 excludedCount
+#17001 unk08 kind
+#17002 unk0C excludesKind
+#17003 unk10 needsRoom
+#17004 unk14 world
+#17005 unk18 region
+#17006 unk1C found
+
+== WorldMessageVehicleImpact
+#17007 unk24 vehicle
+
+== SceneControlObjClass
+#17008 unk14 step
+#17009 unk18 lateStep
+#17010 unk1C renderFrame
+#17011 unk20 -
+#17012 unk24 renderScenePass
+
+== SceneControlObjParams
+#17013 unk98 delaysGameplayStart
+#17014 unk9C -
+#17015 unkA0 -
+
+== UiObjClass
+#17016 unk14 -
+
+== CameraObj
+#17017 unk30 camera
+
+== CameraObjParams
+#17018 unk98 camera
+
+== CameraObjClass
+#17019 unk14 applyParams
+#17020 unk18 step
+#17021 unk1C -
+
+== CourseElement46
+#17022 unk34 velocity
+#17023 unk40 spawnChance
+#17024 unk44 spawnedAsset
+#17025 unk50 lapBits
+
+== CourseElement48
+#17026 unk34 spawnedAsset
+#17027 unk38 -
+#17028 unk3C checkpointBits
+
+== CourseCheckpointElement
+#17029 unk5C avatarBits
+#17030 unk60 propsTargetBits
+
+== CheckpointPassedMessage
+#17031 unk04 checkpointId
+#17032 unk08 lap
+
+== SpeedLimitMessage (scene_control_challenge.cpp)
+#17033 unk04 speedLimit
+
+== CanBribeMessage
+#17034 unk04 canBribe
+#17035 unk08 hasAnswered
+
+== RegisterSpawnPointMessage
+#17036 unk04 spawner
+#17037 unk08 hasAnswered
+
+== BribedMessage
+#17038 unk04 bribeSize
+
+== EntitySceneControlBanjoXCourseController::Record
+#17039 unk00 entity
+#17040 unk04 checkpointBits
+#17041 unk08 shouldShow
+
+== EntitySceneControlBanjoXCourseController
+#17042 unk70 propElements
+#17043 unk84 records
+#17044 unk98 spawnDialog
+#17045 unk9C spawnDialogChance
+
+== EntitySceneControlBanjoXCourseControllerParams
+#17046 unkA4 spawnDialogChance
+#17047 unkA8 spawnDialog
+
+== EntitySceneControlBanjoXGateController::Entry
+#17048 unk00 body
+#17049 unk10 position
+#17050 unk20 rotation
+
+== EntitySceneControlBanjoXGateController
+#17051 unk70 moveTime
+#17052 unk74 moveTimeLeft
+#17053 unk78 bodies
+#17054 unk90 moveOffset
+#17055 unkA0 -
+#17056 unkB0 challengeGroups
+#17057 unkB4 bodyId
+#17058 unkB8 bodyName
+#17059 unkF8 gateState
+#17060 unkFC -
+#17061 unk100 findsBodiesById
+#17062 unk104 changesDirection
+#17063 unk108 hasFoundBodies
+
+== EntitySceneControlBanjoXGateControllerParams
+#17064 unkA4 moveTime
+#17065 unkA8 moveOffset
+#17066 unkB4 -
+#17067 unkC0 challengeGroups
+#17068 unkC4 -
+#17069 unkC8 findsBodiesById
+#17070 unkCC bodyId
+#17071 unkD0 bodyName
+
+== EntitySceneControlBanjoXPolice
+#17072 unk70 spawners
+#17073 unk88 chaseTimeLeft
+#17074 unk8C speedLimit
+#17075 unk90 crimeDialogs
+#17076 unkB0 mostPoliceDialog
+#17077 unkB4 officerCount
+#17078 unkBC isAlarmOn
+#17079 unkC0 alarmModel
+#17080 unkC4 alarmPartModel
+#17081 unkC8 alarm
+#17082 unkCC alarmParts
+#17083 unkDC alarmStopTime
+#17084 unkE0 alarmStopTimeLeft
+#17085 unkE4 alarmPartSpeeds
+#17086 unkF4 minAlarmPartSpeed
+#17087 unkF8 maxAlarmPartSpeed
+#17088 unkFC alarmRestSpeed
+#17089 unk100 alarmRunSpeed
+#17090 unk104 bribeTimes
+#17091 unk11C bribeTimeLeft
+
+== EntitySceneControlBanjoXPoliceParams
+#17092 unkA4 speedLimit
+#17093 unkA8 crimeDialogs
+#17094 unkC8 mostPoliceDialog
+#17095 unkCC alarmModel
+#17096 unkD0 alarmPartModel
+#17097 unkD4 alarmStopTime
+#17098 unkD8 minAlarmPartSpeed
+#17099 unkDC maxAlarmPartSpeed
+#17100 unkE0 alarmRestSpeed
+#17101 unkE4 alarmRunSpeed
+#17102 unkE8 bribeTimes
+
+== EntitySceneControlBanjoXScriptLauncher
+#17103 unk70 startScript
+#17104 unk74 finishScript
+
+== EntitySceneControlBanjoXScriptLauncherParams
+#17105 unkA4 startScript
+#17106 unkA8 finishScript
+
+== EntitySceneControlBanjoXWater
+#17107 unk70 restLevel
+#17108 unk74 challengeLevel
+#17109 unk78 waterEntry
+#17110 unk7C waterBody
+#17111 unk80 changeRate
+#17112 unk84 challengeGroups
+#17113 unk88 movesSecondLayer
+
+== EntitySceneControlBanjoXWaterParams
+#17114 unkA4 waterEntry
+#17115 unkA8 movesSecondLayer
+#17116 unkAC restLevel
+#17117 unkB0 challengeLevel
+#17118 unkB4 changeRate
+#17119 unkB8 challengeGroups
+
+== globals of scene_control_common.cpp
+#17120 off_82D98F40 kXuiPackageNames
+#17121 off_82D98D70 kXuiSceneNames
+
+== UIRecord
+#17122 unk00 type
+#17123 unk04 size
+#17124 unk08 name

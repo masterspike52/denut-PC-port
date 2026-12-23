@@ -1,0 +1,315 @@
+== src/game/actor_net_object.cpp|CoopUsesBuggyMessage
+#9907 unk04 usesBuggy
+== Class8210D358, "actorNetObj_c"
+#9908 Class8210D358 ActorNetObj
+#9909 unk184_state appliedState
+#9910 unk188 nextState
+#9911 unk190_time stateDueTime
+#9912 unk198 hasNewState
+== Class82121CA0, "banjoactorNetObj_c"
+#9913 Class82121CA0 BanjoactorNetObj
+#9914 unk1A0 mindAsset
+#9915 unk1A4 strategyAsset
+#9916 unk1A8 takenFromRemote
+== globals of src/game/actor_net_states.cpp
+#9917 dword_82E1AAFC kActorStateIdBits
+== the states' vf0 and vf1: the party the net object ids are read and written with
+#9918 unk party
+#9919 unk party
+#9920 unk party
+#9921 unk party
+#9922 unk party
+#9923 unk party
+#9924 unk party
+#9925 unk party
+== Class8210D48C, "actorNetObjVDTStateDefault_c"
+#9926 Class8210D48C ActorNetObjVDTStateDefault
+#9927 unk08 stateId
+== Class82121D70, "banjoactorNetObjVDTStateDriveBuggy_c"
+#9928 Class82121D70 BanjoactorNetObjVDTStateDriveBuggy
+#9929 unk0C buggyKey
+== Class82121DD0, "banjoactorNetObjVDTStateDriveVehicle_c"
+#9930 Class82121DD0 BanjoactorNetObjVDTStateDriveVehicle
+#9931 unk0C vehicleKey
+#9932 unk14 seatIndex
+#9933 unk18 -
+== Class82121E7C, "banjoactorNetObjVDTStateLastHitBy_c"
+#9934 Class82121E7C BanjoactorNetObjVDTStateLastHitBy
+#9935 unk0C lastHitByKey
+== Class82121E28, "banjoactorNetObjVDTStateKnockDown_c"
+#9936 Class82121E28 BanjoactorNetObjVDTStateKnockDown
+#9937 unk20 hitVelocity
+== Class82142E48
+#9938 Class82142E48 BuggyNetFieldDescs
+#9939 unk568 activation
+== Class82142E0C
+#9940 Class82142E0C BuggyActivationField
+#9941 unk38 watcher
+#9942 unk3C lastCount
+== Class82142E00
+#9943 Class82142E00 BuggyNetFields
+#9944 unk410 activation
+== Class82123138, "entityAvatarBuggyNetObj_c"
+#9945 Class82123138 EntityAvatarBuggyNetObj
+== src/game/avatar_messages.cpp|MessageWord: one word, a different thing per message
+#9946 unk04 -
+== MessageFloat
+#9947 unk04 scale // only kMsgObjectGetScale
+== MessageEntity
+#9948 unk04 entity
+== MessageEnclosedPoint
+#9949 unk04 enclosedArea
+#9950 unk08 accessPoint
+== src/game/avatar_messages.cpp|MessageCameraCylinder
+#9951 unk04 handled
+#9952 unk08 cylinder
+== MessageGlow
+#9953 unk04 colour
+#9954 unk08 isOn
+#9955 unk0C pulses
+#9956 unk10 seconds
+#9957 unk14 once
+#9958 unk18 strength
+== src/game/avatar_messages.cpp|MessageIndicatorOverride
+#9959 unk04 canShow
+#9960 unk08 entity
+#9961 unk0C model
+#9962 unk10 -
+== MessageVelocity
+#9963 unk10 velocity
+== globals of src/game/avatar_messages.cpp
+#9964 off_82D9E5D8 kPhysicsEntryHook
+== WorldMessageSetAnim
+#9965 unk04 slot
+#9966 unk08 mixParams
+#9967 unk3C animation
+== WorldMessageSetPos
+#9968 unk10 position
+== WorldMessageSetRot
+#9969 unk04 angles
+== Class821166BC
+#9970 Class821166BC AvatarNetFields
+#9971 unk15C sceneId
+#9972 unk194 position
+#9973 unk1DC rotation
+#9974 unk224 linearVelocity
+#9975 unk268 angularVelocity
+#9976 unk2AC gameRef
+#9977 unk2E4 isGlobal
+#9978 unk31C createdCorrectly
+#9979 unk354 creatorPlayerId
+#9980 unk38C hide
+#9981 unk3D0 warpSignal
+== Class82116A38
+#9982 Class82116A38 PropNetFields
+== Class82142DEC
+#9983 Class82142DEC BallNetFields
+#9984 unk410 lastContactId // "Last Contact ID"; a hoop describes it as "Hoop Score"
+== the "Hide" field's four bits, in Class82110C08::vf7, vf8, vf9 and NetObj_ReadStateBits
+#9985 unk keepsOwner
+#9986 unk2 hidden
+#9987 unk3 vanished
+#9988 unk4 scored
+#9989 unk keepsOwner
+#9990 unk2 hidden
+#9991 unk3 vanished
+#9992 unk4 scored
+#9993 unk keepsOwner
+#9994 unk2 hidden
+#9995 unk3 vanished
+#9996 unk4 scored
+#9997 unk keepsOwner
+#9998 unk2 hidden
+#9999 unk3 vanished
+#10000 unk4 scored
+== NetObj_OnBaseFieldChanged
+#10001 unk setLocally
+== Class82110C08_vf17_helper
+#10002 unkF0 gameRef
+#10003 unkF4 isGlobal
+== Class82110C08_15C
+#10004 Class82110C08_15C AvatarNetSample
+#10005 unk00 position
+#10006 unk10 rotation
+#10007 unk20 time
+#10008 unk28 interval
+== Class82110C08, "avatarNetObj_c"
+#10009 Class82110C08 AvatarNetObj
+#10010 unk80_position netPosition
+#10011 unk90_rotation netRotation
+#10012 unkA0 easedPosition
+#10013 unkB0 easedRotation
+#10014 unkC0 previousPosition
+#10015 unkD0 previousRotation
+#10016 unkE0 velocity
+#10017 unkF0 lostOwnershipTime
+#10018 unk100 warpHoldEndTime
+#10019 unk110_time lastLocalTouchTime
+#10020 unk118 wakesBody
+#10021 unk119 transformChanged
+#10022 unk11A positionChanged
+#10023 unk11B positionChangedBefore
+#10024 unk120 lastEaseTime
+#10025 unk128 lastSampleTime
+#10026 unk130 averageUpdateInterval
+#10027 unk134 updateIntervals
+#10028 unk154 easingStarted
+#10029 unk158 isEasing
+#10030 unk15C samples
+== Struct82395370_Block
+#10031 Struct82395370_Block VehicleBlock
+== Class8211E598, "propsNetObj_c"
+#10032 Class8211E598 PropsNetObj
+== Class82122F30, "entityAvatarBallNetObj_c"
+#10033 Class82122F30 EntityAvatarBallNetObj
+== Class82123620, "entityAvatarProjectileNetObj_c"
+#10034 Class82123620 EntityAvatarProjectileNetObj
+#10035 unk180 overTime
+#10036 unk184 isOver
+#10037 unk185 peerUpdateDue
+== globals of src/game/avatar_net_objects.h
+#10038 dword_82E1BEAC g_localProjectileNetObjs
+== Class821238B8, "entityAvatarHoopNetObj_c"
+#10039 Class821238B8 EntityAvatarHoopNetObj
+== banjoactor_Slot5_helper_825286B0, replay event 115
+#10040 unk00 handleId
+#10041 unk04 -
+== globals of src/game/leaderboard.cpp
+#10042 dword_821019B4 kWorldFirstActFlags
+#10043 dword_82E1A0DC g_openLeaderboard
+#10044 dword_82E102EC g_leaderboardSelectionListClass
+#10045 dword_82E102E8 g_leaderboardSelectionListBaseClass
+#10046 dword_82E102E4 g_leaderboardClass
+#10047 dword_82E102E0 g_leaderboardBaseClass
+== Class82166D00
+#10048 Class82166D00 StatsReadTask
+== LeaderboardSelectionEntry
+#10049 unk00 isHeader
+#10050 unk04 -
+#10051 unk08 act
+#10052 unk0C challenge
+== LeaderboardSelectionList
+#10053 unk1C world
+#10054 unk20 entries
+#10055 unk520 entryCount
+#10056 unk528 actNames
+== LeaderboardRow
+#10057 unk00 rank
+#10058 unk04 gamertag
+#10059 unk18 score
+#10060 unk1C invertedRating // 4 less the end countdown's rating, 0 for none
+#10061 unk20 timeMs
+#10062 unk24 replaySize
+#10063 unk2C hasReplay
+#10064 unk30 isOwnRow
+#10065 unk38 xuid
+== Leaderboard
+#10066 unk20 rows
+#10067 unk19A0 readRows
+#10068 unk32E0 targetRank
+#10069 unk32E4 firstRank
+#10070 unk32E8 readCount
+#10071 unk32EC rowCount
+#10072 unk32F0 -
+#10073 unk32F4 pad
+#10074 unk32F8 state
+#10075 unk32FC readMode
+#10076 unk3300 rowSelect
+#10077 unk3304 invertsScore
+#10078 unk3308 playerXuid
+#10079 unk3310 noEntriesText
+#10080 unk3314 filterText
+#10081 unk3318 isDownloading
+#10082 unk331C world
+#10083 unk3320 act
+#10084 unk3324 challenge
+#10085 unk332C friendsReadId
+#10086 unk3330 aroundReadId
+#10087 unk3334 topReadId
+#10088 unk3338 friendsRowCount
+#10089 unk333C topReadRunning
+#10090 unk3340 friendsReadRunning
+#10091 unk3344 aroundReadRunning
+#10092 unk334C playerHasNoRow
+#10093 unk3350 allowsReplays
+#10094 unk3354 buttonBarScene
+#10095 unk3358 progressBoxScene
+#10096 unk335C replayIcon
+== globals of src/game/live_challenges.cpp
+#10097 unk_82E1C404 g_liveChallengeCategories
+#10098 unk_82E1BED8 g_liveGameTypes
+#10099 dword_82E28818 g_multiplayerMenuMusic
+#10100 unk_82E1C6D4 g_loadedLiveChallenges
+#10101 unk_82E28270 g_liveChallengesById
+#10102 unk_82E28254 g_liveChallengeCount
+#10103 dword_82E28258 g_liveChallengesWithoutDlc
+#10104 dword_82E282B8 g_unfilledLiveCategoryCount
+#10105 dword_82E282BC g_liveChallengeIdBits
+#10106 unk_82E284A0 g_liveChallengeSkillGroups
+#10107 dword_82E28448 g_lobbyTeamZeroIcon
+#10108 dword_82E2844C g_lobbyTeamOneIcon
+#10109 dword_82E28450 g_lobbyAnyTeamIcon
+#10110 dword_82E28454 g_liveChallengesLocText
+#10111 dword_82E28478 g_dlcLiveChallengesLocText
+#10112 dword_82E2849C g_paintColours
+#10113 dword_82E28800 g_liveLoadingTexts
+== Group824AD130_824AE630
+#10114 unk vehicleType
+== Struct82E19C10_15C
+#10115 Struct82E19C10_15C LiveChallengeAiPlayer
+#10116 unk00 textKey
+#10117 unk40 name
+== Struct82E28270_Record: "ranked" is the "Is Team Game" setting
+#10118 Struct82E28270_Record LiveChallengeRecord
+#10119 unk00 worldNameKey
+#10120 unk20 gameNameKey
+#10121 unk40 maxPlayers
+#10122 unk44 vehicleDamageScale
+#10123 unk48 level
+#10124 unk4C teamLevel
+#10125 unk50 coopLevel
+#10126 unk54 aiPlayerList
+#10127 unk58 image
+#10128 unk5C fastestFinisherDialog
+#10129 unk60 descriptionKey
+#10130 unk80 coopLoadingTextKey
+#10131 unkA0 teamLoadingTextKey
+#10132 unkC0 noTeamsLoadingTextKey
+#10133 unkE0 -
+#10134 unkE4 allowsVehicleOwnerChange
+#10135 unkEC skillGroups
+#10136 unk10C advisedVehicles
+== Struct82E28270_Value
+#10137 Struct82E28270_Value LiveChallenge
+#10138 unk110 gameName
+#10139 unk12C worldName
+#10140 unk148 category
+#10141 unk14C id
+#10142 unk150 categoryIndex
+#10143 unk15C aiPlayers
+#10144 unk16C description
+#10145 unk188 coopLoadingText
+#10146 unk1A4 teamLoadingText
+#10147 unk1C0 noTeamsLoadingText
+#10148 unk1DC isDlc
+== Struct82E1C404_Record
+#10149 Struct82E1C404_Record LiveChallengeCategoryRecord
+#10150 unk00 index
+#10151 unk04 nameKey
+#10152 unk24 challengeList
+== Struct82E1C404
+#10153 Struct82E1C404 LiveChallengeCategory
+#10154 unk28 hasChallenges
+#10155 unk2C challenges
+#10156 unk44 challengesWithoutDlc
+#10157 unk5C name
+== Struct82E1BED8_78
+#10158 Struct82E1BED8_78 LiveGameTypeColour
+#10159 unk00 paintName
+#10160 unk20 gameFlagName
+#10161 unk60 fontTagName
+#10162 unk80 tintScale
+== Struct82E1BED8_498
+#10163 Struct82E1BED8_498 LiveGameTypeTeam
+#10164 unk00 colourPlayerValue
+#10165 unk04 gameFlagName

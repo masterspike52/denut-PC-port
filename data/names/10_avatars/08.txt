@@ -1,0 +1,266 @@
+== Entity_AC0Crane
+#19341 unk00 state
+#19342 unk04 animationShare
+#19343 unk08 doneFlag
+#19344 unk0C holdingFlag
+#19345 unk10 soundSpeed
+#19346 unk20 magnetLocator
+#19347 unk30 magnetPosition
+#19348 unk40 cargoOffset
+#19349 unk50 isPulling
+#19350 unk54 magnetAction
+#19351 unk58 reachHalfWidth
+#19352 unk5C reachDepth
+#19353 unk60 reachPhantom
+#19354 unk70 parentAsset
+#19355 unk74 attachmentAsset
+#19356 unk78 attachment
+#19357 unk7C animationSpeed
+#19358 unk80 goingBackTime
+#19359 unk84 unturnedTime
+#19360 unk88 cargoAsset
+#19361 unk8C cargoType
+#19362 unk90 cargo
+#19363 unk98 replacementType
+#19364 unk9C replacement
+#19365 unkA0 hidesReplacement
+#19366 unkA4 -
+#19367 unkA5 maxTurns
+#19368 unkA8 isBoltHeadHeld
+#19369 unkAC turnedAmount
+#19370 unkB0 turnStep
+#19371 unkB4 showsReleaseButton
+#19372 unkB8 buttonProfile
+#19373 unkBC moveCutscene
+#19374 unkC0 releaseCutscene
+#19375 unkC4 playingMoveCutscene
+#19376 unkC8 playingReleaseCutscene
+#19377 unkCC holdsGroupsRaised
+
+== Entity_AC0CraneSmall
+#19378 unk00 state
+#19379 unk04 animationShare
+#19380 unk08 soundSpeed
+#19381 unk0D maxTurns
+#19382 unk0E isBoltHeadHeld
+#19383 unk10 turnedAmount
+#19384 unk14 turnStep
+#19385 unk18 moveCutscene
+#19386 unk1C releaseCutscene
+#19387 unk20 playingMoveCutscene
+#19388 unk24 playingReleaseCutscene
+#19389 unk30 attachmentAsset
+#19390 unk34 attachmentName
+#19391 unk54 attachment
+#19392 unk58 crateLocator
+#19393 unk60 cratePosition
+#19394 unk70 crateAngles
+#19395 unk80 crate
+#19396 unk84 crateType
+#19397 unk88 hidesCrate
+#19398 unk8C animationSpeed
+#19399 unk90 goingBackTime
+#19400 unk94 unturnedTime
+#19401 unk98 showsReleaseButton
+#19402 unk9C buttonProfile
+#19403 unkA0 blocksAvatar
+// unkA0: set while it has raised the avatar body's unk46A, which the pads and the running goal are ignored by.
+
+== Entity_AC0GhostCharacter
+#19404 unk00 seatOffset
+#19405 unk10 leaveScript
+#19406 unk14 isLeaving
+#19407 unk18 leftFlag
+#19408 unk1C seat
+#19409 unk20 pushPhantom
+
+== Entity_AC0JiggyBank_Digit
+#19410 unk10 angles
+#19411 unk20 offset
+#19412 unk30 transform
+#19413 unk70 digit
+#19414 unk74 scale
+
+== Entity_AC0JiggyBank
+#19415 unk00 bankedType
+#19416 unk04 reachRadius
+#19417 unk08 reachDepth
+#19418 unk10 reachMiddle
+#19419 unk20 reachTop
+#19420 unk30 indicatorOffset
+#19421 unk40 jiggyPosition
+#19422 unk50 jiggyOffset
+#19423 unk60 bankDistance
+#19424 unk64 maxShownJiggies
+#19425 unk68 bankedCount
+#19426 unk6C shownCount
+#19427 unk70 areDigitsPlaced
+#19428 unk74 pulledJiggies
+#19429 unk88 insideCount
+#19430 unk8C hasVisitor
+#19431 unk90 visitorEffects
+#19432 unkF8 jiggyAsset
+#19433 unk100 reachPhantom
+#19434 unk1D0 digitModels
+#19435 unk200 digits
+#19436 unk400 digitTime
+#19437 unk404 insideAction
+#19438 unk408 magnetAction
+#19439 unk40C jiggyTracker
+#19440 unk410 insideJiggies
+#19441 unk424 jiggyModel
+#19442 unk428 jiggyHavokAsset
+#19443 unk42C boltHeadJiggies
+#19444 unk45C bankingJiggy
+#19445 unk460 boltHeadCutscene
+#19446 unk464 playingCutscene
+#19447 unk468 boltHeadLockedScript
+#19448 unk46C boltHeadFlag
+#19449 unk470 boltHeadScript
+#19450 unk474 groupRaiseCount
+#19451 unk478 stepCount
+#19452 unk480 indicatorPosition
+#19453 unk490 timeSinceCallout
+#19454 unk494 removalDelayLeft
+#19455 unk498 isIndicatorShown
+#19456 unk49C endingTime
+#19457 unk4A0 savedEnvironment
+#19458 unk4BC demoLogo
+#19459 unk4C0 endingCutscene
+#19460 unk4C4 -
+
+== Entity_AC0JiggyBank::pending.h@164916
+#19461 unk00 boltHeadId
+#19462 unk04 jiggyFlag
+
+== Entity_AC0JiggyTamperer
+#19463 unk00 offFlag
+
+== Entity_AC0LaserGate
+#19464 unk00 goneFlag
+#19465 unk04 isGoingOut
+#19466 unk08 goneTimeLeft
+#19467 unk0C isBlinkedOut
+
+== Entity_AC0Lockup
+#19468 unk00 state
+#19469 unk04 jinjoId
+#19470 unk08 isBoltHeadActive
+#19471 unk0C minjoDialog
+#19472 unk10 wasBoltHeadTurned
+
+== Entity_AC0JigOVend
+#19473 unk04 counter
+#19474 unk08 jiggyAsset
+#19475 unk0C jiggiesOut
+#19476 unk20 jiggyLifetime
+#19477 unk24 readyCutscene
+#19478 unk28 playingCutscene
+#19479 unk2C readyFlag
+#19480 unk30 heldScript
+#19481 unk34 heldFlag
+#19482 unk38 nearScript
+#19483 unk3C nearFlag
+#19484 unk40 nearDistanceSquared
+#19485 unk44 isBoltHeadActive
+#19486 unk48 digitPoint
+#19487 unk4C spawnLocator
+#19488 unk50 jiggySpeed
+#19489 unk54 isIndicatorShown
+#19490 unk5C digitModels
+#19491 unk90 digits
+#19492 unk190 digitTime
+#19493 unk194 countHologram
+#19494 unk198 hologramCount
+#19495 unk19C awaitsIndicatorChange
+#19496 unk1A0 squaresEndCue
+#19497 unk1A4 squares
+#19498 unk1A8 haveSquaresEnded
+#19499 unk1AC squaresTime
+#19500 unk1B0 modelTexture
+
+== Entity_AC0ActorGenerator
+#19501 unk00 maxActors
+#19502 unk04 replacesGone
+#19503 unk08 -
+#19504 unk0C timeToNext
+#19505 unk10 spawnInterval
+#19506 unk14 spawnIntervalVariation
+#19507 unk20 push
+#19508 unk30 maxPushTurn
+#19509 unk34 pushVariation
+#19510 unk38 waitsForObject
+#19511 unk3C awaitedType
+#19512 unk40 awaitedDistance
+#19513 unk44 stepsSinceLook
+#19514 unk48 hasMadeActor
+#19515 unk4C awaitsOnlyFirst
+#19516 unk50 awaitedShape
+#19517 unk54 waitsForCounter
+#19518 unk58 counter
+#19519 unk5C counterTarget
+#19520 unk60 madeCount
+#19521 unk64 actorsOut
+#19522 unk78 pointCount
+#19523 unk80 points
+#19524 unk180 picksFromList
+#19525 unk184 actorListAsset
+#19526 unk188 actorAsset
+#19527 unk18C actorExtraAsset
+#19528 unk190 droneAction
+#19529 unk194 appearance
+#19530 unk1B0 blockerHeight
+#19531 unk1B4 blockerRadius
+#19532 unk1B8 minBlockerInterval
+#19533 unk1BC maxBlockerInterval
+#19534 unk1C0 blockerCheckDelay
+#19535 unk1C4 isBlocked
+#19536 unk1C8 blockerPhantom
+
+== Entity_AC0ActorGenerator::pending.h@171024
+#19537 unk00 position
+#19538 unk10 angles
+
+== Entity_AC0PoliceSpawner
+#19539 unk1D0 -
+#19540 unk1D4 isWorking
+#19541 unk1D8 timesOfDay
+#19542 unk1DC officerPath
+
+== Entity_AC0SafeHouse
+#19543 unk00 isOpen
+#19544 unk04 firstHinge
+#19545 unk08 secondHinge
+#19546 unk0C firstDoorBody
+#19547 unk10 secondDoorBody
+#19548 unk14 openFlag
+#19549 unk18 unlockFlag
+#19550 unk1C progressBit
+#19551 unk20 numberCounter
+#19552 unk24 openCutscene
+#19553 unk28 lockedDialog
+#19554 unk2C numberDialog
+#19555 unk30 playingCutscene
+#19556 unk34 queuedDialogId
+
+== Entity_AC0LOGsPalace
+#19557 unk00 leftPosition
+#19558 unk10 leftRotation
+#19559 unk20 hasLeftPlace
+#19560 unk21 wasObjectWoken
+#19561 unk22 stage
+#19562 unk23 -
+#19563 unk24 stages
+#19564 unk74 stageObject
+#19565 unk78 isObjectIndicatorShown
+#19566 unk7C isDockIndicatorShown
+#19567 unk80 sphereDock
+#19568 unk84 portraitTexture
+#19569 unkB8 portrait
+#19570 unkBC isBoltHeadActive
+
+== Entity_AC0LOGsPalace::pending.h@173760
+#19571 unk00 gameFlag
+#19572 unk04 objectAsset
+#19573 unk08 enoughJiggiesDialog
+#19574 unk0C requiredJiggies

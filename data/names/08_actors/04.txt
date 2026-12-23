@@ -1,0 +1,257 @@
+== Struct823A73C0
+#14673 Struct823A73C0 EntityPhantom
+#14674 unk00 entity
+#14675 unk04 modelPoint
+#14676 unk08 shape
+#14677 unk0C sizeX
+#14678 unk10 sizeY
+#14679 unk14 sizeZ
+#14680 unk18 radius
+#14681 unk1C isSetUp
+#14682 unk20 skipsRopeHeld
+#14683 unk24 takesChildren
+#14684 unk28 skipsNextUpdate
+#14685 unk30 offset
+#14686 unk40 angles
+#14687 unk4C hasOwnPosition
+#14688 unk50 hasOwnAngles
+#14689 unk60 ownPosition
+#14690 unk70 ownAngles
+#14691 unk7C phantom
+#14692 unk80 box
+#14693 unkA0 entities
+#14694 unkB4 takenTags
+#14695 unkC8 filterInfo
+#14696 unkCC accepts
+
+== entity_sight.cpp
+#14697 dword_82E28C18 g_playerSights
+#14698 unk00 entity
+#14699 unk04 -
+#14700 Struct82E28C18_Value PlayerSight
+#14701 unk00 isSeen
+#14702 unk04 nameTagScenes
+#14703 unk0C hasName
+
+== Class821156EC
+#14704 Class821156EC HavokActionFloaty
+#14705 unk50 time
+#14706 unk54 offsetZ
+#14707 unk58 strength
+#14708 unk5C period
+#14709 unk60 upPhase
+#14710 unk64 acrossPhase
+#14711 unk68 alongPhase
+
+== ConstraintNotificationMessage
+#14712 unk04 entity
+#14713 unk08 holder
+#14714 unk0C isHeld
+#14715 unk10 point
+#14716 unk20 block
+#14717 unk24 hasBlock
+
+== VehiclePairMessage
+#14718 unk04 vehicle
+#14719 unk08 mergedVehicle
+#14720 unk0C splitVehicle
+
+== entityAvatarProjectileRustbin_util
+#14721 unk10 isBreakable
+#14722 unk14 breakThreshold
+#14723 unk18 endBreakThreshold
+#14724 unk20 thresholdTime
+
+== havok_block_pool.cpp
+#14725 dword_82DF1D24 g_havokBlockPool
+#14726 unk00 blockSize
+#14727 unk04 blocksPerPage
+#14728 unk08 pageSize
+#14729 unk0C commitFlags
+#14730 unk10 rangeStart
+#14731 unk14 nextPage
+#14732 unk18 rangeEnd
+#14733 unk40 freeBlocks
+#14734 unk48 mutex
+#14735 unk08 rangeStart
+#14736 unk0C rangeEnd
+#14737 unk10 binOfSize
+#14738 unk22C pageCallback
+#14739 unk230 bins
+
+== Constraint_CreateRagdoll
+#14740 unk1 coneMin
+#14741 unk2 coneMax
+#14742 unk3 planeMin
+#14743 unk4 planeMax
+#14744 unk5 twistMin
+#14745 unk6 twistMax
+#14746 unk7 tau
+#14747 unk8 maxFrictionTorque
+
+== Constraint_CreateRagdollLimits
+#14748 unk1 coneMin
+#14749 unk2 coneMax
+#14750 unk3 planeMin
+#14751 unk4 planeMax
+#14752 unk5 twistMin
+#14753 unk6 twistMax
+#14754 unk7 tau
+
+== Constraint_CreatePrismatic
+#14755 unkB4 maxFrictionForce
+
+== havok_setup.cpp
+#14756 dword_82DF1D20 g_havokMemory
+#14757 dword_82DF1D1C g_commonHavokMemory
+#14758 unk threadIndex
+
+== Class82115838
+#14759 Class82115838 HavokActionLift
+#14760 unk24 constraintData
+#14761 unk28 phase
+#14762 unk2C height
+#14763 unk30 waitLeft
+#14764 unk34 top
+#14765 unk38 bottom
+#14766 unk3C speedUp
+#14767 unk40 speedDown
+#14768 unk44 waitTime
+#14769 unk48 motorStrength
+#14770 unk4C motorDamping
+#14771 unk50 isRunning
+#14772 unk54 stopsAtEnds
+
+== Class82115874
+#14773 Class82115874 HavokActionMagnetic
+#14774 unk30 point
+#14775 unk40 axis
+#14776 unk50 loopRadius
+#14777 unk54 strength
+#14778 unk58 speed
+#14779 unk5C range
+#14780 unk60 addsWeight
+#14781 unk64 skipsAxisSide
+
+== Class82115808
+#14782 Class82115808 HavokActionJiggyBank
+#14783 unk30 axis
+#14784 unk40 point
+#14785 unk50 pull
+#14786 unk54 range
+#14787 unk58 pullPower
+#14788 unk5C swirl
+#14789 unk60 holdsWeight
+#14790 unk64 push
+#14791 unk68 pushPower
+#14792 unk6C pusherIndex
+#14793 unk70 maxDistance
+
+== path_mesh.cpp
+#14794 off_82D9E7EC g_pathErrorHandler
+#14795 dword_82E19968 g_pathEngine
+#14796 Class8211E53C PathErrorHandler
+
+== Class82115F7C
+#14797 Class82115F7C GamePhysicsSystem
+
+== HavokParamsAsset
+#14798 unk00 solverType
+#14799 unk04 gravityY
+#14800 unk08 collisionTolerance
+#14801 unk0C maxLinearVelocity
+#14802 unk10 minStepTime
+#14803 unk14 -
+#14804 unk18 castTolerance
+#14805 unk1C castMaxIterations
+#14806 unk20 enableSimulationIslands
+#14807 unk24 enableDeactivation
+#14808 unk28 -
+#14809 unk2C -
+#14810 unk34 -
+
+== Struct82E181F4_04_6D0
+#14811 Struct82E181F4_04_6D0 WorldPhysics
+
+== Struct82E181F4_04_6D0_18
+#14812 Struct82E181F4_04_6D0_18 WorldBorder
+#14813 unk30 leftOwners
+#14814 unk34 leftOwnerCount
+#14815 unk38 leftOwnerCapacity
+#14816 unk3C leftBodies
+#14817 unk40 leftBodyCount
+#14818 unk44 leftBodyCapacity
+
+== Struct82E181F4_04_6E0
+#14819 unk04 breakables
+#14820 unk08 breakableCount
+#14821 unk0C breakableCapacity
+#14822 unk10 breakableOfBody
+#14823 unk1C brokenParts
+#14824 unk20 brokenPartCount
+#14825 unk24 brokenPartCapacity
+
+== Class82115FA4
+#14826 Class82115FA4 StackToiResourceMgr
+#14827 unk08 scratchSize
+
+== Class82115C8C
+#14828 Class82115C8C SurfaceContactListener
+#14829 unk0C materials
+
+== WorldSurfaceListenerEvent
+#14830 unk00 constraint
+
+== Rope_GetClass_callback_824F6898
+#14831 unk -
+
+== RopeParams
+#14832 unk1C0 segmentModelAsset
+#14833 unk1C4 -
+#14834 unk1C8 usesOneModel
+#14835 unk1CC segmentMass
+#14836 unk1D0 segmentLength
+#14837 unk1D4 segmentRadius
+#14838 unk1D8 angularDamping
+#14839 unk1DC linearDamping
+#14840 unk1E0 inertiaScale
+#14841 unk1E4 chainTau
+#14842 unk1E8 chainDamping
+#14843 unk1EC chainMaxError
+#14844 unk1F0 -
+#14845 unk1F4 -
+#14846 unk1F8 -
+#14847 unk1FC -
+#14848 unk200 rattleCue
+#14849 unk204 limitsTurn
+#14850 unk208 alternatesPlanes
+#14851 unk20C coneLimit
+#14852 unk210 planeLimit
+#14853 unk214 twistLimit
+#14854 unk218 -
+#14855 unk21C magnetModelAsset
+#14856 unk220 magnetLength
+#14857 unk224 magnetRadius
+#14858 unk228 magnetMass
+#14859 unk22C magnetPivotLength
+#14860 unk230 ballModelAsset
+#14861 unk234 ballLength
+#14862 unk238 ballRadius
+#14863 unk23C ballMass
+#14864 unk240 ballPivotLength
+#14865 unk244 stickCue
+#14866 unk248 letGoCue
+#14867 unk24C phantomHalfSize
+#14868 unk250 pull
+#14869 unk254 wholeModelAsset
+#14870 unk258 segmentCount
+#14871 unk25C ropeLength
+#14872 unk260 endPosition
+#14873 unk26C startKind
+#14874 unk270 endKind
+#14875 unk274 startAttachBlock
+#14876 unk278 endAttachBlock
+#14877 unk27C limitsActiveCount
+#14878 unk280 activeCount
+#14879 unk284 limitsLastActive
+#14880 unk288 lastActive

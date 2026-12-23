@@ -1,0 +1,309 @@
+== Dialog
+#24759 unk00 lines
+#24760 unk04 lineIndex
+#24761 unk08 id
+#24762 unk0C assetId
+#24763 unk10 pad
+#24764 unk14 queue
+#24765 unk18 world
+#24766 unk1C waitTime
+#24767 unk20 textKeySuffix
+#24768 unk60 notifiedObject
+#24769 unk64 playerSlot
+#24770 unk68 mayStart
+#24771 unk6C popsWhenClosed
+#24772 unk70 holdsWorld
+#24773 unk74 slowsWorld
+#24774 unk78 usesCamera
+#24775 unk7C takesInput
+#24776 unk80 playsTalkAnims
+#24777 unk84 isHoldingWorld
+#24778 unk88 changedTimeScale
+#24779 unk8C holdsOpen
+#24780 unk90 closedReturnUi
+#24781 unk94 isInterruptible
+#24782 unk98 boxSceneParams
+#24783 unkA0 savedTimeScale
+#24784 unkA4 replacesQueued
+#24785 unkA8 priority
+#24786 unkAC followUpDelay
+#24787 unkB0 followUpDialog
+#24788 unkB4 lineSound
+#24789 unkB8 -
+#24790 unkBC boxIsShown
+#24791 unkC4 hasStarted
+#24792 unkC8 skipDelayFrames
+#24793 unkCC chosenButton
+#24794 unkD0 cutscene
+#24795 unkD4 endsCutscene
+#24796 unkD8 holdsCutCamera
+#24797 unkDC locText
+#24798 unk100 actors
+#24799 unk310 releaseCallback
+#24800 unk31C talkAnimsStarted
+#24801 unk320 talkAnimState
+#24802 unk328 talkingActor
+#24803 unk32C talkAnimSlot
+#24804 unk330 afterAnim
+#24805 unk334 talkAnimSet
+#24806 unk338 delayedAnimPending
+#24807 unk33C delayedAnimTimer
+#24808 unk340 topRightBoxMotion
+#24809 unk390 otherBoxMotion
+#24810 unk3E0 speechBox
+#24811 unk3E8 opensOwnBox
+#24812 unk3EC textValues
+#24813 unk3F0 hiddenEntities
+#24814 unk404 hiddenBodyEntities
+
+== DialogLine
+#24815 unk00 kind
+#24816 unk04 wasStarted
+#24817 unk08 state
+#24818 unk0C delay
+#24819 unk10 stateChanged
+#24820 unk14 startsTalkAnims
+#24821 unk18 speaker
+#24822 unk1C listener
+#24823 unk20 speakerSlot
+#24824 unk24 listenerSlot
+#24825 unk30 usesTopRightBox
+#24826 unk34 typedLength
+#24827 unk38 charDelay
+#24828 unk3C text
+#24829 unk103C lastPage
+#24830 unk1040 page
+#24831 unk1044 pageStart
+#24832 unk1048 atPageBreak
+#24833 unk104C pageHoldTime
+#24834 unk1050 cameraFraming
+#24835 unk1054 cameraDistance
+#24836 unk1058 cameraAngle
+#24837 unk105C -
+#24838 unk1068 choiceButtons
+#24839 unk106C pageCharsTyped
+#24840 unk1070 startMessage
+#24841 unk1074 endMessage
+#24842 unk1078 endMessageArrived
+#24843 unk107C pageOverflows
+#24844 unk1080 objectType
+#24845 unk1084 showsObjects
+#24846 unk1088 cutsceneId
+#24847 unk1090 kindValue
+#24848 unk1094 firstActor
+#24849 unk1098 secondActor
+#24850 unk109C firstElementId
+#24851 unk10A0 secondElementId
+#24852 unk10A4 actorsMeet
+#24853 unk10A8 settleTime
+
+== Class8200154C_FadeOutLayer
+#24854 unk clearsSlot
+
+== avatar_util_helper_8224A568
+#24855 unk animEntry
+
+== AnimMixEvent
+#24856 unk00 size
+#24857 unk02 skipsOnClear
+#24858 unk04 startTime
+#24859 unk08 endTime
+#24860 unk0C type
+#24861 unk0E flags
+
+== SwitchIdList
+#24862 unk00 ids
+#24863 unk40 isParsed
+
+== Class82166E90
+#24864 Class82166E90 AnimNodeGraph
+#24865 unk1C order
+#24866 unk5C gatheredVersions
+#24867 unk9C nodes
+#24868 unkDC evaluatedCount
+#24869 unkDE advancedCount
+#24870 unkE0 parallelNodes
+#24871 unkE2 poseCount
+#24872 unkE4 nodeCount
+#24873 unkE6 currentFlags
+#24874 unkE8 ownedBits
+#24875 unkEA copiedBits
+#24876 unkEC rootIndex
+#24877 unkF0 graphPose
+
+== Class82166E90::Order
+#24878 unk00 node
+#24879 unk02 depth
+
+== Class82002CC8
+#24880 Class82002CC8 AnimSlot
+#24881 unk100 eventAnimation
+#24882 unk104 animation
+#24883 unk108 isHeldStill
+#24884 unk10C switchIds
+#24885 unk150 eventsId
+#24886 unk154 events
+#24887 unk158 eventsAreBorrowed
+#24888 unk15C eventCallback
+#24889 unk160 leaveCallback
+#24890 unk164 callbackContext
+#24891 unk168 index
+#24892 unk16C advanceCount
+#24893 unk170 playFade
+#24894 unk174 timeSincePlay
+#24895 unk178 animEntry
+
+== Class8200154C
+#24896 Class8200154C EntityAnimSlots
+#24897 unk180 slotCount
+#24898 unk184 slots
+#24899 unk188 poseQueues
+#24900 unk18C innerGraph
+#24901 unk190 slotFades
+#24902 unk194 slotEndFlags
+
+== Class8211E62C
+#24903 Class8211E62C PhysicsPoseNode
+#24904 unk1C ownPose
+#24905 unkAC entity
+#24906 unkB0 model
+#24907 unkB4 bodies
+#24908 unkC0 entityPosition
+#24909 unkD0 rootBoneOffset
+#24910 unkE0 rootBonePosition
+#24911 unkF0 rootBoneRotation
+#24912 unk100 startRotation
+#24913 unk110 childStorage
+
+== AnimPlayer_shared_82BC4AF8
+#24914 unk5 framePosition
+#24915 unk6 turnX
+#24916 unk7 turnY
+
+== RootTransform
+#24917 unk00 rotation
+#24918 unk0C translation
+#24919 unk18 rotationW
+#24920 unk1C usesQuaternion
+#24921 unk1D flags
+
+== AnimBoneHookEntry
+#24922 unk00 hook
+#24923 unk04 context
+
+== Pose
+#24924 unk00 rootParent
+#24925 unk04 skeleton
+#24926 unk08 bones
+#24927 unk0C undoParentScaleBits
+#24928 unk10 boneMatrices
+#24929 unk14 localMatrices
+#24930 unk18 skippedBones
+#24931 unk1C boneCallbacks
+#24932 unk20 callbackContext
+#24933 unk24 callbackBones
+#24934 unk28 depthBoneCount
+#24935 unk2A floatChannelCount
+#24936 unk2C extraChannelCount
+#24937 unk2E boneCount
+#24938 unk30 rootTransform
+#24939 unk50 rootMotion
+#24940 unk70 rootTurn
+#24941 unk80 buffer
+#24942 unk84 -
+#24943 unk88 inRange
+#24944 unk8C depthEnds
+
+== AnimNode
+#24945 unk04 pose
+#24946 unk08 scratch
+#24947 unk0C scratchBytes
+#24948 unk10 childrenVersion
+#24949 unk14 children
+#24950 unk18 childCount
+#24951 unk1A ownsChildArray
+
+== BindPoseNode
+#24952 unk1C ownPose
+
+== AnimCrossfade
+#24953 unk1C blendMode
+#24954 unk1E curve
+#24955 unk20 targetWeight
+#24956 unk24 weightRange
+#24957 unk28 duration
+#24958 unk2C elapsed
+#24959 unk30 boneMask
+#24960 unk34 unbuiltPose
+#24961 unkC4 fadeFlags
+#24962 unkC8 childStorage
+
+== AnimQueue
+#24963 unk1C nodes
+#24964 unk2C fades
+#24965 unk3C gatheredVersions
+#24966 unk4C needsGather
+#24967 unk4D ownedBits
+#24968 unk4E copiedBits
+#24969 unk4F newest
+#24970 unk50 oldest
+#24971 unk54 boneMask
+#24972 unk58 ownPose
+#24973 unkE8 timeSincePush
+#24974 unkEC idlePushTime
+#24975 unkF0 idleFade
+#24976 unkF4 idleFlags
+#24977 unkF8 idleNode
+#24978 unkFC bindPoseNode
+
+== AnimPlayer
+#24979 unk100 renderGraph
+#24980 unk104 instanceData
+#24981 unk108 boneMatrices
+#24982 unk10C boneCount
+#24983 unk110 boneCallbacks
+#24984 unk114 hookedBones
+#24985 unk118 boneHooks
+#24986 unk11C hookCount
+#24987 unk11E isApplied
+#24988 unk120 effects
+
+== entityStateKnockDown_util_8229B440
+#24989 unk -
+
+== Avatar_FadeOutAnimLayer
+#24990 unk clearsSlot
+
+== AnimRef
+#24991 unk00 id
+#24992 unk04 asset
+
+== AnimMixParams
+#24993 unk04 speed
+#24994 unk08 blendType
+#24995 unk0C layerFade
+#24996 unk10 startTime
+#24997 unk14 wrapMode
+#24998 unk18 endMode
+#24999 unk1C playFade
+#25000 unk20 eventsId
+#25001 unk24 -
+#25002 unk28 events
+#25003 unk2C animEntry
+#25004 unk30 rootLockFlags
+
+== ChalScoreTime
+#25005 unkC0 elements
+#25006 unk180 health
+#25007 unk184 healthIcon
+#25008 unk188 scoreIcon
+#25009 unk18C scoreIconTexture
+#25010 unk190 barShowsScore
+#25011 unk194 -
+#25012 unk198 showsPosition
+#25013 unk19C tracksHealth
+#25014 unk1A0 rowsHaveNoScores
+#25015 unk1A4 barRightValue
+#25016 unk1A8 barFirstMark
+#25017 unk1AC barSecondMark
+#25018 unk1B0 barLeftValue

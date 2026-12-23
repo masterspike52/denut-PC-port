@@ -1,0 +1,117 @@
+== VehicleMessagePoint
+#11443 unk08 onlyFreePoints
+#11444 unk0C requester
+#11445 unk10 point
+#11446 unk14 block
+#11447 unk18 vehicle
+#11448 unk1C handled
+
+== VehicleMessageAttach
+#11449 unk04 attachPoint // only its first word is set: the point's id
+
+== VehicleMessageFreeze
+#11450 unk04 duration
+#11451 unk08 refreezeDelay
+#11452 unk0C block
+#11453 unk10 notifiesRemotes
+
+== VehicleMessageDamageArea
+#11454 unk10 centre
+#11455 unk20 radius
+#11456 unk24 damageRow
+#11457 unk28 damageScale
+#11458 unk2C hitBlocks
+#11459 unk30 didHit
+
+== VehicleMessageEMP
+#11460 unk04 duration
+
+== VehicleMessageContainerEffect
+#11461 unk04 body
+#11462 unk08 maxSizeSq
+#11463 unk0C shouldApply
+
+== VehicleMessageGrip
+#11464 unk04 duration
+#11465 unk08 grip
+#11466 unk0C handled
+
+== VehicleMessageFriction
+#11467 unk04 wheelsOnGround
+#11468 unk08 totalFriction
+
+== VehicleMessageReattach
+#11469 unk04 - // unk08 again, never read
+#11470 unk08 carried
+#11471 unk0C player
+#11472 unk10 packedPosition
+#11473 unk14 rotation
+#11474 unk18 answer
+
+== VehicleMessageActivateEditor
+#11475 unk04 editor
+#11476 unk08 vehicle
+#11477 unk0C player
+#11478 unk10 bench
+#11479 unk14 carriedPosition
+#11480 unk18 carriedRotation
+#11481 unk1C handled
+
+== VehicleMessageWantedLift
+#11482 unk04 carried
+#11483 unk08 packedPosition
+#11484 unk0C turnIndex
+#11485 unk10 wantedLift
+
+== VehicleMessageRustBall
+#11486 unk04 ball
+#11487 unk08 damageInterval
+#11488 unk0C damageRow
+#11489 unk10 cue
+#11490 unk14 handled
+
+== VehicleMessageBung
+#11491 unk04 massLimit
+#11492 unk08 canBeBung
+#11493 unk0C mass
+
+== VehicleMessageGruntbot
+#11494 unk04 gruntbot
+#11495 unk08 vehicle
+
+== VehicleMessageBreakUp
+#11496 unk04 vehicle
+#11497 unk08 mergeTarget
+#11498 unk0C newVehicle
+
+== VehicleMessageSettingsList
+#11499 unk04 settings
+#11500 unk08 settingCount
+
+== VehicleMessageSettingModel
+#11501 unk04 model
+#11502 unk08 setting
+#11503 unk0C time
+
+== Class82160CC8_180
+#11504 Class82160CC8_180 PendingBlockNetObj
+#11505 unk00 key
+#11506 unk08 blockIndex
+
+== Class82160CC8_198
+#11507 Class82160CC8_198 FoundBlockNetObj
+#11508 unk00 key
+#11509 unk08 link
+
+== Class82160CC8
+#11510 Class82160CC8 VehicleNetObj
+#11511 unk180_keys pendingBlocks
+#11512 unk198_found foundBlocks
+
+== Entity_758_D4
+#11513 unk70 name
+#11514 unk160 localCentreOfMass
+
+== WsaBuf
+#11515 unk00 length
+#11516 unk04 bytes

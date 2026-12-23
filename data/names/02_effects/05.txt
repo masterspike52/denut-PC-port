@@ -1,0 +1,298 @@
+== ParticleHitRumbleRecord
+#3417 unk00 hit
+#3418 unk18 rumbleId
+#3419 unk1C events
+== ParticleScriptFloats
+#3420 unk08 values
+== ParticleScriptWords
+#3421 unk00 header
+#3422 unk08 values
+== ParticleScriptColorRecord
+#3423 unk08 channels
+== ParticleScriptFadeRecord
+#3424 unk08 target
+#3425 unk0C timeMin
+#3426 unk10 timeMax
+== ParticleScriptRangesRecord
+#3427 unk08 valuesMin
+#3428 unk14 valuesMax
+#3429 unk20 startsAtRandom
+#3430 unk24 start
+#3431 unk30 speeds
+== ParticleEmitter_UpdateParticles
+// Named as ParticleEmitter_UpdateParticle names them.
+#3432 unk hit
+#3433 unk2 hits
+== RigidBody_CreateFixed
+// The same members bodies.cpp reads as friction and restitution.
+#3434 unk9C friction
+#3435 unkA0 restitution
+== RigidBody_CreateDynamic
+#3436 unk9C friction
+#3437 unkA0 restitution
+== EmitterCreateRecord
+#3438 unk08 tableIndex
+#3439 unk0A particleCount
+#3440 unk0C particleScriptId
+#3441 unk10 soundCue
+#3442 unk14 facesCamera
+// Times the width gives the height.
+#3443 unk18 heightScale
+== EmitterDrawRecord
+#3444 unk08 drawAssetId
+#3445 unk0C secondTextureId
+#3446 unk10 usesDrawObject
+#3447 unk14 depthMode
+#3448 unk18 frameMode
+#3449 unk1C frameSpeed
+#3450 unk20 frameSpeedVariation
+#3451 unk24 startsAtRandomFrame
+#3452 unk28 facesCamera
+#3453 unk2C litByVelocity
+#3454 unk30 additive
+#3455 unk34 sortsParticles
+#3456 unk38 normalMappedColour
+#3457 unk3C -
+#3458 unk40 -
+#3459 unk44 secondColour
+#3460 unk48 usesSpatialTexture
+#3461 unk4C spatialSize
+#3462 unk50 -
+#3463 unk54 isUnlit
+== EmitterShapeRecord
+#3464 unk08 spawnsOnEdge
+#3465 unk0C values
+== EmitterVelocityRecord
+#3466 unk08 centreMode
+#3467 unk0C speedMin
+#3468 unk10 speedMax
+#3469 unk14 velocityScale
+== EmitterSprayRecord
+#3470 unk08 sprayMode
+#3471 unk0C speedMin
+#3472 unk10 speedMax
+#3473 unk14 velocityScale
+#3474 unk18 anglesMin
+#3475 unk24 anglesMax
+#3476 unk30 turnSpeed
+#3477 unk3C turn
+#3478 unk48 addsTurn
+#3479 unk4C spawnShape
+#3480 unk50 shapeSize
+#3481 unk5C shapeAnglesMin
+#3482 unk68 shapeAnglesMax
+#3483 unk74 spawnsOnEdge
+#3484 unk78 awayFromCentre
+== World_util_helper_82325558
+#3485 unk258 depthMode
+#3486 unk28 facesCamera
+#3487 unk174 normalMappedColour
+#3488 unk178 -
+#3489 unk48 usesSpatialTexture
+#3490 unk17C spatialSize
+#3491 unk180 -
+== World_util_helper_82325758
+#3492 unk16C -
+#3493 unk168 secondColour
+== World_util_helper_823265B0
+#3494 unk useSecondCue
+== Common_util_8239F790
+#3495 unk -
+== ParticleEmitter_SpawnParticle
+#3496 unk hit
+#3497 unk2 hits
+== Plankton
+#3498 unk08 firstEffects
+#3499 unk10 secondEffects
+== globals of src/game/screen_effects.cpp
+#3500 flt_82DEFD40 g_screenFadeColour
+#3501 dword_82DEFD50 g_screenFadeEndColour
+#3502 dword_82DEFD54 g_screenFadeBaseColour
+#3503 dword_82DEFD58 g_screenFadeFirstColour
+#3504 flt_82DEFD5C g_screenFadeDuration
+#3505 flt_82DEFD60 g_screenFadeTimeLeft
+#3506 dword_82DEFD64 g_screenFadeRunning
+#3507 dword_82DEFD68 g_screenFadeShown
+#3508 flt_82DEFD70 g_screenBlendDuration
+#3509 flt_82DEFD74 g_screenBlendTimeLeft
+#3510 flt_82DEFD78 g_screenBlendFirstFrom
+#3511 flt_82DEFD7C g_screenBlendFirstTo
+#3512 flt_82DEFD80 g_screenBlendFirst
+#3513 flt_82DEFD84 g_screenBlendSecondFrom
+#3514 flt_82DEFD88 g_screenBlendSecondTo
+#3515 flt_82DEFD8C g_screenBlendSecond
+#3516 dword_82DEFD90 g_screenBlendHolds
+#3517 dword_82DEFD94 g_screenBlendRunning
+#3518 dword_82DEFD98 g_screenBlendShown
+== globals of src/game/screen_effects.h
+#3519 dword_82104AB0 kOpaqueBlack
+== Class820017F8_Block
+#3520 Class820017F8_Block OutlinedBlock
+#3521 unk00 block
+#3522 unk04 colour
+#3523 unk08 scales
+#3524 unk10 flashes
+== Class820017F8_Body
+#3525 Class820017F8_Body OutlinedBody
+#3526 unk00 bodyEntry
+#3527 unk10 boxMin
+#3528 unk20 boxMax
+#3529 unk30 entity
+#3530 unk34 body
+#3531 unk38 bone
+== Class820017F8::Values
+#3532 unk0000 models
+#3533 unk6000 shownModels
+#3534 unk9000 secondModels
+#3535 unkF000 modelCount
+#3536 unkF004 shownModelCount
+#3537 unkF008 secondModelCount
+#3538 unkF010 screenFrame
+#3539 unkF040 groupStarts
+#3540 unkF068 groupCounts
+#3541 unkF090 groupColours
+#3542 unkF0B8 groupFlashes
+#3543 unkF0E0 outlinesBlocks
+#3544 unkF0F0 outlineColour
+#3545 unkF100 cyclePosition
+#3546 unkF104 hasOutline
+#3547 unkF108 viewport
+#3548 unkF10C radialAngle
+#3549 unkF110 middle
+#3550 unkF120 shownMiddle
+#3551 unkF130 radius
+#3552 unkF134 shownRadius
+#3553 unkF140 shownPosition
+#3554 unkF150 shownRotation
+#3555 unkF160 shownFits
+#3556 unkF164 worldTime
+#3557 unkF168 cameraUnderWater
+#3558 unkF170 -
+== Class820017F8
+#3559 unk50 bodyTransform
+#3560 unk90 bodyBoxMin
+#3561 unkA0 bodyBoxMax
+#3562 unkB0 bodyModel
+#3563 unkB4 modelBody
+#3564 unkC0 outlinedBody
+#3565 unk100 outlinedBlocks
+#3566 unk114 outlinesBlocks
+#3567 unk118 outlinedEntity
+#3568 unk11C outlinedVehicle
+#3569 unk120 secondVehicle
+#3570 unk124 -
+#3571 unk12C outlinedAttachment
+#3572 unk130 -
+#3573 unk134 outlineMemory
+#3574 unk138 outlineTexture
+#3575 unk16C blocksOutlineTexture
+#3576 unk1A0 silhouetteTexture
+#3577 unk1A4 boneBuffers
+#3578 unk1B0 boneBufferSize
+#3579 unk1B4 radialTexture
+#3580 unk1B8 radialAngle
+#3581 unk1BC perturbationTexture
+#3582 unk1C0 outlineViewport
+#3583 unk1C4 cyclePosition
+#3584 unk1C8 isFinished
+#3585 unk1CC shownVehicle
+#3586 unk1D0 shownPosition
+#3587 unk1E0 shownRotation
+#3588 unk1F0 shownFits
+#3589 unk1F4 shownTarget
+#3590 unk1F8 shownDepth
+#3591 unk200 slotValues
+== VolumeClouds_AddCloud
+#3592 unk secondId
+#3593 unk2 shadowId
+== VolumeClouds_124
+// Mirrors VolumeClouds_128: the shadow constants are fade, life, lifeMin and lifeMax there.
+#3594 unk10 driftX
+#3595 unk14 -
+#3596 unk18 driftZ
+#3597 unk20 transform
+#3598 unk60 centreX
+#3599 unk68 centreZ
+#3600 unk6C rangeX
+#3601 unk74 rangeZ
+#3602 unk78 halfSize
+#3603 unk84 sizeLength
+#3604 unk88 -
+#3605 unk8C fade
+#3606 unk90 life
+#3607 unk94 lifeMin
+#3608 unk98 lifeMax
+#3609 unk9C startTime
+#3610 unkA0 -
+#3611 unkA4 driftRange
+#3612 unkA8 vertexBuffers
+#3613 unkB4 texture
+#3614 unkB8 secondTexture
+#3615 unkBC shadowTexture
+#3616 unkC0 normalTexture
+#3617 unkC4 next
+== VolumeClouds_128
+#3618 unk00 transform
+#3619 unk40 startArea
+#3620 unk50 halfWidth
+#3621 unk54 halfHeight
+#3622 unk58 fade
+#3623 unk5C life
+#3624 unk60 lifeMin
+#3625 unk64 lifeMax
+#3626 unk68 startTime
+#3627 unk6C lastMoveTime
+#3628 unk70 driftX
+#3629 unk74 -
+#3630 unk78 driftZ
+#3631 unk80 driftRange
+#3632 unk84 shadowTexture
+#3633 unk88 next
+== globals of src/game/water_query.cpp
+// Flags 2, 4, 1 and 8 of the probe's step: drag, lift, buoyancy and the listeners.
+#3634 dword_82D9A0C8 g_probeDragEnabled
+#3635 dword_82D9A0CC g_probeLiftEnabled
+#3636 dword_82D9A0D0 g_probeBuoyancyEnabled
+#3637 dword_82D9A0D4 g_probeDragForced
+#3638 dword_82D9A0D8 g_probeLiftForced
+#3639 dword_82D9A0DC g_probeBuoyancyForced
+#3640 dword_82D9A0E4 g_probeListenersEnabled
+#3641 dword_82D9A0EC g_probeSpinDampingEnabled
+#3642 flt_82D9A0F0 g_probeDragScale
+#3643 flt_82D9A0F8 g_airDensity
+#3644 flt_82D9A0FC g_airDensityFalloff
+#3645 flt_82D9A100 g_waterDensity
+#3646 unk_82D9F9A0 kProbeShapes
+== Face
+#3647 unk area
+== Point
+#3648 unk radius
+#3649 unk2 volumeFraction
+== Class82115EA0::vf3
+#3650 unk -
+#3651 unk2 id
+#3652 unk3 density
+#3653 unk4 underwaterWeight
+#3654 unk5 -
+#3655 unk6 queriesEveryStep
+== Class82115E80::vf4
+#3656 unk underwaterWeight
+== Class82115EC0::vf4
+#3657 unk underwaterWeight
+== Class82115E80_util_8234B730
+#3658 unk useEntryCentre
+== avatar_callback
+#3659 unk2 -
+== Class82115E60_DefaultGetWaterHeight
+#3660 unk2 density
+== Struct82D9F9A0_Face
+#3661 Struct82D9F9A0_Face ProbeShapeFace
+#3662 unk00 pointCount
+#3663 unk04 pointIndices
+#3664 unk0C area
+#3665 unk10 normal
+== Struct82D9F9A0_190
+#3666 Struct82D9F9A0_190 ProbeShapeSphere
+#3667 unk00 centre
+#3668 unk10 radius
+#3669 unk14 volumeFraction

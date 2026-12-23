@@ -1,0 +1,302 @@
+== WorldMessageNPCAccept
+#16136 unk04 acceptedBy
+#16137 unk08 hasChallengeBox
+
+== WorldMessageNPCPreTalkTo
+#16138 unk04 talker
+#16139 unk10 facePoint
+
+== WorldMessagePlayerTalkToQuery
+#16140 unk04 asker
+#16141 unk08 maxAngle
+#16142 unk0C answerer
+#16143 unk20 talkAngle
+#16144 unk24 hidesPrompt
+#16145 unk28 talksInPlace
+
+== WorldMessageVehicleProximity
+#16146 unk04 driver
+#16147 unk08 vehicle
+#16148 unk10 velocity
+#16149 unk20 threatenedCount
+
+== BanjoActorStrategy
+#16150 unk90 threateningVehicle
+#16151 unk94 hasIndicator
+#16152 unk98 startHealth
+#16153 unk9C hitDialog
+
+== BanjoActorStrategyParams
+#16154 unk274 startHealth
+
+== StrategyTarget
+#16155 unk00 box
+#16156 unk04 distance
+
+== StrategyWeapon
+#16157 unk00 minFireTime
+#16158 unk04 maxFireTime
+#16159 unk08 minWaitTime
+#16160 unk0C maxWaitTime
+#16161 unk10 closeRange
+#16162 unk14 farRange
+#16163 unk18 fireTimeLeft
+#16164 unk1C waitTimeLeft
+#16165 unk20 runsCloseBlocks
+
+== globals of entity_strategy_broomstick.cpp
+#16166 flt_82E295D0 s_courseRollScale
+
+== BroomstickStrategy
+#16167 unkA0 actionParams
+#16168 unk150 courseSpeed
+#16169 unk154 attackTimeLeft
+#16170 unk158 weapon
+#16171 unk17C takesControls
+#16172 unk180 currentShape
+#16173 unk184 previousShape
+#16174 unk18C targets
+#16175 unk190 turnRates
+#16176 unk1A0 attackPoint
+#16177 unk1B0 wantedAngles
+#16178 unk1BC previousAngles
+#16179 unk1C8 hasPreviousAngles
+#16180 unk1CC anglesFromAxes
+#16181 unk1D0 verticalInput
+#16182 unk1D4 verticalDelay
+#16183 unk1D8 isBelowPoint
+
+== BroomstickParams
+#16184 unk278 actionParamsAsset
+#16185 unk27C courseSpeed
+#16186 unk298 takesControls
+
+== CoasterStrategy
+#16187 unkA0 targetRange
+#16188 unkA4 searchDelay
+#16189 unkA8 carriedTimeLeft
+#16190 unkAC holderCount
+#16191 unkB0 carriedTime
+#16192 unkB4 mode
+#16193 unkB8 modeTimeLeft
+#16194 unkBC isLandedOn
+#16195 unkC0 contactNormal
+#16196 unkD0 contactPoint
+#16197 unkE0 -
+#16198 unkE4 canFly
+#16199 unkE8 minFlyTime
+#16200 unkEC maxFlyTime
+#16201 unkF0 minGroundTime
+#16202 unkF4 maxGroundTime
+
+== CoasterParams
+#16203 unk278 targetRange
+#16204 unk27C canFly
+#16205 unk280 minFlyTime
+#16206 unk284 maxFlyTime
+#16207 unk288 minGroundTime
+#16208 unk28C maxGroundTime
+
+== CollectorStrategy
+#16209 unkA0 collectedType
+#16210 unkA4 collectRange
+#16211 unkA8 waitingGoals
+#16212 unkAC collectedGoals
+#16213 unkB0 finishedGoals
+#16214 unkB4 indicator
+#16215 unkB8 hasCollected
+#16216 unkBC hasFinished
+#16217 unkC0 collectedDialog
+#16218 unkC4 searchDelay
+
+== CollectorParams
+#16219 unk278 waitingGoals
+#16220 unk27C collectedGoals
+#16221 unk280 finishedGoals
+#16222 unk284 collectedTypeName
+#16223 unk2C4 collectRange
+#16224 unk2C8 collectedDialog
+
+== WorldMessageBeginChallenge (entity_strategy_collector.cpp)
+#16225 unk04 indicatorType
+#16226 unk08 indicators
+
+== CollectorQuery
+#16227 unk00 strategy
+#16228 unk04 entity
+#16229 unk08 nearest
+#16230 unk0C nearestDistance
+
+== globals of entity_strategy_fatoaf.cpp
+#16231 flt_82E295D4 -
+
+== FatOafStrategy
+#16232 unkA0 actionParams
+#16233 unk150 driveSpeed
+#16234 unk154 blockStartDelay
+#16235 unk158 -
+#16236 unk15C minWaitTime
+#16237 unk160 maxWaitTime
+#16238 unk164 minSuckTime
+#16239 unk168 maxSuckTime
+#16240 unk16C minEndTime
+#16241 unk170 maxEndTime
+#16242 unk174 pullStrength
+#16243 unk178 pullLength
+#16244 unk17C suckCue
+#16245 unk180 weapon
+#16246 unk1A4 takesControls
+#16247 unk1A8 currentShape
+#16248 unk1AC previousShape
+#16249 unk1B0 suckTarget
+#16250 unk1B4 phase
+#16251 unk1B8 phaseTimeLeft
+#16252 unk1BC pull
+#16253 unk1C0 targets
+#16254 unk1C4 listDelay
+#16255 unk1C8 pullEffect
+
+== FatOafParams
+#16256 unk278 actionParamsAsset
+#16257 unk27C driveSpeed
+#16258 unk280 blockStartDelay
+#16259 unk284 -
+#16260 unk288 minWaitTime
+#16261 unk28C maxWaitTime
+#16262 unk290 minSuckTime
+#16263 unk294 maxSuckTime
+#16264 unk298 minEndTime
+#16265 unk29C maxEndTime
+#16266 unk2A0 pullStrength
+#16267 unk2A4 pullLength
+#16268 unk2A8 suckCue
+#16269 unk2AC weaponTimes
+#16270 unk2C4 takesControls
+
+== FortressStrategy
+#16271 unkA0 actionParams
+#16272 unk150 springTime
+#16273 unk154 springInterval
+#16274 unk158 isTarget
+#16275 unk15C springDelay
+#16276 unk160 homePosition
+#16277 unk170 wantedAngles
+#16278 unk17C previousAngles
+#16279 unk188 targets
+#16280 unk18C springTimeLeft
+#16281 unk190 weapon
+#16282 unk1B4 hasPreviousAngles
+
+== FortressParams
+#16283 unk278 actionParamsAsset
+#16284 unk27C springTime
+#16285 unk280 springInterval
+#16286 unk284 weaponTimes
+#16287 unk29C isTarget
+
+== SpringBreakStrategy
+#16288 unkA0 actionParams
+#16289 unk150 outsideDialog
+#16290 unk154 chaseRange
+#16291 unk158 finalSpringTime
+#16292 unk15C springTime
+#16293 unk160 springInterval
+#16294 unk164 cycleSpringCount
+#16295 unk168 isTarget
+#16296 unk16C springCount
+#16297 unk170 phase
+#16298 unk180 destination
+#16299 unk190 dialogDelay
+#16300 unk194 springDelay
+#16301 unk198 springTimeLeft
+#16302 unk1A0 isChasing
+#16303 unk1A4 staysPut
+#16304 unk1AC hasPreviousAngles
+#16305 unk1B0 anglesFromAxes
+#16306 unk1B4 wantedAngles
+#16307 unk1C0 previousAngles
+
+== SpringBreakParams
+#16308 unk278 actionParamsAsset
+#16309 unk27C outsideDialog
+#16310 unk280 chaseRange
+#16311 unk284 finalSpringTime
+#16312 unk288 springTime
+#16313 unk28C springInterval
+#16314 unk290 cycleSpringCount
+#16315 unk294 isTarget
+
+== entityStrategySpringBreak_Slot5_helper
+#16316 unkC70Set isGrounded
+
+== DeathRoutineMessage
+#16317 unk04 duration
+
+== ChallengeSetupMessage
+#16318 unk04 challengeBits
+#16319 unk08 targetLimit
+
+== GruntbotContact
+#16320 unk00 entity
+#16321 unk10 normal
+#16322 unk20 rigidBody
+
+== GruntbotStrategy
+#16323 unkA0 attackRange
+#16324 unkA4 attackLimit
+#16325 unkA8 attackCount
+#16326 unkAC attackDuration
+#16327 unkB0 attackTimeLeft
+#16328 unkB4 knockOutTime
+#16329 unkB8 knockOutTimeLeft
+#16330 unkBC holderCount
+#16331 unkC0 hasLoweredCount
+#16332 unkC4 hangsInAir
+#16333 unkC8 targetDelay
+#16334 unkCC targetDelayLeft
+#16335 unkD0 minAlertDelay
+#16336 unkD4 maxAlertDelay
+#16337 unkD8 alertDelayLeft
+#16338 unkDC alertRange
+#16339 unkE0 isAlertedByOther
+#16340 unkE4 searchDelay
+#16341 unkE8 retreatRangeSq
+#16342 unkEC maxDistanceSq
+#16343 unkF0 returnLimit
+#16344 unkF4 returnCount
+#16345 unkF8 isWarpingBack
+#16346 unkFC fixedPhase
+#16347 unk100 phase
+#16348 unk104 phaseInterval
+#16349 unk108 phaseDelay
+#16350 unk10C lookBelowSteps
+#16351 unk110 lookBelowDistance
+#16352 unk114 takeOffDelay
+#16353 unk118 takeOffDelayLeft
+#16354 unk11C keepsAttacking
+#16355 unk120 attackTimedOut
+#16356 unk124 alertStrategy
+#16357 unk128 attackStrategy
+#16358 unk12C contacts
+#16359 unk140 pushStrength
+#16360 unk144 throwSpeed
+#16361 unk148 otherThrowSpeed
+#16362 unk14C bootHitTime
+#16363 unk150 heldCalloutDelay
+#16364 unk154 guardsSetup
+#16365 unk158 isEnding
+#16366 unk15C diesWithoutHealth
+#16367 unk160 pulseCue
+#16368 unk164 previousPulse
+#16369 unk168 pulseScale
+#16370 unk16C startScale
+#16371 unk170 pulseTime
+#16372 unk174 endStageTimeLeft
+#16373 unk178 endStage
+#16374 unk17C endEffects
+#16375 unk1E4 healthBadge
+#16376 unk1E8 showsHealthBadge
+#16377 unk1EC flyRange
+#16378 unk1F0 flyHeight
+#16379 unk1F4 fliesAfterFliers
+#16380 unk1F8 phaseEffects

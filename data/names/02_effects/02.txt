@@ -1,0 +1,320 @@
+== Class821137CC
+#2671 Class821137CC FxBlobsEffectInstance
+#2672 unk08 blobsInstance
+#2673 unk0C blobsAsset
+#2674 unk10 lastSpawnTime
+#2675 unk14 spawnInterval
+#2676 unk20 sideAxis
+#2677 unk30 upAxis
+#2678 unk40 axis
+#2679 unk50 lastPosition
+#2680 unk60 currentPosition
+#2681 unk70 needsPlacement
+#2682 unk71 hasSound
+#2683 unk74 sound
+#2684 unk80 ownerWorld
+#2685 unk84 cameraDistanceSquared
+#2686 unk8C blobType
+
+== Class821137D8
+#2687 Class821137D8 FxBlobsSystem
+#2688 unk0C typeInstances
+#2689 unk18 ownerWorld
+
+== globals of src/game/fx_fog.cpp
+#2690 unk_82D9AE30 g_fogTriangle
+
+== Game_RenderFrame_helper_821E6B70
+#2691 unk down
+#2692 unk2 current
+#2693 v0 -
+#2694 v1 -
+
+== FxGravityGunInstance_Render
+// Spline points, next to b0 to b3.
+#2695 a0 -
+#2696 a1 -
+#2697 a2 -
+#2698 a3 -
+
+== Class82003088_vf4_helper
+#2699 unk2 duration
+
+== Class821136E4
+#2700 Class821136E4 NullEffectInstance
+
+== FxHeatHazeInstance
+#2701 unk08 halfWidth
+#2702 unk0C length
+#2703 unk10 lastPosition
+#2704 unk20 spineVertexShader
+#2705 unk24 finVertexShader
+#2706 unk28 previousDrawTime
+#2707 unk2C stretch
+#2708 unk30 lastDrawTime
+#2709 unk34 isOnScreen
+
+== FxHeatHaze
+#2710 unk0C spineVertexShader
+#2711 unk10 finVertexShader
+#2712 unk14 intensityPixelShader
+#2713 unk18 passVertexShader
+#2714 unk1C passPixelShader
+#2715 unk20 perturbationAsset
+#2716 unk24 perturbationTexture
+#2717 unk28 intensityTarget
+#2718 unk2C lastUpdateTime
+
+== FxLaserPulse
+#2719 unk00 distance
+#2720 unk04 length
+#2721 unk08 width
+#2722 unk0C speed
+#2723 unk10 fullAlpha
+#2724 unk14 alpha
+#2725 unk18 next
+
+== FxLaserInstance
+#2726 unk08 glowVertexShader
+#2727 unk0C glowPixelShader
+#2728 unk10 glowCapVertexShader
+#2729 unk14 glowCapPixelShader
+#2730 unk18 beamVertexShader
+#2731 unk1C beamPixelShader
+#2732 unk20 muzzleVertexShader
+#2733 unk24 muzzlePixelShader
+#2734 unk28 lastUpdateTime
+#2735 unk2C lastPulseTime
+#2736 unk30 beamLength
+#2737 unk34 endTime
+#2738 unk38 firstPulse
+
+== FxLaser
+#2739 unk0C glowVertexShader
+#2740 unk10 glowPixelShader
+#2741 unk14 glowCapVertexShader
+#2742 unk18 glowCapPixelShader
+#2743 unk1C beamVertexShader
+#2744 unk20 beamPixelShader
+#2745 unk24 muzzleVertexShader
+#2746 unk28 muzzlePixelShader
+#2747 unk2C pulsePixelShader
+#2748 unk30 pulseTexture
+#2749 unk34 beamTexture
+#2750 unk38 muzzleTexture
+
+== FxPropellerBlurInstance
+#2751 unk08 blurAmount
+#2752 unk0C radius
+#2753 unk10 isReversed
+
+== FxPropellerBlur
+#2754 unk0C blurVertexShader
+#2755 unk10 blurPixelShader
+
+== FxFuelInstance
+#2756 unk08 skipsNextDraw
+#2757 unk0C lastDrawTime
+#2758 unk10 fillLevel
+#2759 unk14 triangleCount
+#2760 unk18 vertexBuffer
+#2761 unk1C vertices
+
+== FxFuel
+#2762 unk0C fuelVertexShader
+#2763 unk10 fuelPixelShader
+
+== FxEMPInstance
+#2764 unk08 lastDrawTime
+#2765 unk0C backRandomA
+#2766 unk10 backRandomB
+#2767 unk14 frontRandomA
+#2768 unk18 frontRandomB
+#2769 unk1C size
+#2770 unk20 pulseStartTime
+#2771 unk24 pulseDuration
+
+== FxEMP
+#2772 unk0C empVertexShader
+#2773 unk10 frontPixelShader
+#2774 unk14 backPixelShader
+#2775 unk18 electricityTexture
+
+== FxGravityGunInstance
+#2776 unk10 originTrail
+#2777 unk330 backTrail
+#2778 unkFB0 isFading
+#2779 unkFB4 ribbonPointCount
+#2780 unkFB8 stripPointCount
+#2781 unkFBC stripPointLimit
+#2782 unkFC0 fadeUpdateCount
+#2783 unkFC4 lastUpdateTime
+#2784 unkFC8 isElectric
+#2785 unkFCC stripScroll
+#2786 unkFD0 lightHandle
+#2787 unkFD4 glowTexture
+#2788 unkFD8 boltTexture
+
+== Class820031F0
+#2789 Class820031F0 FxGravityGun
+#2790 unk0C hasActiveInstance
+
+== FxWaterpumpInstance
+#2791 unk08 creationTime
+#2792 unk0C addsWater
+
+== FxWaterpump
+#2793 unk0C waterBodies
+#2794 unk10 pumpVertexShader
+#2795 unk14 pumpPixelShader
+#2796 unk18 pumpTarget
+
+== Class82113904
+#2797 Class82113904 FxCAOInstance
+#2798 unk08 texture
+
+== Class821138DC
+#2799 Class821138DC FxCAO
+#2800 unk0C quadVertexShader
+#2801 unk10 quadPixelShader
+#2802 unk14 defaultTexture
+
+== EffectSortedNode
+#2803 unk00 instance
+#2804 unk04 viewDepth
+#2805 unk08 next
+
+== FxOrbInstance
+#2806 unk08 lastDrawTime
+#2807 unk0C size
+#2808 unk10 pulseStartTime
+#2809 unk14 pulseDuration
+#2810 unk18 colour
+
+== FxOrb
+#2811 unk08 firstNode
+#2812 unk0C orbVertexShader
+#2813 unk10 frontPixelShader
+#2814 unk14 backPixelShader
+
+== Class82113EF8
+#2815 Class82113EF8 FxElectricSparkInstance
+#2816 unk08 ownerWorld
+#2817 unk0C creationTime
+#2818 unk10 flashDelay
+#2819 unk14 flashTimeLeft
+#2820 unk18 lightHandle
+
+== Class82113ED0
+#2821 Class82113ED0 FxElectricSpark
+#2822 unk0C lastUpdateTime
+#2823 unk10 sparkTexture
+#2824 unk14 anyFlashing
+
+== FxEnergyShieldInstance
+#2825 unk08 lastDrawTime
+#2826 unk0C size
+#2827 unk10 -
+#2828 unk14 -
+#2829 unk18 randoms
+#2830 unk28 shieldCharge
+#2831 unk2C shownAmount
+#2832 unk30 isFlickering
+#2833 unk31 flickerOn
+
+== FxEnergyShield
+#2834 unk08 firstNode
+#2835 unk0C shieldVertexShader
+#2836 unk10 frontPixelShader
+#2837 unk14 backPixelShader
+#2838 unk18 shieldTexture
+
+== FxSmokeSpherePuff
+#2839 unk00 position
+#2840 unk10 radius
+#2841 unk14 density
+#2842 unk18 creationTime
+#2843 unk1C next
+
+== FxSmokeSphereInstance
+#2844 unk08 startTime
+#2845 unk0C firstPuff
+
+== FxSmokeSphere
+#2846 unk0C smokeVertexShader
+#2847 unk10 smokePixelShader
+
+== FxFootPrintInstance
+#2848 unk08 quadList
+#2849 unk0C isPrintDue
+
+== FxFootPrint
+#2850 unk0C quadList
+
+== Class82000EC4
+#2851 Class82000EC4 FxElectricBoltInstance
+#2852 unk08 modelInstance
+#2853 unk0C boltIndex
+#2854 unk10 colour
+#2855 unk14 arcsInBursts
+#2856 unk18 ownerWorld
+#2857 unk1C isArcing
+#2858 unk1D isShown
+#2859 unk20 otherEnd
+#2860 unk24 textureOffset
+#2861 unk28 brightness
+#2862 unk2C firstBoltWidths
+#2863 unk4C secondBoltWidths
+#2864 unk6C burstTimeLeft
+#2865 unk70 pauseTimeLeft
+#2866 unk74 burstTime
+#2867 unk78 glowScroll
+#2868 unk7C sound
+
+== Class820032B8
+#2869 Class820032B8 FxElectricBolt
+#2870 unk0C lastUpdateTime
+#2871 unk10 boltTexture
+#2872 unk14 glowTexture
+#2873 unk18 anyArcing
+
+== PosVelAccelVertex
+#2874 unk00 position
+#2875 unk0C size
+#2876 unk10 packedMotion
+#2877 unk20 birthTime
+#2878 unk24 deathTime
+
+== ThetaVertex
+#2879 unk00 position
+#2880 unk0C packedAngleSizes
+#2881 unk10 packedMotion
+#2882 unk1C birthTime
+
+== ThetaColouredVertex
+#2883 unk00 position
+#2884 unk0C packedAngleSizes
+#2885 unk10 packedMotion
+#2886 unk18 colour
+#2887 unk1C birthTime
+
+== RingVertex
+#2888 unk00 thetaVertex
+#2889 unk20 packedAxis
+#2890 unk24 packedAxisMotion
+
+== IndependentVertex
+#2891 unk00 position
+#2892 unk0C packedVelocity
+#2893 unk14 packedCorner
+#2894 unk1C colour
+#2895 unk20 birthTime
+#2896 unk24 life
+#2897 unk28 packedSpin
+
+== AssetVertex
+#2898 unk00 position
+#2899 unk0C birthTime
+#2900 unk10 colour
+#2901 unk14 packedCorner
+#2902 unk20 packedMotion

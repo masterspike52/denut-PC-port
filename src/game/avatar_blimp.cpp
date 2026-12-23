@@ -1,0 +1,155 @@
+#include "game/avatar_blimp.h"
+
+#include "core/math.h"
+#include "game/asset_handlers.h"
+#include "game/avatars_misc_util.h"
+#include "game/body_actions.h"
+#include "game/entity_math.h"
+#include "game/level_elements.h"
+#include "game/rope.h"
+#include "game/rope_ends.h"
+#include "game/script_conditions.h"
+#include "game/worlds.h"
+
+using namespace avatars_misc;
+
+namespace
+{
+Entity_AC0Blimp& Fields(Entity* entity)
+{
+    return entity->blimp;
+}
+
+void DropAction(Entity_AC0Blimp& own)
+{
+    if (!own.liftAction)
+        return;
+    HavokReferencedObject_RemoveReference(own.liftAction);
+    own.liftAction = nullptr;
+}
+} // namespace
+
+// 0x823F8420
+const ObjectClass* EntityAvatarBlimp_GetClass()
+{
+    static const AvatarClass objectClass = [] {
+        AvatarClass table{};
+        avatar_InitClass(&table);
+        table.getSize = EntityAvatarBlimp_GetSize;
+        table.init = EntityAvatarBlimp_Init;
+        table.destroy = EntityAvatarBlimp_Destroy;
+        table.handleMessage = EntityAvatarBlimp_HandleMessage;
+        table.stepAfterPhysics = EntityAvatarBlimp_Slot6;
+        return table;
+    }();
+    return &objectClass;
+}
+
+// The Xbox shares this with the ghost character's; its own entity is 2800 bytes.
+void EntityAvatarBlimp_GetSize(ObjectSizes* sizes)
+{
+    sizes->objectSize = sizeof(Entity);
+    sizes->paramsSize = sizeof(EntityAvatarBlimpParams);
+}
+
+// 0x823F84B0. It starts its rope's length above where it was put.
+int32_t EntityAvatarBlimp_Init(Object* object, const ObjCreateParams* params)
+{
+    Entity* const entity = AsEntity(object);
+    Entity_AC0Blimp& own = Fields(entity);
+    const auto& own1C0 = *static_cast<const EntityAvatarBlimpParams*>(params);
+    own.ropeLength = own1C0.ropeLength;
+    own.ropeAttachPoint = Vec4_FromFloats(own1C0.ropeAttachPoint);
+    Vec4 position = entity->position;
+    position.y += own.ropeLength;
+    if (Common_util_82217A50(entity))
+        position = Vec4_Through(position, entity->attachment->inverseParentFrame);
+    entity->translation = position;
+    entity->wantedPosition = position;
+    entity->hasTransform = 0;
+    Common_util_82217AC8(entity);
+    own.ropeParams = own1C0.ropeParams;
+    own.liftAction = NewAction<BlimpAction>();
+    return 1;
+}
+
+// 0x823F8618
+void EntityAvatarBlimp_Destroy(Object* object)
+{
+    DropAction(Fields(AsEntity(object)));
+}
+
+// 0x823F8688
+void EntityAvatarBlimp_Slot6(Entity* entity, GameWorld* world)
+{
+    Entity_AC0Blimp& own = Fields(entity);
+    if (!own.hasRope)
+    {
+        EntityAvatarBlimp_GetClass_callback_helper(entity);
+        own.hasRope = 1;
+    }
+    avatar_Slot6(entity, world);
+}
+
+// 0x823F86E0. Sticky balls don't stick to it.
+void EntityAvatarBlimp_HandleMessage(Object* object, void* message)
+{
+    Entity* const entity = AsEntity(object);
+    Entity_AC0Blimp& own = Fields(entity);
+    switch (static_cast<const WorldMessage*>(message)->type)
+    {
+    case kObjMsgSceneAvatarRemoved:
+    {
+        const void* const removed = static_cast<const WorldMessageAvatarInserted*>(message)->object;
+        if (removed == entity)
+        {
+            if (own.liftAction && HavokAction_World(own.liftAction))
+                Common_util_8238EAB0(&entity->world->physics, own.liftAction);
+            DropAction(own);
+            if (own.rope)
+            {
+                Common_util_82384340(own.rope, 0);
+                own.rope = nullptr;
+            }
+        }
+        else if (removed == own.rope)
+        {
+            own.rope = nullptr;
+        }
+        break;
+    }
+    case kObjMsgSceneBegin:
+        if (own.liftAction && entity->rigidBody)
+        {
+            RigidBodyPhysics_util(own.liftAction, entity->rigidBody);
+            AddAction(&entity->world->physics, own.liftAction);
+        }
+        break;
+    case kObjMsgBanjoAvatarStickyBallCheckAttach:
+        static_cast<WorldMessageStickyBallCheckAttach*>(message)->mayStick = 0;
+        break;
+    default:
+        break;
+    }
+    avatar_HandleMessage(object, message);
+}
+
+// 0x823F8848. The rope's first body stays where the blimp was put.
+void EntityAvatarBlimp_GetClass_callback_helper(Entity* entity)
+{
+    constexpr Vec4 kDown = {0.0f, -1.0f, 0.0f, 0.0f};
+    constexpr Vec4 kUnitX = {1.0f, 0.0f, 0.0f, 0.0f};
+    constexpr float kRopePoint = 1.8f;
+    if (!entity->rigidBody)
+        return;
+    Entity_AC0Blimp& own = Fields(entity);
+    Vec4 start = entity->position;
+    start.y -= own.ropeLength;
+    RopeAttachPoint end;
+    Common_util_8253D7B8(&end, entity, &own.ropeAttachPoint, &kDown, &kUnitX, kRopePoint);
+    end.body = entity->rigidBody;
+    own.rope = AsEntity(Common_util_8253D138(entity->world, &own.ropeParams, &start, &entity->position, own.ropeLength, false,
+                                              nullptr, false, &end, 0, 1));
+    if (own.rope) // the Xbox doesn't check
+        static_cast<Rope*>(own.rope)->keyframesFirst = 1;
+}

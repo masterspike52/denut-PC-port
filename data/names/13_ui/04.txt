@@ -1,0 +1,330 @@
+== ListMsgBox
+#26908 unkC0 titleText
+#26909 unkC4 mainList
+#26910 unkC8 cancelButton
+#26911 unkCC xButton
+#26912 unkD0 yButton
+#26913 unkD4 context
+#26914 unkD8 callback
+#26915 unkDC closesNextFrame
+#26916 unkE0 previousItem
+
+== ListMsgBox_List
+#26917 unk1C player
+#26918 unk20 itemCount
+#26919 unk24 itemText
+#26920 unk28 context
+
+== globals of src/game/progress_box.cpp
+#26921 dword_82E10550 g_progressBoxClass
+#26922 dword_82E1054C g_progressBoxBaseClass
+
+== ProgressBoxParams
+#26923 unk00 title
+#26924 unk04 cancelLabel
+#26925 unk08 onCancel
+#26926 unk0C context
+
+== ProgressBox
+#26927 unkC0 context
+#26928 unkC4 onCancel
+#26929 unkC8 titleText
+#26930 unkCC cancelButton
+#26931 unkD0 progressSlider
+#26932 unkD4 buttonBarScene
+#26933 unkD8 isCancelled
+
+== globals of src/game/saving_icon.cpp
+#26934 byte_82E1823B g_savingIconOpen
+#26935 dword_82E18244 g_savingIconHolds
+#26936 flt_82E18248 g_savingIconOpenTime
+#26937 dword_82D8BECC g_savingIconScene
+#26938 dword_82E10868 g_textDisplayClass
+#26939 dword_82E10864 g_textDisplayBaseClass
+
+== StatusDialType
+#26940 unk00 name
+#26941 unk10 thresholds
+#26942 unk28 dialTexture
+#26943 unk2C needleTexture
+#26944 unk30 easesNeedle
+#26945 unk34 hasLowLevel
+#26946 unk38 lowLevel
+#26947 unk3C showsEmpty
+
+== globals of src/game/status_dial.cpp
+#26948 dword_82E19ABC s_statusDialTypesLoaded
+#26949 dword_82E19AC0 s_statusDialCount
+#26950 dword_82E19AC4 s_statusDialTypes
+
+== globals of src/game/system_ui.cpp
+#26951 dword_82DE8344 g_systemUIBlockers
+#26952 dword_82DE8348 g_systemUIOpenCount
+#26953 byte_82DE834C g_systemUIStartedGameplay
+#26954 dword_82DE8354 g_keyboardOverlapped
+#26955 dword_82DE8370 g_keyboardRequest
+#26956 dword_82DE89C0 g_marketplaceRequest
+
+== Keyboard82DE8370
+#26957 unk00 profile
+#26958 unk04 flags
+#26959 unk08 defaultText
+#26960 unk208 title
+#26961 unk408 description
+#26962 unk608 result
+#26963 unk60C resultLength
+#26964 unk610 callback
+#26965 unk614 callbackData
+
+== Struct82DE89C0
+#26966 Struct82DE89C0 MarketplaceRequest
+#26967 unk00 profile
+#26968 unk04 entryPoint
+#26969 unk08 offerIdHigh
+#26970 unk0C offerIdLow
+#26971 unk10 contentCategories
+
+== globals of src/game/text.cpp
+#26972 dword_82DEFC70 g_textStyle
+#26973 dword_82DEFD08 g_fonts
+#26974 dword_82DEFD10 g_fontCharacters
+#26975 dword_82DEFD18 g_languageHasOwnFonts
+#26976 dword_82DEFD1C g_charPairTables
+#26977 dword_82DA287C g_asciiTextFonts
+#26978 qword_82DF08FC g_asciiTextState
+#26979 dword_82DF0908 g_asciiTextColour
+#26980 flt_82DF0910 g_asciiTextScale
+#26981 dword_82DF0914 g_bannerShadowOffsetX
+#26982 dword_82DF0918 g_bannerShadowOffsetY
+#26983 dword_82DF091C g_bannerShadowColour
+#26984 off_82DA2874 kCharPairOffsets
+
+== FontAsset
+#26985 unk00 firstCharacter
+#26986 unk04 lastCharacter
+#26987 unk0C glyphScale
+#26988 unk10 lineHeight
+#26989 unk14 glyphCount
+#26990 unk18 characterCount
+#26991 unk1C glyphIndexBits
+#26992 unk20 packedBitCount
+#26993 unk24 packedByteCount
+#26994 unk28 packedGlyphIndices
+#26995 unk2C glyphRects
+#26996 unk30 texture
+
+== Struct82DEFD10
+#26997 Struct82DEFD10 FontCharacter
+#26998 unk00 width
+#26999 unk04 height
+#27000 unk08 uvMin
+#27001 unk10 uvMax
+
+== CharPairOffset
+// the two characters, then two floats
+#27002 unk00 pairAndOffset
+
+== TextStyle
+#27003 unk00 font
+#27004 unk04 -
+#27005 unk08 colour
+#27006 unk0C scaleX
+#27007 unk10 scaleY
+#27008 unk14 -
+#27009 unk18 angle
+#27010 unk1C lineSpacing
+#27011 unk20 letterSpacing
+#27012 unk24 -
+#27013 unk28 -
+#27014 unk2C wrapWidth
+
+== globals of src/game/transitions.cpp
+#27015 dword_82E19EE0 g_transitionHolds
+#27016 dword_82E19EE4 g_previousTransitionHolds
+#27017 dword_82E19EEC g_jiggyWallModel
+#27018 dword_82E19EF0 g_jiggyWallPlayer
+#27019 dword_82E19EF4 g_jiggyWallInAnim
+#27020 dword_82E19EF8 g_jiggyWallLoopAnim
+#27021 dword_82E19EFC g_jiggyWallOutAnim
+#27022 dword_82E19F00 g_logAppearAnim
+#27023 dword_82E19F04 g_logAppearSecondAnim
+#27024 dword_82E19F08 g_logAppearThirdAnim
+#27025 dword_82E19F0C g_logDisappearAnim
+#27026 dword_82E19F10 g_jiggyWallInEvents
+#27027 dword_82E19F14 g_jiggyWallOutEvents
+#27028 dword_82E19F18 g_jiggyWallLoopEvents
+#27029 dword_82E19F1C g_logAppearEvents
+#27030 dword_82E19F20 g_logAppearSecondEvents
+#27031 dword_82E19F24 g_logAppearThirdEvents
+#27032 dword_82E19F28 g_logDisappearEvents
+#27033 dword_82E19F3C g_logModel
+#27034 dword_82E19F40 g_logPlayer
+#27035 dword_82E19F2C g_transitionModel
+#27036 unk_82E19F4C g_transitionFrameTexture
+#27037 dword_82E19F80 g_transitionFrameCaptured
+#27038 dword_82E19F84 g_transitionIsLoading
+#27039 dword_82E19F88 g_transitionIsColourFade
+#27040 flt_82E19F8C g_transitionFade
+#27041 dword_82E19F90 g_transitionCameIn
+#27042 dword_82E19F94 g_transitionGoesOut
+#27043 dword_82E19F98 g_transitionDone
+#27044 dword_82E19F9C g_transitionShowsLog
+#27045 dword_82E19FA8 g_transitionHidesTips
+#27046 dword_82E19FB0 g_transitionScene
+#27047 dword_82E19FB4 g_loadingTipsScene
+#27048 flt_82E19FB8 g_jiggyWallSpeed
+#27049 dword_82E19EE8 g_dropsNextTransition
+#27050 byte_82E1A0A8 g_transitionAllowsLog
+#27051 dword_82E102F0 g_loadingTipsBaseClass
+#27052 dword_82E102F4 g_loadingTipsClass
+#27053 byte_82E1B384 g_transitionDucksActive
+#27054 dword_82E1B388 g_limitedDuck
+#27055 dword_82E1B38C g_ambienceDuck
+#27056 dword_82E1B390 g_cutsceneDuck
+#27057 dword_82E1B394 g_taskDuck
+#27058 dword_82E1B398 g_pickupsDuck
+#27059 dword_82E1A840 g_usesMultiplayerTips
+#27060 dword_82E19F30 g_transitionPlayer
+#27061 dword_82E19F34 g_transitionAnim
+#27062 dword_82E19F38 g_transitionEvents
+#27063 dword_82E19F44 g_logAnim
+#27064 dword_82E19F48 g_logEvents
+#27065 dword_82E19FA0 g_transitionLogDone
+#27066 dword_82E19FAC g_loadingTipsShown
+#27067 dword_82E1A0B0 g_transitionHoldCue
+
+== Transitions_Begin
+#27068 unk hidesTips
+#27069 unk2 isLoading
+
+== Game_util_82257990
+#27070 unk logEye
+
+== globals of src/game/ui.cpp
+#27071 dword_82E19A3C g_frontendCreateContext
+#27072 dword_82E19A40 -
+#27073 dword_82E19A44 g_frontendOnUpdate
+#27074 dword_82E19A48 g_frontendOnDraw
+#27075 dword_82E19AB0 g_frontendContext
+#27076 dword_82E19A4C g_frontendFilterMessage
+#27077 dword_82E19A50 g_frontendOnWorldInit
+#27078 dword_82E19A54 g_frontendOnWorldDestroy
+#27079 dword_82E19A58 -
+#27080 dword_82E19A5C g_frontendCreateApp
+#27081 dword_82E19A70 g_frontendSounds
+#27082 dword_82E19AB4 g_uiWorld
+#27083 dword_82E19A68 g_uiPauseHolds
+#27084 dword_82E19A6C g_previousUiPauseHolds
+#27085 dword_82D8BED0 g_pauseScene
+#27086 dword_82E1A0B4 g_pauseMenuClosing
+#27087 dword_82E1A0B8 g_pauseMenuCloseFrame
+#27088 dword_82E10258 g_pauseMenuTarget
+#27089 dword_82E1079C g_frontendMsgBoxBaseClass
+#27090 dword_82E107A0 g_frontendMsgBoxClass
+#27091 dword_82E107A4 g_ingameMsgBoxBaseClass
+#27092 dword_82E107A8 g_ingameMsgBoxClass
+#27093 dword_82E1066C g_frontendButtonMenuBaseClass
+#27094 dword_82E10670 g_frontendButtonMenuClass
+#27095 dword_82E10674 g_ingameButtonMenuBaseClass
+#27096 dword_82E10678 g_ingameButtonMenuClass
+#27097 unk_82E28D98 s_volumeSliderIcons
+#27098 dword_82E29610 g_uiManager
+
+== ButtonBarParams
+#27099 unk04 isMultiplayer
+
+== PauseMenu_Open
+#27100 unk target
+
+== Common_util_825553C8
+#27101 unk isMultiplayer
+
+== Common_util_82555650
+#27102 unk rightBumper
+#27103 unk2 start
+#27104 unk3 back
+
+== VolumeSliderIcon
+#27105 unk00 wasLookedUp
+#27106 unk04 asset
+#27107 unk08 texture
+#27108 unk0C userCount
+
+== Common_shared_825C9F70
+#27109 unk enablesCancel
+
+== MessageBox_ShowYesNo
+#27110 unk2 notify
+#27111 unk3 notifyData
+#27112 unk4 staysOpen
+
+== MessageBox_ShowWithContext
+#27113 unk2 staysOpen
+
+== Class821447F8::Class821447F8
+#27114 unk party
+
+== UIManager::UIManager
+#27115 unk party
+#27116 unk2 slaveParty
+
+== UI_ShowMessage
+#27117 unk firstArg
+#27118 unk2 secondArg
+
+== MessageBoxScene
+#27119 unkC0 showsButtons
+#27120 unkC4 firstData
+#27121 unkC8 onFirst
+#27122 unkCC secondData
+#27123 unkD0 onSecond
+#27124 unkD4 thirdData
+#27125 unkD8 onThird
+#27126 unkDC notifyData
+#27127 unkE0 notify
+#27128 unkE4 textSourceData
+#27129 unkE8 textSource
+#27130 unkEC titleText
+#27131 unkF0 okButton
+#27132 unkF4 cancelButton
+#27133 unkF8 xButton
+#27134 unkFC yButton
+#27135 unk100 otherButtons
+#27136 unk130 closesNextTick
+#27137 unk134 buttonBarScene
+#27138 unk138 isRaised
+#27139 unk13C hadFocus
+#27140 unk140 focusUser
+#27141 unk144 raisedButtonBar
+#27142 unk148 staysOpen
+#27143 unk14C isCovered
+#27144 unk150 enablesCancel
+
+== Struct824D2300
+#27145 Struct824D2300 MatchStartingParams
+#27146 unk00 kind
+#27147 unk04 title
+#27148 unk20 firstChoice
+#27149 unk3C secondChoice
+#27150 unk58 buttons
+#27151 unk00 callback
+#27152 unk04 context
+
+== UIMessage
+#27153 unk04 suffix
+
+== UIManager_B4_338
+#27154 unk00 state
+#27155 unk04 isWanted
+#27156 unk08 framesFound
+#27157 unk0C frames
+#27158 unk30 busyScreen
+#27159 unk34 menu
+
+== UIManager_B4_33C
+#27160 unk00 state
+#27161 unk04 isWanted
+#27162 unk08 framesFound
+#27163 unk0C frames
+#27164 unk28 tipsBox
+#27165 unk2C tipsBoxText

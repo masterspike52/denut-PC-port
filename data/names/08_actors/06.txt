@@ -1,0 +1,275 @@
+== PhysicsRope
+#15133 unk00 rope
+#15134 unk04 addBody
+#15135 unk08 removeBody
+#15136 unk0C segmentCount
+#15137 unk10 ropeLength
+#15138 unk14 inertiaScale
+#15139 unk18 firstActive
+#15140 unk1C endActive
+#15141 unk20 pivotAhead
+#15142 unk30 pivotBehind
+#15143 unk40 firstPivotAhead
+#15144 unk50 firstPivotBehind
+#15145 unk60 lastPivotAhead
+#15146 unk70 lastPivotBehind
+#15147 unk80 segmentRadius
+#15148 unk84 segmentLength
+#15149 unk88 firstRadius
+#15150 unk8C firstLength
+#15151 unk90 firstPivotLength
+#15152 unk94 lastRadius
+#15153 unk98 lastLength
+#15154 unk9C lastPivotLength
+#15155 unkA0 bodies
+#15156 unkA4 limits
+#15157 unkA8 chain
+#15158 unkAC bodyBefore
+#15159 unkB0 bodyAfter
+#15160 unkC0 afterBodyPivot
+#15161 unkD0 afterRopePivot
+#15162 unkE0 beforeBodyPivot
+#15163 unkF0 beforeRopePivot
+#15164 unk100 collisionGroup
+#15165 unk104 -
+
+== SpecospyParams
+#15166 unk00 forwardForce
+#15167 unk04 sideForce
+#15168 unk08 upForce
+#15169 unk0C worldUpForce
+#15170 unk10 liftsAlongWorldUp
+#15171 unk14 strafesAlongWorldUp
+#15172 unk18 yawsAroundWorldUp
+#15173 unk1C pitchesAroundWorldX
+#15174 unk20 levelsOnlyUnsteered
+#15175 unk24 yawTorque
+#15176 unk28 pitchTorque
+#15177 unk2C bankTorque
+#15178 unk30 levelTorque
+#15179 unk34 rollTorque
+#15180 unk38 worldYawTorque
+#15181 unk3C linearDrag
+#15182 unk40 quadraticDrag
+#15183 unk44 keptSideSpeed
+#15184 unk48 coastBraking
+#15185 unk4C fastSpin
+#15186 unk50 keptSpin
+#15187 unk54 keptFastSpin
+#15188 unk58 inertia
+#15189 unk5C weightsHeld
+#15190 unk60 keptVerticalSpeed
+#15191 unk64 scalesByMass
+#15192 unk68 pitchesByVelocity
+#15193 unk6C yawsByVelocity
+#15194 unk70 banksByVelocity
+#15195 unk74 keptPitchSpeed
+#15196 unk78 keptYawSpeed
+#15197 unk7C keptBankSpeed
+#15198 unk80 dragsQuadraticallyInY
+#15199 unk84 stillSpeed
+#15200 unk88 stillSpin
+#15201 unk8C bobRate
+#15202 unk90 stillnessRiseRate
+#15203 unk94 stillnessFallRate
+#15204 unk98 bobSize
+#15205 unk9C hoversOnlyOutOfWater
+#15206 unkA0 ignoresWater
+#15207 unkA4 floatRadius
+#15208 unkA8 floatMass
+#15209 unkAC floatsByCentre
+
+== spring_actions.h
+#15210 Class8211565C SpringCastCollector
+#15211 unk40 hitKey
+#15212 unk44 castingBody
+#15213 unk48 skippedShape
+#15214 Class8211563C HavokActionSpring
+#15215 unk20 lastForce
+#15216 unk30 direction
+#15217 unk40 point
+#15218 unk50 restLength
+#15219 unk54 length
+#15220 unk58 strength
+#15221 unk5C damping
+#15222 unk60 pushesWhenShort
+#15223 unk64 pullsWhenLong
+#15224 unk68 isActive
+#15225 unk6C hitForceScale
+#15226 unk70 radius
+#15227 unk74 hitEntity
+#15228 unk80 hitPoint
+#15229 unk90 hitDirection
+#15230 unkA0 closingVelocity
+#15231 unkC0 hitShapeKey
+#15232 unkC4 phantom
+#15233 unkC8 skippedShape
+#15234 Class821159CC SpringRayCollector
+#15235 unk70 hitKey
+#15236 unk74 carrierUserData
+#15237 Class821159AC HavokActionVehicleSpring
+#15238 unk20 lastForce
+#15239 unk30 direction
+#15240 unk40 point
+#15241 unk50 restLength
+#15242 unk54 length
+#15243 unk58 strength
+#15244 unk5C damping
+#15245 unk60 centreShare
+#15246 unk64 pushesWhenShort
+#15247 unk68 pullsWhenLong
+#15248 unk6C isActive
+#15249 unk70 skipsCentreForce
+#15250 unk74 hitEntity
+#15251 unk80 hitPoint
+#15252 unk90 hitDirection
+#15253 unkA0 closingVelocity
+#15254 unkB0 hitShapeKey
+#15255 unkB4 phantom
+#15256 unkB8 carrierUserData
+
+== TargetQuery
+#15257 unk00 entity
+#15258 unk04 excludedShape
+#15259 unk08 kinds
+#15260 unk0C flags
+#15261 unk10 team
+#15262 unk20 position
+#15263 unk30 radiusSq
+#15264 unk34 targetType
+#15265 unk38 maxPursuers
+#15266 unk3C nearest
+#15267 unk40 nearestDistanceSq
+
+== ShapeTargetQuery
+#15268 unk00 entity
+#15269 unk04 shape
+#15270 unk08 excludedShape
+#15271 unk0C kinds
+#15272 unk10 flags
+#15273 unk14 team
+#15274 unk20 position
+#15275 unk30 targetType
+#15276 unk34 maxPursuers
+#15277 unk38 radiusSq
+#15278 unk3C nearest
+#15279 unk40 nearestDistanceSq
+
+== params of target_search.cpp; unk2 is compared with the box's unk10 and always 0
+#15280 unk team
+#15281 unk2 -
+#15282 unk team
+#15283 unk2 -
+#15284 unk team
+#15285 unk team
+#15286 unk team
+
+== AimTargetQuery
+#15287 unk00 entity
+#15288 unk04 excludedShape
+#15289 unk08 kinds
+#15290 unk0C flags
+#15291 unk10 team
+#15292 unk20 position
+#15293 unk30 direction
+#15294 unk40 minCosine
+#15295 unk44 targetType
+#15296 unk48 maxPursuers
+#15297 unk4C best
+#15298 unk50 bestCosine
+#15299 unk team
+
+== vortex_action
+#15300 dword_82E294D4 g_swirlCancelsWeight
+#15301 unk64 time
+#15302 unk68 forceOffset
+#15303 unk6C strength
+#15304 unk70 period
+#15305 Class821156B8 HavokActionFloatAtHeight
+#15306 unk1C height
+#15307 unk20 fullSpeedDistance
+#15308 unk24 speed
+#15309 unk28 inverseTime
+
+== pathengine
+#15310 unk maxTries
+#15311 unk maxTries
+#15312 unk maxDistance
+#15313 unk penalty
+#15314 unk headingX
+#15315 unk2 headingY
+#15316 unk3 firstTurnRatio
+#15317 unk4 secondTurnRatio
+#15318 Unknown15Path PathEnginePath
+
+== globals of src/pending.h
+#15319 dword_82DA5020 g_sharedHavokMemory
+#15320 dword_82DA5024 g_havokError
+#15321 unk_82DA50E4 g_convexVerticesShapeClass
+#15322 unk_82DA7BC4 g_physicsDataClass
+#15323 unk_82DA7E24 g_poweredChainMapperClass
+#15324 unk_82DA54D4 g_listShapeClass
+#15325 unk_82DA55A4 g_moppTreeShapeClass
+#15326 unk_82DA53E4 g_extendedMeshShapeClass
+#15327 unk_82DA8164 g_vehicleInstanceClass
+#15328 dword_82DA8FD0 g_xuiTabSceneClass
+
+== params of src/pending.h
+#15329 unk threadIndex
+#15330 unk deactivatorType
+#15331 unk isEnabled
+#15332 unk0 springConstant
+#15333 unk1 springDamping
+#15334 unk2 maxForce
+#15335 unk priority
+#15336 unk24 removesWhenBroken
+#15337 unk25 revertsVelocity
+#15338 unk0C minForce
+#15339 unk10 maxForce
+
+== HavokRigidBodyCinfo
+#15340 unk08 responseType
+#15341 unk0A contactCallbackDelay
+// linear and angular damping, friction, restitution, the two most velocities, allowed penetration
+#15342 unk94 materialAndLimits
+#15343 unkB0 motionType
+#15344 unkB1 deactivationTypes
+#15345 unkB3 quality
+#15346 unkB5 -
+#15347 unk84 friction
+#15348 unk88 restitution
+
+== HavokTrianglesSubpart
+#15349 unk00 type
+#15350 unk01 materialIndexKind
+#15351 unk02 materialStride
+#15352 unk04 materialIndices
+#15353 unk08 materialIndexStride
+#15354 unk0A materialCount
+#15355 unk0C materials
+#15356 unk10 triangleCount
+#15357 unk14 vertices
+#15358 unk18 vertexStride
+#15359 unk1C vertexCount
+#15360 unk20 -
+#15361 unk30 indices
+#15362 unk34 indexStride
+#15363 unk38 indexKind
+#15364 unk39 flipsOddTriangles
+#15365 unk keyBits
+
+== HavokCdPoint and the queries
+#15366 unk00 position
+#15367 unk10 normal
+#15368 unk20 castBody
+#15369 unk24 hitBody
+#15370 unk04 endsEarly
+#15371 unk00 endPosition
+#15372 unk10 maxExtraPenetration
+#15373 unk14 startTolerance
+#15374 unk ownerType
+#15375 unkA0 box
+#15376 unk00 storage
+#15377 unk08 deltaTime
+#15378 unk0C inverseDeltaTime
+#15379 unk18 entity

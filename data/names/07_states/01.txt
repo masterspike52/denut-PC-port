@@ -1,0 +1,283 @@
+== PackedArray
+#11517 unk00 elements
+#11518 unk04 size
+
+== UsesStr_activation_table_helper_82349358
+#11519 unk3E0 sinks
+
+== HavokPhysicsChunk
+#11520 unk10 partKeys
+#11521 unk18 indices
+#11522 unk1C indexCount
+#11523 unk20 bodyRecords
+#11524 unk28 bodyRecordIndices
+#11525 unk30 constraintNames
+#11526 unk38 constraintNameIndices
+
+== HavokPhysicsChunk_20
+#11527 unk00 sound
+#11528 unk40 buoyancy
+#11529 unk80 effect
+
+== Class82115608
+#11530 Class82115608 BlimpAction
+#11531 unk1C lift
+#11532 unk20 timeSincePick
+#11533 unk24 pickInterval
+#11534 unk30 push
+#11535 unk40 targetPush
+
+== Class82115688
+#11536 Class82115688 DoorSpringAction
+#11537 unk1C hinge
+#11538 unk20 strength
+#11539 unk24 damping
+#11540 unk30 axis
+#11541 unk40 turnSpeed
+#11542 unk44 torqueSize
+#11543 unk48 isTurningBack
+
+== Class8211572C
+#11544 Class8211572C FlowerSpringAction
+#11545 unk1C strength
+#11546 unk20 damping
+#11547 unk30 startRotation
+#11548 unk40 -
+#11549 unk44 -
+
+== Class8211579C
+#11550 unk1C gravityFactor
+#11551 unk20 period
+#11552 unk24 swingTime
+#11553 unk28 lowFactor
+#11554 unk2C highFactor
+#11555 unk30 forcePoint
+#11556 unk40 usesForcePoint
+#11557 unk44 isActive
+
+== Class821157D0
+#11558 Class821157D0 HoverAction
+#11559 unk1C bobs
+#11560 unk20 lift
+#11561 unk24 bobSize
+#11562 unk28 bobRate
+#11563 unk2C horizontalSpeedKept
+#11564 unk30 verticalSpeedKept
+#11565 unk34 turnSpeedKept
+#11566 unk40 targetVelocity
+#11567 unk50 stepForce
+#11568 unk60 targetAngularVelocity
+#11569 unk70 owner
+#11570 unk74 bobPhase
+#11571 unk80 lastTargetVelocity
+
+== Class82115934
+#11572 Class82115934 RotateAction
+#11573 unk24 hinge
+#11574 unk28 speed
+
+== Class82115A24
+#11575 Class82115A24 VortexAction
+#11576 unk30 axis
+#11577 unk40 strength
+#11578 unk44 radius
+#11579 unk48 power
+#11580 unk4C inward
+#11581 unk50 localBox
+#11582 unk70 phantom
+#11583 unk74 owner
+
+== Class82115A68
+#11584 Class82115A68 WeightPlatformAction
+#11585 unk1C constraint
+#11586 unk20 strength
+#11587 unk24 damping
+#11588 unk30 axis
+#11589 unk40 maxForce
+#11590 unk44 speed
+#11591 unk48 offset
+#11592 unk4C springActs
+#11593 unk50 springForce
+
+== globals of entity_states.cpp
+#11594 off_82D9DA38 kActorBodyStateNames
+
+== StateObjectParams
+#11595 unk98 body
+
+== EntityAnimEntry
+#11596 unk00 name // FindSorted is also used with EntityAC8_State
+#11597 unk40 animation
+#11598 unk44 events
+#11599 unk48 speed
+#11600 unk4C startTime
+#11601 unk50 playFadeTime
+#11602 unk54 layerFadeTime
+#11603 unk58 playMode
+#11604 unk59 -
+#11605 unk5A blendMode
+#11606 unk5B slot
+
+== EntityAnimSet
+#11607 unk00 count
+#11608 unk04 entries
+
+== EntityStateFall
+#11609 unk60 minVelocityYBefore
+#11610 unk64 speedScaleBefore
+#11611 unk68 landState
+#11612 unk6C aliveLandState
+#11613 unk70 bounceState
+#11614 unk74 waterState
+#11615 unk80 slideState
+#11616 unk84 flagPressState
+#11617 unk90 climbsPoles
+#11618 unk94 grabsLedges
+#11619 unk98 interactions
+
+== EntityStateFallParams
+#11620 unkA8 landState
+#11621 unkE8 aliveLandState
+#11622 unk128 callout
+#11623 unk168 accelerationScale
+#11624 unk16C speedFactor
+#11625 unk170 minVelocityY
+#11626 unk174 ignoresLedges
+#11627 unk178 bounceState
+#11628 unk1B8 climbsPoles
+#11629 unk1BC waterState
+#11630 unk240 slideState
+#11631 unk280 flagPressState
+#11632 unk304 interactions
+
+== EntityStateFlip
+#11633 unk60 afterState
+#11634 unk64 activeFlag
+#11635 unk68 breakOutTime
+#11636 unk6C flipTime
+#11637 unk70 flipDistance
+#11638 unk74 flipHeight
+#11639 unk78 flipRadius
+#11640 unk7C maxStickAmount
+#11641 unk80 waterState
+#11642 unk8C offFloorState
+#11643 unk98 interactions
+#11644 unkC4 beam
+#11645 unkC8 flippedBody
+#11646 unkD0 beamEnd
+#11647 unkE0 beamTimeLeft
+
+== EntityStateFlipParams
+#11648 unkA8 afterState
+#11649 unkE8 activeFlag
+#11650 unk128 flipTime
+#11651 unk12C breakOutTime
+#11652 unk130 flipDistance
+#11653 unk134 flipHeight
+#11654 unk138 flipRadius
+#11655 unk13C turnScale
+#11656 unk140 maxStickAmount
+#11657 unk144 waterState
+#11658 unk1C8 offFloorState
+#11659 unk208 offFloorIgnoresMovable
+#11660 unk20C offFloorIgnoresTarget
+#11661 unk210 interactions
+
+== entityStateFlip_HandleMessage
+#11662 unk04 body
+#11663 unk08 body
+
+== EntityStateFly
+#11664 unk60 phase
+#11665 unk64 levelAnimation
+#11666 unk68 steepAnimation
+#11667 unk6C lowAnimation
+#11668 unk70 lowHeight
+#11669 unk74 -
+#11670 unk78 activeFlag
+#11671 unk7C -
+#11672 unk80 animationSpeed
+#11673 unk84 -
+#11674 unk88 -
+#11675 unk8C flightSettings
+#11676 unkEC flagPressStates
+#11677 unk104 offFloorState
+#11678 unk110 waterState
+#11679 unk11C climbsPoles
+#11680 unk120 mediumBefore
+#11681 unk124 gravityScaleBefore
+#11682 unk128 minVelocityYBefore
+
+== EntityStateFlyParams
+#11683 unkA8 levelAnimation
+#11684 unkE8 steepAnimation
+#11685 unk128 lowAnimation
+#11686 unk168 lowHeight
+#11687 unk16C -
+#11688 unk1AC -
+#11689 unk1B0 animationSpeed
+#11690 unk1B4 activeFlag
+#11691 unk1F4 accelerationScale
+#11692 unk1F8 -
+#11693 unk1FC -
+#11694 unk200 flightSettings
+#11695 unk260 offFloorState
+#11696 unk2A0 offFloorIgnoresMovable
+#11697 unk2A4 offFloorIgnoresTarget
+#11698 unk2A8 waterState
+#11699 unk32C climbsPoles
+#11700 unk330 flagPressStates
+
+== EntityStateFlyStill
+#11701 unk60 moveState
+#11702 unk64 activeFlag
+#11703 unk68 offFloorState
+#11704 unk74 waterState
+#11705 unk80 mediumBefore
+#11706 unk84 gravityScaleBefore
+
+== EntityStateFlyStillParams
+#11707 unkA8 moveState
+#11708 unkE8 activeFlag
+#11709 unk128 offFloorState
+#11710 unk168 offFloorIgnoresMovable
+#11711 unk16C offFloorIgnoresTarget
+#11712 unk170 waterState
+
+== EntityStateJump
+#11713 unk60 phase
+#11714 unk64 turnsOnFirstStep
+#11715 unk68 hasJumped
+#11716 unk6C timeSinceJump
+#11717 unk70 riseAnimation
+#11718 unk74 fallAnimation
+#11719 unk78 jumpDuration
+#11720 unk7C jumpHeight
+#11721 unk80 landState
+#11722 unk84 earlyLandState
+#11723 unk88 activeFlag
+#11724 unk8C movingLandState
+#11725 unk90 minVelocityY
+#11726 unk94 startsInAir
+#11727 unk98 animationValueIndex
+#11728 unk9C holdButtons
+#11729 unkA0 stopsOnLanding
+#11730 unkA4 pressState
+#11731 unkAC bounceState
+#11732 unkB0 climbsPoles
+#11733 unkB4 tightropeState
+#11734 unkB8 flagPressStates
+#11735 unkD0 waterState
+#11736 unkDC dropState
+#11737 unkE0 slideState
+#11738 unkE4 grabsLedges
+#11739 unkE8 interactions
+#11740 unk114 splash
+#11741 unk118 buttonsReleased
+#11742 unk11C gravityRestored
+#11743 unk120 gravityScaleBefore
+#11744 unk124 speedScaleBefore
+#11745 unk128 minVelocityYBefore
+#11746 unk12C yaw
+#11747 unk130 riseDuration
+#11748 unk134 calloutEffects

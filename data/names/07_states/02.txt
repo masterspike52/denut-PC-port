@@ -1,0 +1,259 @@
+== EntityStateJumpParams
+#11749 unkA8 jumpDuration
+#11750 unkAC jumpHeight
+#11751 unkB0 riseAnimation
+#11752 unkF0 fallAnimation
+#11753 unk130 landState
+#11754 unk170 earlyLandState
+#11755 unk1B0 movingLandState
+#11756 unk1F0 activeFlag
+#11757 unk230 callout
+#11758 unk270 heldCallout
+#11759 unk2B0 accelerationScale
+#11760 unk2B4 speedScale
+#11761 unk2B8 minVelocityY
+#11762 unk2BC maxTopSpeed
+#11763 unk2C0 turnsOnFirstStep
+#11764 unk2C4 stopsOnLanding
+#11765 unk2C8 startsInAir
+#11766 unk2CC ignoresLedges
+#11767 unk2D0 animationValueIndex
+#11768 unk2D4 holdButtons
+#11769 unk2D8 pressState
+#11770 unk318 pressButtons
+#11771 unk31C bounceState
+#11772 unk35C climbsPoles
+#11773 unk360 tightropeState
+#11774 unk3A0 flagPressStates
+#11775 unk4A8 waterState
+#11776 unk52C dropState
+#11777 unk56C slideState
+#11778 unk5AC interactions
+
+== EntityStateJumpAtVehicle
+#11779 unk60 caughtState
+#11780 unk64 -
+#11781 unk68 upForce
+#11782 unk6C launchForce
+#11783 unk70 homingForce
+#11784 unk74 phase
+#11785 unk78 vehicle
+#11786 unk7C launchSteps
+#11787 unk80 collisionRowBefore
+#11788 unk84 reachSquared
+#11789 unk88 catchDistance
+#11790 unk8C leadTime
+
+== EntityStateJumpAtVehicleParams::Kind
+#11791 unk00 leadTime
+#11792 unk04 catchDistance
+#11793 unk08 upForce
+#11794 unk0C launchForce
+#11795 unk10 homingForce
+
+== EntityStateJumpAtVehicleParams
+#11796 unkA8 caughtState
+#11797 unkE8 -
+#11798 unk128 kinds
+
+== NearestCell
+#11799 unk00 point
+#11800 unk10 cellPosition
+#11801 unk20 grid
+#11802 unk28 distanceSquared
+#11803 unk2C cell
+
+== EntityStateJumpSlam
+#11804 unk60 jumpHeight // speed = sqrt(2 * unk60 * gravity) / sin
+#11805 unk64 hangTime
+#11806 unk68 dropForce
+#11807 unk6C stopDistance
+#11808 unk70 dropGravity
+#11809 unk74 leadTime
+#11810 unk78 jumpAnimation
+#11811 unk7C dropAnimation
+#11812 unk80 hangTimeLeft
+#11813 unk90 goal
+#11814 unkA0 flatGoal
+#11815 unkB0 startPosition
+#11816 unkC0 wayToGoal
+#11817 unkD0 flatWayToGoal
+#11818 unkE0 stepsSinceJump
+#11819 unkE4 phase
+#11820 unkF0 explosion
+#11821 unk1A4 nextPhase
+
+== EntityStateJumpSlamParams::Kind
+#11822 unk00 jumpHeight
+#11823 unk04 hangTime
+#11824 unk08 dropForce
+#11825 unk0C leadTime
+#11826 unk10 stopDistance
+#11827 unk14 dropGravity
+#11828 unk18 explosion
+#11829 unk28 damageRow
+
+== EntityStateJumpSlamParams
+#11830 unkA8 kinds
+#11831 unk2B0 jumpAnimation
+#11832 unk2F0 dropAnimation
+
+== EntityStateTakeOff
+#11833 unk60 phase
+#11834 unk64 afterState
+#11835 unk68 activeFlag
+#11836 unk6C impulse
+#11837 unk70 leaveSteps
+#11838 unk74 hangTime
+#11839 unk78 hangTimeLeft
+#11840 unk7C hangHeight
+#11841 unk80 heldRotation
+
+== EntityStateTakeOffParams
+#11842 unkA8 afterState
+#11843 unkE8 activeFlag
+#11844 unk128 impulsePerMass
+#11845 unk12C hangTime
+
+== EntityStateWhirlwind
+#11846 unk60 spinCue
+#11847 unk64 spinEmitter
+#11848 unk70 endCue
+#11849 unk74 phase
+#11850 unk78 spinTime
+#11851 unk7C spinTimeLeft
+#11852 unk80 vortexStrength
+#11853 unk84 vortexRadius
+#11854 unk88 vortexPower
+#11855 unk8C vortexInward
+
+== EntityStateWhirlwindParams::Kind
+#11856 unk00 vortexStrength
+#11857 unk04 vortexRadius
+#11858 unk08 vortexPower
+#11859 unk0C vortexInward
+#11860 unk10 spinTime
+
+== EntityStateWhirlwindParams
+#11861 unkA8 kinds
+#11862 unk10C spinCue
+#11863 unk110 endCue
+
+== EntityStateAnim2Stand
+#11864 unk60 afterState
+#11865 unk64 deadState
+#11866 unk68 activeFlag
+#11867 unk6C breakOutTime
+#11868 unk70 loopTime
+#11869 unk74 playsSound
+#11870 unk75 stickPicksState
+#11871 unk76 facesTarget
+#11872 unk77 stickMoves
+#11873 unk78 ignoresRootMotion
+#11874 unk79 holdsRotation
+#11875 unk7A collisionsQuiet
+#11876 unk7C keepsVelocity
+#11877 unk7D tiltsWithGround
+#11878 unk7E resumesCarried
+#11879 unk7F resumesCarriedAtEnd
+#11880 unk80 animationEventEnded
+#11881 unk81 endsOnOthersCarry
+#11882 unk82 hasNoGravity
+#11883 unk83 endsOnStickRelease
+#11884 unk84 gravityScaleBefore
+#11885 unk88 flagPressState
+#11886 unk94 boltHeadState // Common_util_821F3260: entity->unkD04_actor is what BoltHeadProximity gives
+#11887 unk9C waterState
+#11888 unkA8 pressState
+#11889 unkB0 slideState
+#11890 unkB4 fallState
+#11891 unkB8 interactions
+#11892 unkE4 touchedState
+#11893 unkE8 grabsLedges
+#11894 unkF0 rootPosition
+#11895 unk100 rootRotation
+
+== EntityStateAnim2StandParams
+#11896 unkA8 afterState
+#11897 unkE8 stickPicksState
+#11898 unkEC deadState
+#11899 unk12C activeFlag
+#11900 unk16C breakOutTime
+#11901 unk170 accelerationScale
+#11902 unk174 tiltsWithGround
+#11903 unk175 keepsVelocity
+#11904 unk176 facesTarget
+#11905 unk177 stickMoves
+#11906 unk178 ignoresRootMotion
+#11907 unk179 grabsLedges
+#11908 unk17A resumesCarried
+#11909 unk17B resumesCarriedAtEnd
+#11910 unk17C stopsCarried
+#11911 unk17D endsOnOthersCarry
+#11912 unk17E hasNoGravity
+#11913 unk17F endsOnStickRelease
+#11914 unk180 holdsRotation
+#11915 unk184 loopTime
+#11916 unk188 soundCue
+#11917 unk18C flagPressState
+#11918 unk210 boltHeadState
+#11919 unk250 boltHeadButtons
+#11920 unk254 pressState
+#11921 unk294 pressButtons
+#11922 unk298 slideState
+#11923 unk2D8 fallState
+#11924 unk318 waterState
+#11925 unk3E4 interactions
+#11926 unk4F4 touchedState
+
+== EntityStateAnim2TreadWater
+#11927 unk60 afterState
+#11928 unk64 breakOutState
+#11929 unk68 turnState
+#11930 unk6C boostState
+#11931 unk70 activeFlag
+#11932 unk74 holdsCarried
+#11933 unk78 endsOnOthersCarry
+#11934 unk7C breakOutTime
+#11935 unk80 turnTime
+#11936 unk84 hasSteering
+#11937 unk88 steering
+#11938 unkC0 steeredSpeed
+#11939 unkC8 flagPressState
+#11940 unkD4 offFloorState
+#11941 unkE0 leaveWaterState
+#11942 unkE8 pressState
+#11943 unkF0 interactions
+#11944 unk11C yaw
+#11945 unk120 gravityScaleBefore
+#11946 unk124 mediumBefore
+
+== EntityStateAnim2TreadWaterParams
+#11947 unkA8 afterState
+#11948 unkE8 breakOutState
+#11949 unk128 turnState
+#11950 unk168 boostState
+#11951 unk1A8 activeFlag
+#11952 unk1E8 gravityScale
+#11953 unk1EC bodyHeight
+#11954 unk1F0 turnScale
+#11955 unk1F4 breakOutTime
+#11956 unk1F8 turnTime
+#11957 unk1FC stepsUp
+#11958 unk200 holdsCarried
+#11959 unk204 stopsCarried
+#11960 unk208 endsOnOthersCarry
+#11961 unk20C liesDown
+#11962 unk210 steering
+#11963 unk214 flagPressState
+#11964 unk298 offFloorState
+#11965 unk2D8 offFloorIgnoresMovable
+#11966 unk2DC offFloorIgnoresTarget
+#11967 unk2E0 leaveWaterState
+#11968 unk320 leaveWaterButtons
+#11969 unk324 pressState
+#11970 unk364 pressButtons
+#11971 unk368 interactions
+
+== globals of state_attack.cpp
+#11972 dword_82D99040 kHitCallouts

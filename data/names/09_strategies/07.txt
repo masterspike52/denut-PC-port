@@ -1,0 +1,297 @@
+== EntitySceneControlBanjoXKlungoPong::Paddle
+#17379 unk00 x
+#17380 unk04 y
+#17381 unk08 scoreX
+#17382 unk0C scoreY
+#17383 unk10 stickX
+#17384 unk14 stickY
+#17385 unk18 speed
+#17386 unk1C halfHeight
+#17387 unk20 blockCount
+#17388 unk24 score
+#17389 unk28 isComputer
+
+== EntitySceneControlBanjoXKlungoPong
+#17390 unk70 paddles
+#17391 unkC8 ballX
+#17392 unkCC ballY
+#17393 unkD0 ballDirectionX
+#17394 unkD4 ballDirectionY
+#17395 unkD8 ballSpeed
+#17396 unkDC movingPaddleCount
+
+== EntitySceneControlBanjoXKlungosArcadeObject
+#17397 unk70 spriteSheet
+#17398 unk74 game
+#17399 unk80 arcadeCamera
+
+== EntitySceneControlBanjoXKlungosArcadeParams, named as the game's fields in 15_menus
+#17400 unkA4 spriteSheet
+#17401 unkA8 levelWonDialog
+#17402 unkAC crashDialog
+#17403 unkB0 crashOdds
+#17404 unkB4 crashOddsScale
+#17405 unkB8 crashDialogDelay
+#17406 unkBC levelNotes
+#17407 unkD0 minThrowSeconds
+#17408 unkD4 maxThrowSeconds
+#17409 unkD8 projectileSpeed
+#17410 unkDC cues
+
+== EntitySceneControlBanjoXKlungosDLCParams
+#17411 unkA4 spriteSheet
+#17412 unkA8 levels
+#17413 unkC8 dialogs
+#17414 unkD8 cues
+
+== SuckedUpMessage
+#17415 unk04 isSuckedUp
+
+== SetJinjoMessage
+#17416 unk04 isQuiet
+#17417 unk08 status
+
+== GetJinjoMessage
+#17418 unk04 status
+#17419 unk08 isAnswered
+
+== SetMinjoMessage
+#17420 unk04 isQuiet
+#17421 unk08 status
+#17422 unk0C lockupType
+#17423 unk10 world
+
+== GetMinjoMessage
+#17424 unk04 status
+#17425 unk08 lockupType
+#17426 unk0C isAnswered
+
+== HouseSoundEvent
+#17427 unk10 soundSlot
+#17428 unk14 cue
+
+== RewardRecord
+#17429 unk00 jiggyCount
+#17430 unk04 kind
+#17431 unk08 flagName
+
+== Struct82E181F4_04_7FC_Object
+#17432 Struct82E181F4_04_7FC_Object WorldEntityObject
+
+== EntitySceneControlBanjoXHouseInterior
+#17433 unk70 pageCutscenes
+#17434 unk8C leaveAnims
+#17435 unkA8 pickAnims
+#17436 unkC4 attachments
+#17437 unkE0 house
+#17438 unkE4 animPlayers
+#17439 unk100 currentAnims
+#17440 unk11C animEvents
+#17441 unk138 showsPicked
+#17442 unk154 pickedEffect
+#17443 unk158 pickedPage
+
+== EntitySceneControlBanjoXHouseInteriorParams::Page
+#17444 unk00 leaveAnim
+#17445 unk04 pickAnim
+#17446 unk08 animEvents
+
+== EntitySceneControlBanjoXHouseInteriorParams
+#17447 unkA4 houseAsset
+#17448 unkA8 pageCutscenes
+#17449 unkC4 -
+#17450 unkE0 pages
+#17451 unk134 attachmentNames
+
+== EntitySceneControlBanjoXJinjoController
+#17452 unk70 emptyHidingPlace
+#17453 unk78 freedJinjoCount
+#17454 unk7C lockedUpMinjoCount
+#17455 unk80 minjoNotes
+#17456 unk98 allJinjosScript
+#17457 unk9C allMinjosScript
+
+== EntitySceneControlBanjoXJinjoControllerParams
+#17458 unkA4 emptyHidingPlace
+#17459 unkA8 minjoNotes
+#17460 unkC0 allJinjosScript
+#17461 unkC4 allMinjosScript
+
+== EntitySceneControlBanjoXShowDownTown::Reward
+#17462 unk00 jiggyCount
+#17463 unk08 kind
+#17464 unk0C progressFlag
+
+== EntitySceneControlBanjoXShowDownTown
+#17465 unk70 rewardStep
+#17466 unk74 comingRewards
+#17467 unk88 dueRewards
+#17468 unk9C jiggyCount
+#17469 unkA0 dialogId
+#17470 unkA4 blockSetDialog
+#17471 unkA8 blockSetsDialog
+#17472 unkAC blueprintDialog
+#17473 unkB0 blueprintsDialog
+#17474 unkB4 flagDialog
+#17475 unkB8 otherFlagDialog
+#17476 unkBC dialogCue
+#17477 unkC0 rewardCue
+#17478 unkC4 holdsWorldGroups
+#17479 unkC8 isRunningScript
+#17480 unkCC hasSoughtBridges
+#17481 unkD0 flapBridge
+#17482 unkD4 flapBridgeConstraint
+#17483 unkD8 -
+#17484 unkDC flappyBridge
+#17485 unkE0 flappyBridgeConstraint
+#17486 unkE4 -
+
+== EntitySceneControlBanjoXShowDownTownParams
+#17487 unkA4 rewardsAsset
+#17488 unkA8 blockSetDialog
+#17489 unkAC blockSetsDialog
+#17490 unkB0 blueprintDialog
+#17491 unkB4 blueprintsDialog
+#17492 unkB8 flagDialog
+#17493 unkBC otherFlagDialog
+
+== globals of speech_bubble.cpp
+#17494 dword_82E1A0C4 g_speechBubbleCount
+
+== SpeechBubble
+#17495 unk04 object
+#17496 unk08 text
+#17497 unk1038 -
+#17498 unk103C -
+#17499 unk1040 lineHeight
+#17500 unk1044 isSetUp
+#17501 unk1048 hasExtents
+#17502 unk104C typeFraction
+#17503 unk1050 isTyping
+#17504 unk1054 stepDelay
+#17505 unk1058 eraseDelay
+#17506 unk105C startStepDelay
+#17507 unk1060 startEraseDelay
+#17508 unk1064 isErased
+#17509 unk1068 isTyped
+#17510 unk106C allowsPrompt
+#17511 unk1070 growsToText
+#17512 unk1074 shownCharacters
+
+== SpeechBubbleText
+#17513 unk08 text
+#17514 unk0C -
+
+== SpeechBubbleTyping
+#17515 unk00 typeFraction
+#17516 unk04 startStepDelay
+#17517 unk08 startEraseDelay
+#17518 unk0C growsToText
+
+== Struct82204F20, a position on PathEngine's mesh
+#17519 unk00 x
+#17520 unk04 y
+#17521 unk08 cell
+
+== Entity_D60Buggy
+#17522 unk0C isReversing
+
+== Entity_DF8
+#17523 unk00 position
+#17524 unk10 rotation
+#17525 unk20 velocity
+#17526 unk30 base
+#17527 unk40 height
+#17528 unk44 radius
+#17529 unk48 mass
+#17530 unk4C isMerged
+
+== Entity_9B0
+#17531 unk00 jobHolder
+#17532 unk04 entity
+#17533 unk08 holder
+#17534 unk0C findQueryIndex
+#17535 unk10 stepQueryIndex
+#17536 unk14 -
+#17537 unk18 releasesWhenFree
+#17538 unk1C hasNoAgent
+
+== Entity_AC0, named as ActorStrategyParams in 08_actors
+#17539 unk30 entity
+#17540 unk34 entryStrategy
+#17541 unk38 startStrategy
+#17542 unk3C currentStrategy
+#17543 unk40 celebratedStrategy
+#17544 unk44 stalledStrategy
+#17545 unk48 targetLostStrategy
+#17546 unk4C targetHiddenStrategy
+#17547 unk50 enabledStrategy
+#17548 unk54 previousStrategy
+#17549 unk58 busyCount
+#17550 unk59 ignoresActionEnd
+#17551 unk5A canDie
+#17552 unk5C stallTime
+#17553 unk60 scriptedGoals
+#17554 unk64 repeatsScriptedGoals
+#17555 unk70 searchFlags
+#17556 unk74 targetKinds
+#17557 unk78 targetObjectType
+#17558 unk7C maxTargetPursuers
+#17559 unk80 searchRadius
+#17560 unk84 engageRange
+#17561 unk88 findsNoTarget
+#17562 unk8C mayAttack
+
+== Entity_AC4
+#17563 unk30 entity
+#17564 unk34 focusEntity
+#17565 unk38 target
+#17566 unk3C secondTarget
+#17567 unk40 destinationId
+#17568 unk44 path
+#17569 unk48 pathFollower
+#17570 unk4C facesJumpPoint
+#17571 unk50 jumpFacePoint
+#17572 unk64 -
+#17573 unkF0 goals
+#17574 unkF8 lastGoalResult
+#17575 unkFC leavesWorld
+#17576 unk100 extraReturnRadius
+#17577 unk104 driveSpeed
+#17578 unk108 actionCount
+#17579 unk10C actions
+#17580 unk110 destinationIndex
+#17581 unk120 destinations
+#17582 unk180 -
+#17583 unk198 groupId
+
+== Struct822D0A58
+#17584 unk00 entity
+#17585 unk04 path
+#17586 unk08 segment
+#17587 unk0C lastFoundSegment
+#17588 unk10 distance
+#17589 unk14 segmentFraction
+#17590 unk18 keepsLevelWithPlayers
+#17591 unk1C levelPathBlend
+#17592 unk20 behindRange
+#17593 unk24 aheadRange
+#17594 unk28 levelRange
+#17595 unk2C levelBlend
+#17596 unk30 pathBlend
+#17597 unk34 overtaking
+#17598 unk38 overtakenBy
+#17599 unk3C passSide
+#17600 unk40 aimHeight
+#17601 unk44 rank
+#17602 unk48 lapCount
+#17603 unk4C isOnPath
+#17604 unk50 hasStarted
+#17605 unk54 hasFinished
+#17606 unk58 isRanked
+#17607 unk60 aimPoint
+#17608 unk70 aimPointOnSegment
+#17609 unk80 aimFraction
+#17610 unk84 aimDistance
+#17611 unk88 aimSegment
+#17612 unk90 aimsByDistance

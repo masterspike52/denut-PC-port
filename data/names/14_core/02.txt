@@ -1,0 +1,344 @@
+== SystemClock::CreateProfile
+// The values go to Profile's fields. The first is 1 for real players and 0 for the ones made only to look a user up.
+#28429 unk isRealPlayer
+#28430 unk2 isRemote
+#28431 unk3 padIndex
+#28432 unk4 multiplayer
+#28433 unk5 isGuest
+#28434 unk6 sponsor
+#28435 unk7 userContent
+#28436 unk8 profileViewing
+#28437 unk9 skipsStorage
+#28438 unk10 lacksCommunications
+
+== Class8200398C::CreateProfile
+#28439 unk isRealPlayer
+#28440 unk2 isRemote
+#28441 unk3 padIndex
+#28442 unk4 multiplayer
+#28443 unk5 isGuest
+#28444 unk6 sponsor
+#28445 unk7 userContent
+#28446 unk8 profileViewing
+#28447 unk9 skipsStorage
+#28448 unk10 lacksCommunications
+
+#28449 Class8200398C GameSystemClock
+
+== Struct823D5520
+#28450 Struct823D5520 PausableTimer
+#28451 unk00 startTime
+#28452 unk08 heldDuration
+#28453 unk10 holdTime
+#28454 unk18 state
+
+== texture pools
+#28455 dword_82E198D4 g_mainTexturePool
+#28456 dword_82E198D8 g_secondTexturePool
+#28457 dword_82E198DC g_texturePoolSize
+#28458 dword_82E198E0 g_texturePoolBlockCount
+#28459 dword_82E198E4 g_texturePoolLock
+#28460 unk trySecondPool
+
+== ThreadContext
+#28461 unk0C -
+#28462 unk10 -
+#28463 unk14 pendingReplies
+
+== xmem
+#28464 dword_82E19904 g_physicalBlockPool
+#28465 dword_82E19908 g_xmemAllocHook
+#28466 dword_82E1990C g_xmemFreeHook
+
+== globals of app.cpp
+#28467 dword_82E0BC40 g_sceneBaseClass
+#28468 dword_82E0BC44 g_sceneClass
+#28469 dword_82E19A14 g_worldInputBlockCount
+#28470 off_82D90C50 g_xuiPackages
+#28471 unk_82D98728 g_skinAsset
+#28472 unk_82D98940 g_typefaceAssets
+
+== UIScene_LoadChildScene
+#28473 unk ownerWorld
+#28474 unk2 secondBackScene
+#28475 unk3 firstBackScene
+#28476 unk4 initData
+#28477 unk5 drawsOncePerFrame
+
+== UIScene_LoadChildSceneIfNeeded
+#28478 unk initData
+#28479 unk2 secondBackScene
+#28480 unk3 firstBackScene
+
+== Game_util_821D7858
+// True draws the scenes whose description's unk11C is clear, false the others.
+#28481 unk firstGroup
+
+== App_LoadScene
+#28482 unk14 secondBackScene
+#28483 unk18 firstBackScene
+
+== App_OpenScene
+#28484 unk08 initData
+#28485 unk10 ownerWorld
+#28486 unk14 secondBackScene
+#28487 unk18 firstBackScene
+#28488 unk1C drawsOncePerFrame
+#28489 unk20 atBottom
+
+== SceneTableEntry
+#28490 unk04 object
+#28491 unk08 isRemoved
+
+== SceneTableBucket
+#28492 unk10 firstFreeNumber
+#28493 unk14 lastFreeNumber
+
+== SceneStacks
+#28494 unk0C sceneTable
+#28495 unk10 blocksWorldInput
+#28496 unk14 blockingSceneCount
+#28497 unk18 onFocusTaken
+#28498 unk1C focusContext
+#28499 unk20 lastTopScenes
+#28500 unk2C slotStacks
+#28501 unk60 broadcastIndices
+
+== SceneOpenParams
+#28502 unk00 app
+#28503 unk04 childSceneId
+#28504 unk0C hasOwnRenderPass
+#28505 unk10 drawsOncePerFrame
+#28506 unk14 atBottom
+#28507 unk18 ownerWorld
+#28508 unk1C initData
+
+== CXuiModule
+#28509 unk04 -
+#28510 unk08 canvas
+#28511 unk0C deviceContext
+#28512 unk10 isInitialised
+#28513 unk14 ownsDeviceContext
+#28514 unk18 -
+#28515 unk1C -
+#28516 unk20 counterFrequency
+#28517 unk28 lastFrameCounter
+
+== App
+#28518 unk30 hasSkinVisuals
+#28519 unk34 hasDefaultTypeface
+#28520 unk38 -
+#28521 unk40 awaitsSkinVisuals
+#28522 unk48 sceneTable
+#28523 unk4C sceneStacks
+#28524 unk50 layoutStack
+#28525 unk54 activeWorld
+#28526 unk58 holdsSceneStacks
+#28527 unk5C stackUpdateDelay
+// While set, the update message doesn't tell the scenes that the world is stopped.
+#28528 unk60 ignoresStoppedWorld
+
+== AssetManagerProtocol
+#28529 unk04 refCount
+
+== AssetStream
+#28530 unk04 ownerProtocol
+#28531 unk08 refCount
+#28532 unk0C assetData
+#28533 unk10 assetSize
+#28534 unk14 readPosition
+#28535 unk18 assetId
+
+== XuiAssetHead
+#28536 unk00 kind
+#28537 unk04 packageIndex
+#28538 unk08 name
+#28539 unk10C folder
+
+== XuiSceneDesc
+#28540 unk110 blocksWorldInput
+#28541 unk114 pausesWithWorld
+#28542 unk118 drawsWithStoppedWorld
+#28543 unk11C drawsInSecondGroup
+
+== XuiAssetDesc
+#28544 unk110 familyOrPrefix
+#28545 unk214 fontSizeBits
+
+== XuiTextureInfo
+#28546 unk00 width
+#28547 unk04 height
+#28548 unk08 -
+#28549 unk0C -
+#28550 unk10 -
+#28551 unk14 format
+#28552 unk18 -
+
+== XuiMessage
+#28553 unk00 size
+#28554 unk04 id
+#28555 unk08 isHandled
+#28556 unk0C dataSize
+#28557 unk10 payload
+#28558 unk14 isForTopScene
+#28559 unk18 isKeyConsumed
+#28560 unk1C isWorldStopped
+
+== UISceneRenderTarget
+#28561 unk1C -
+#28562 unk34 texture
+
+== UIScene's virtual functions
+#28563 unk destroysScene
+#28564 unk -
+#28565 unk -
+#28566 unk -
+#28567 unk -
+
+== UIScene
+#28568 unk04 object
+#28569 unk08 ownerWorld
+#28570 unk0C isReady
+#28571 unk10 worldPoint
+#28572 unk20 sceneIndex
+#28573 unk24 transitionState
+#28574 unk28 app
+#28575 unk2C description
+#28576 unk30 hasChangedState
+#28577 unk34 initResult
+#28578 unk38 skipsDisabledControls
+#28579 unk3C skipsHiddenControls
+#28580 unk40 isOnSceneStacks
+#28581 unk44 usesSceneStacks
+#28582 unk48 isInitialised
+#28583 unk4C isPaused
+#28584 unk50 skipsDrawing
+#28585 unk54 hideCount
+#28586 unk58 lastDrawFrame
+#28587 unk5C lastDrawWorld
+#28588 unk60 drawsOncePerFrame
+#28589 unk64 atBottom
+#28590 unk68 userIndex
+#28591 unk6C sceneId
+#28592 unk70 childSceneId
+#28593 unk74 tabSceneIds
+#28594 unk78 lastNavigatedControl
+#28595 unk7C renderTarget
+#28596 unk80 renderTexture
+#28597 unk84 hasOwnRenderPass
+#28598 unk88 renderWidth
+#28599 unk8C renderHeight
+#28600 unk90 horizontalAlign
+#28601 unk94 verticalAlign
+#28602 unk98 -
+#28603 unk9C -
+#28604 unkA0 isPointOnScreen
+#28605 unkA4 -
+#28606 unkA8 hadSelectionChange
+#28607 unkAC muteCount
+#28608 unkB0 isDestroyed
+
+== XuiTransitionData
+#28609 unk00 kind
+#28610 unk04 isPlaying
+#28611 unk08 mode
+
+== XuiNotifyData
+#28612 unk00 kind
+#28613 unk04 source
+#28614 unk08 dataSize
+#28615 unk0C payload
+
+== XuiNotify7Data
+#28616 unk00 repeatBytes
+#28617 unk04 blocksPress
+#28618 unk08 userIndex
+
+== XuiNavigateData
+#28619 unk00 direction
+#28620 unk04 source
+#28621 unk08 target
+#28622 unk0C isStopped
+
+== CommonSharedVideo and its data
+#28623 unk00 movieId
+#28624 unk04 onEnd
+#28625 unk08 endContext
+#28626 unk00 videoElement
+#28627 unk04 movie
+#28628 unk08 onEnd
+#28629 unk0C endContext
+#28630 unkC4 videoElement
+#28631 unkC8 playingMovie
+#28632 unkCC movieContext
+
+== IngameView
+// Each count hides the scene at the same index of the scene ids; the last one is the previewer's at 0x138.
+#28633 unkC0 sceneIds
+#28634 unk138 previewerSceneId
+#28635 unk140 garageHideCount
+#28636 unk144 countdownHideCount
+#28637 unk148 vehicleDialsHideCount
+#28638 unk14C crossHairHideCount
+#28639 unk150 rewindDialHideCount
+#28640 unk154 loadVehicleHideCount
+#28641 unk158 challengeStartHideCount
+#28642 unk160 msgBoxHideCount
+#28643 unk164 listMsgBoxHideCount
+#28644 unk168 faceButtonMenuHideCount
+#28645 unk16C returnUIHideCount
+#28646 unk170 buttonMenuHideCount
+#28647 unk174 secondButtonMenuHideCount
+#28648 unk178 dialogHideCount
+#28649 unk17C challengeScoreHideCount
+#28650 unk180 scoreTimeAwardHideCount
+#28651 unk184 editorDisplayHideCount
+#28652 unk188 hudIndicatorsHideCount
+#28653 unk18C garageModeHideCount
+#28654 unk190 componentInfoHideCount
+#28655 unk198 healthIndicatorHideCount
+#28656 unk19C fullViewportHideCount
+#28657 unk1A0 infoPointHideCount
+#28658 unk1A4 introMovieHideCount
+#28659 unk1A8 mpTimerHideCount
+#28660 unk1AC notesDisplayHideCount
+#28661 unk1B0 finishPositionsHideCount
+#28662 unk1B4 previewerHideCount
+
+== IngameViewSP and IngameViewMP
+#28663 unkC0 containerSceneId
+#28664 unkC0 firstContainerSceneId
+#28665 unkC4 secondContainerSceneId
+
+== the messages with more behind them
+#28666 unk20 keyData
+#28667 unk30 focus
+#28668 unk20 worldMessage
+
+== XuiRenderData
+#28669 unk00 deviceContext
+#28670 unk04 colour
+#28671 unk08 blendMode
+#28672 unk0C colourWriteMask
+#28673 unk10 renderFlags
+
+== XUI class globals of app.h
+#28674 dword_82E0BC18 g_buttonBaseClass
+#28675 dword_82E0BC1C g_buttonClass
+#28676 dword_82E0BC60 g_sharedLoadingBaseClass
+#28677 dword_82E0BC64 g_sharedLoadingClass
+#28678 dword_82E0BC68 g_sharedVideoBaseClass
+#28679 dword_82E0BC6C g_sharedVideoClass
+
+== XuiPackageSlot
+#28680 unk00 name
+#28681 unk04 loadedBy
+#28682 unk08 staysLoaded
+#28683 unk0C loadedData
+#28684 unk10 loadedSize
+#28685 unk14 assetName
+#28686 unk18 cacheFiles
+#28687 unk1C cacheFileCount
+
+== XuiAsset_GetPaths
+#28688 unk loadedBy

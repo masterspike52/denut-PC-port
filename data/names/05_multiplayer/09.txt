@@ -1,0 +1,122 @@
+== Slave party descs and fields
+#9798 Class821165DC SlaveMachineFields
+#9799 unk130 partyUpSession
+#9800 unk168 partyInfo
+#9801 unk1A0 partyUpTime
+#9802 Class82142BE0 SlaveGlobalDescs
+#9803 unk34 matchmakingInfo
+#9804 unk8C matchmakingRetryInfo
+#9805 Class82142BD4 SlaveGlobalFields
+#9806 unkB4 matchmakingInfo
+#9807 unkEC matchmakingRetryInfo
+#9808 Class821433FC SlaveGlobalObject
+#9809 Class82142F00 WorldPlayerDescs
+
+== SlavePlayerDescs
+#9810 Class82142FF4 SlavePlayerDescs
+#9811 unk354 loadState
+#9812 unk3B4 playerState
+#9813 unk40C playerScore
+#9814 unk464 hasStartedChallenge
+#9815 unk4BC challengeGroup
+#9816 unk51C readyGroup
+#9817 unk57C canGroupExpire
+#9818 unk5D4 livesCount
+#9819 unk634 isInQotkRegion
+#9820 unk68C wantedTeam
+#9821 unk6EC playedAgainstDev
+#9822 unk744 objectGroupId
+
+== SlavePlayerFieldBlock
+#9823 Class82142F38 PlayerStateField
+#9824 Class82142FA0 PlayerScoreField
+#9825 Class82142FFC ReadyGroupField
+#9826 Class82142EF4 WorldPlayerFields
+#9827 Class82142F1C SlavePlayerFieldBlock
+#9828 unk2AC loadState
+#9829 unk2E4 playerState
+#9830 unk328 playerScore
+#9831 unk36C hasStartedChallenge
+#9832 unk3A4 challengeGroup
+#9833 unk3DC readyGroup
+#9834 unk420 canGroupExpire
+#9835 unk458 livesCount
+#9836 unk490 isInQotkRegion
+#9837 unk4C8 wantedTeam
+#9838 unk500 playedAgainstDev
+#9839 unk538 objectGroupId
+
+== Slave party objects
+#9840 Class82116238 GamePlayerObject
+#9841 Class8214201C SlavePlayerPriority
+#9842 Class82142028 SlavePlayerObject
+#9843 unk78Source prioritySource
+#9844 Class82141E18 SlaveLobby
+#9845 unk -
+#9846 Struct82E289B0 NetObjectClassInfo
+#9847 unk00 name
+#9848 unk1C makeRemote
+#9849 unk20 destroy
+#9850 unk24 makeFields
+#9851 unk28 fieldDescs
+#9852 unk2C classId
+#9853 unk30 maxObjects
+#9854 unk34 handsOverObjects
+#9855 Class82004C00 SlaveNetParty
+
+== party_update parameters
+#9856 unk5 heldSlotId
+#9857 unk228 constantFlags
+#9858 unk10 gameMode
+#9859 unk11 rankedMatch
+#9860 unk12 socialMatch
+#9861 unk5 heldSlotId
+#9862 unk228 constantFlags
+#9863 unk11 rankedMatch
+#9864 unk12 socialMatch
+
+== StartLobby
+#9865 byte_82E29644 g_searchingHasEllipsis
+#9866 dword_82D8B8FC g_lobbyCancelBox
+#9867 unk00 voiceIcon
+#9868 unk04 name
+#9869 unk20 playerKey
+#9870 unk28 skillGames
+#9871 unk2C showsSkill
+#9872 unk2D isKnown
+#9873 unk30 team
+#9874 unk38 xuid
+#9875 unk40 hasGamercard
+#9876 unk41 hasColour
+#9877 unk42 hasCompleted
+#9878 unk43 isPlayer
+#9879 unk1C groupState
+#9880 unk20 wantsGroup
+#9881 unk24 hasFrames
+#9882 unk28 frames
+#9883 unk44 groupParent
+#9884 unk48 titleText
+#9885 unk4C focusScene
+#9886 unk50 rowCount
+#9887 unk54 isGroupSetUp
+#9888 unk5C statusGroup
+#9889 unk60 statusBubble
+#9890 unk64 teamChoiceMode
+#9891 unk68 completedIcon
+#9892 unk6C isInGame
+#9893 unk70 voiceIcon
+#9894 unk74 voiceSpeakingIcon
+#9895 unk78 muteIcon
+#9896 unk7C areMachinesReady
+#9897 unk7D isLoading
+#9898 unk7E needsRefill
+#9899 unk80 rows
+#9900 unk98 wasStatusPushed
+#9901 unk9A statusText
+#9902 unk209C statusLines
+
+== Vehicle rider entry
+#9903 unk00 blockKind
+#9904 unk04 rider
+#9905 unk08 seat
+#9906 unk0C -

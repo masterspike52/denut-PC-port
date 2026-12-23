@@ -1,0 +1,296 @@
+== Class82113C00::Blocks
+#3928 unk00 tint
+#3929 unk10 blocks
+#3930 unk210 tintTimeLeft
+== Class82113C00::Lines
+#3931 unk00 lines
+#3932 unkA0 shakeX
+#3933 unkA4 shakeY
+#3934 unkA8 lineCount
+#3935 unkAC drift
+== Class82113C00::Values
+#3936 unk00 blockValues
+#3937 unk220 lineValues
+#3938 unk2D0 corruptionKind
+== Class82113C00
+#3939 unk50 blockState
+#3940 unk270 lineState
+#3941 unk320 timeLeft
+#3942 unk324 elapsedTime
+#3943 unk328 staticTexture
+#3944 unk32C corruptionKind
+#3945 unk330 onlySlot
+#3946 unk334 endsWhenTold
+#3947 unk335 isStopped
+#3948 unk340 slotValues
+== Class82113A20
+#3949 Class82113A20 CirclingSpritesEffect
+#3950 unk50 followedEntity
+#3951 unk54 spriteTexture
+#3952 unk58 isStopped
+#3953 unk5C -
+#3954 unk60 fadeLevel
+#3955 unk64 circleAngle
+#3956 unk68 circleScale
+#3957 unk6C entityHeight
+#3958 unk70 slotValues
+== Class82113A20::Values
+#3959 unk00 position
+#3960 unk10 fadeLevel
+#3961 unk14 circleAngle
+== Class820017DC
+#3962 Class820017DC TightropeEffect
+#3963 unk50 ropeStart
+#3964 unk60 ropeEnd
+#3965 unk70 ropeTexture
+#3966 unk74 textureRepeat
+#3967 unk78 ropeLength
+#3968 unk7C wantsKick
+#3969 unk7D isSwayRising
+#3970 unk80 swayLevel
+#3971 unk88 sway
+#3972 unk8C bendError
+#3973 unk90 joints
+#3974 unkB0 jointVelocities
+#3975 unkC0 isStopped
+#3976 unkD0 ringCorners
+#3977 unk1D0 slotJoints
+== Class820017DC::Joint
+#3978 unk00 along
+#3979 unk04 height
+== Class820017DC::RingCorner
+#3980 unk00 offset
+#3981 unk10 normal
+== Class82113A3C
+#3982 Class82113A3C WispTrailEffect
+#3983 unk50 lastPosition
+#3984 unk60 followedEntity
+#3985 unk64 bankedTime
+#3986 unk68 lastNode
+#3987 unk6C wispTexture
+#3988 unk70 wisps
+#3989 unk1070 oldestWisp
+#3990 unk1074 nextWisp
+#3991 unk1078 isStopped
+#3992 unk1080 slotValues
+== Class82113A3C::Wisp
+#3993 unk00 pitches
+#3994 unk10 yaws
+#3995 unk20 position
+#3996 unk30 sourceNode
+#3997 unk34 timeLeft
+#3998 unk38 reach
+#3999 unk3C isNew
+== Class82113A3C::WispValues
+#4000 unk00 points
+#4001 unk40 textureOffset
+#4002 unk44 halfWidth
+#4003 unk48 alpha
+== Class82113A3C::SlotValues
+#4004 unk00 wisps
+#4005 unk1400 oldestWisp
+#4006 unk1404 nextWisp
+== Class82113A70
+#4007 Class82113A70 FlameParticlesEffect
+#4008 unk50 emitPosition
+#4009 unk60 emitVelocity
+#4010 unk70 emitDrift
+#4011 unk80 lightPosition
+#4012 unk90 particles
+#4013 unk1090 particleMotions
+#4014 unk2090 traceDirection
+#4015 unk20A0 wantsTrace
+#4016 unk20A1 isActive
+#4017 unk20A2 isStopped
+#4018 unk20A4 lightHandle
+#4019 unk20A8 firstSize
+#4020 unk20AC lastSize
+#4021 unk20B0 particleLife
+#4022 unk20B4 emissionTimeLeft
+#4023 unk20B8 emitSpeed
+#4024 unk20BC oldestParticle
+#4025 unk20C0 nextParticle
+#4026 unk20C4 bankedTime
+#4027 unk20C8 maxDistance
+#4028 unk20CC flameTexture
+#4029 unk20D0 slotValues
+== Class82113A70::Particle
+#4030 unk00 position
+#4031 unk10 angle
+#4032 unk14 timeLeft
+#4033 unk18 cutLife
+== Class82113A70::ParticleMotion
+#4034 unk00 velocity
+#4035 unk10 angularSpeed
+== Class82113A70::SlotValues
+#4036 unk0000 particles
+#4037 unk1000 oldestParticle
+#4038 unk1004 nextParticle
+== Class821139E8
+#4039 Class821139E8 ChargeUpEffect
+#4040 unk50 followedEntity
+#4041 unk54 ringTexture
+#4042 unk58 sparkTexture
+#4043 unk5C effectScale
+#4044 unk60 ringPhase
+#4045 unk64 fadeLevel
+#4046 unk68 sparkPhase
+#4047 unk6C isStopped
+#4048 unk70 sparks
+#4049 unk430 slotValues
+== Class821139E8::Spark
+#4050 unk00 angle
+#4051 unk04 lift
+#4052 unk08 phase
+== Class821139E8::Values
+#4053 unk00 ringPhase
+#4054 unk04 fadeLevel
+#4055 unk08 sparkPhase
+== Class82113B7C
+#4056 Class82113B7C PollenEffect
+#4057 unk50 pollenTexture
+#4058 unk54 particleCount
+#4059 unk58 boxSize
+#4060 unk5C -
+#4061 unk60 opacity
+#4062 unk64 driftSpeed
+#4063 unk68 blendMode
+#4064 unk6C -
+#4065 unk70 particles
+#4066 unk74 slotValues
+== Class82113B7C::Particle
+#4067 unk00 position
+#4068 unk10 velocity
+== Class82113B7C::Values
+#4069 unk00 isHidden
+#4070 unk04 frameTime
+== Class82001998
+#4071 Class82001998 ButterfliesEffect
+#4072 unk50 destination
+#4073 unk60 butterflies
+#4074 unk64 slotButterflies
+#4075 unk6C wingTexture
+#4076 unk70 butterflyCount
+#4077 unk74 butterflyScale
+#4078 unk78 waitTimeLeft
+#4079 unk7C destinationTimeLeft
+#4080 unk80 destinationsLeft
+#4081 unk84 state
+#4082 unk88 waitMin
+#4083 unk8C waitMax
+#4084 unk90 isDrawn
+== Class82001998::Particle
+#4085 unk00 position
+#4086 unk10 pitch
+#4087 unk14 yaw
+#4088 unk18 roll
+#4089 unk1C targetPitch
+#4090 unk20 targetYaw
+#4091 unk24 targetRoll
+#4092 unk28 wingPhase
+#4093 unk2C headingTimeLeft
+== Class82113DA4::Streak
+#4094 unk00 firstSine
+#4095 unk04 firstCosine
+#4096 unk08 secondSine
+#4097 unk0C secondCosine
+#4098 unk10 wideningShare
+#4099 unk14 phase
+#4100 unk18 colour
+== Class82113DA4::Funnel
+#4101 unk000 streaks
+#4102 unkC08 phaseSpeed
+#4103 unkC0C streakLength
+#4104 unkC10 radiusScale
+== Class82113DA4::Values
+#4105 unk000 streakPhases
+#4106 unk6E0 fade
+== Class82113DA4
+#4107 unk50 axis
+#4108 unk60 streakTexture
+#4109 unk64 funnelLength
+#4110 unk68 nearRadius
+#4111 unk6C widening
+#4112 unk70 stopMode
+#4113 unk74 blowsOut
+#4114 unk78 fade
+#4115 unk7C fadeOutTime
+#4116 unk80 funnels
+#4117 unk30D0 slotValues
+== Class82113DDC
+#4118 Class82113DDC ZapperEffect
+#4119 unk50 bolts
+#4120 unk950 targetCentre
+#4121 unk960 fromEntity
+#4122 unk964 toEntity
+#4123 unk968 boltCount
+#4124 unk96C boltTexture
+#4125 unk970 fade
+#4126 unk974 isStopped
+#4127 unk980 slotValues
+== Class82113DDC::Bolt
+#4128 unk00 points
+== Class82113DDC::Values
+#4129 unk000 bolts
+#4130 unk900 textureScroll
+#4131 unk904 fade
+== Class82001814::Values
+#4132 unk00 position
+#4133 unk10 rotation
+// Read by the message's viewport slot, though the comment calls it a pass.
+#4134 unk20 drawsInSlot
+#4135 unk24 cylinderRadius
+#4136 unk28 wallHeight
+#4137 unk2C flickeredAlpha
+#4138 unk30 textureScrolls
+#4139 unk40 boxSize
+#4140 unk50 boxYaw
+== Class82001814
+#4141 unk50 rotation
+#4142 unk60 polygonCorners
+#4143 unk460 wallColour
+#4144 unk470 topRimColour
+#4145 unk480 boxSize
+#4146 unk490 boxYaw
+#4147 unk494 cornerCount
+#4148 unk498 cylinderRadius
+#4149 unk49C wallHeight
+#4150 unk4A0 alpha
+#4151 unk4A4 flickeredAlpha
+#4152 unk4A8 wallTexture
+#4153 unk4AC rimTexture
+#4154 unk4B0 depthBelowBase
+#4155 unk4B4 textureScrolls
+#4156 unk4C4 shapeKind
+#4157 unk4C8 drawsInFirstSlot
+#4158 unk4C9 drawsInSecondSlot
+#4159 unk4CA isStopped
+#4160 unk4D0 slotValues
+== Struct824A0910_Entry
+#4161 Struct824A0910_Entry ModelDrawEntry
+#4162 unk00 transform
+#4163 unk40 model
+#4164 unk44 bone
+#4165 unk48 -
+#4166 unk4C valueIndex
+#4167 unk50 indexValue
+== Class82113A8C
+#4168 Class82113A8C EntityGenerateEffect
+#4169 unk50 squareTimes
+#4170 unkC90 entityTexture
+#4171 unkC94 elapsedTime
+#4172 unkC98 isTextureDrawn
+#4173 unkC9C isDone
+#4174 unkCA0 madeEntity
+#4175 unkCA4 madeVehicle
+#4176 unkCA8 goingCount
+#4177 unkCAC partLeft
+#4178 unkCB0 duration
+#4179 unkCB4 squareDuration
+#4180 unkCB8 waitTimeLeft
+#4181 unkCBC areTimesMade
+#4182 unkCC0 rowSpread
+#4183 unkCC4 isEntityInScene
+#4184 unkCC8 centresOnBone
+#4185 unkCCC riseHeight
+#4186 unkCD0 slotValues

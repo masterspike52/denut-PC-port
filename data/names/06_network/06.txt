@@ -1,0 +1,335 @@
+== Struct82261A88_10
+#11187 Struct82261A88_10 PlayerRewind
+#11188 unk00 list
+#11189 unk04 maxChunks
+#11190 unk08 isActive
+#11191 unk09 isPlaying
+#11192 unk0C chunks
+#11193 unk30 lastPlayed
+#11194 unkA0 framesPlayed
+#11195 unkA4 speed
+#11196 unkA8 nextFlags
+#11197 unkAC playedFlags
+#11198 unkB0 soundPlays
+#11199 unkB4 sound
+#11200 unkC0 rideLink
+#11201 unkCC playerLink
+#11202 unkD8 playerSlot
+
+== Struct82261A88
+#11203 unk00 playbackCue
+#11204 unk10 entries
+
+== src/game/replays.cpp|AlbumSceneParams
+#11205 unk00 onClose
+#11206 unk04 closeContext
+#11207 unk08 picksSaveSlot
+#11208 unk0C pickedEntry
+
+== globals of src/game/replays.cpp
+#11209 dword_82E10558 g_replaysClass
+#11210 dword_82E10554 g_replaysBaseClass
+#11211 dword_82E10560 g_replaysAlbumClass
+#11212 dword_82E1055C g_replaysAlbumBaseClass
+#11213 dword_82E10570 g_replaysUploadClass
+#11214 dword_82E1056C g_replaysUploadBaseClass
+#11215 dword_82E10568 g_replaysFriendsClass
+#11216 dword_82E10564 g_replaysFriendsBaseClass
+
+== UsesStr_replays
+#11217 unk slotSelectMode
+
+== Replays_SetSlotSelectMode
+#11218 unk slotSelectMode
+
+== Replays_UpdateAlbumPrompts
+#11219 unk slotSelectMode
+
+== ReplayAlbumItem
+#11220 unk00 entry
+#11221 unk04 thumbnailSize
+#11222 unk08 thumbnailData
+#11223 unk0C thumbnail
+#11224 unk10 date
+#11225 unk20 title
+#11226 unk122 isOwnReplay
+#11227 unk123 isGameReplay
+#11228 unk124 gameAsset
+#11229 unk128 result
+#11230 unk12C rating
+#11231 unk130 list
+#11232 unk134 isCorrupt
+#11233 unk138 thumbnailMade
+#11234 unk13C infoLoadState
+#11235 unk140 thumbnailLoadState
+
+== Replays_Album
+#11236 unk20 savedCount
+#11237 unk24 filledCount
+#11238 unk28 itemCount
+#11239 unk2C pageStart
+#11240 unk30 loadsInFlight
+#11241 unk34 thumbnailsPending
+#11242 unk38 thumbnailsRequested
+#11243 unk3C items
+#11244 unk40 album
+#11245 unk44 corruptTexture
+#11246 unk48 onPlaybackEnd
+#11247 unk4C playbackEndContext
+#11248 unk50 onPlayFailed
+#11249 unk54 playFailedContext
+#11250 unk58 isLoadingReplay
+#11251 unk5C replayAsset
+
+== ReplayFriendsItem
+#11252 unk00 entry
+#11253 unk04 thumbnailData
+#11254 unk08 thumbnail
+#11255 unk0C isCorrupt
+#11256 unk10 thumbnailMade
+#11257 unk18 date
+#11258 unk28 isDownloaded
+#11259 unk2C list
+#11260 unk30 senderXuid
+
+== Replays_Friends
+#11261 unk20 totalCount
+#11262 unk24 listedCount
+#11263 unk28 itemCount
+#11264 unk2C pageStart
+#11265 unk30 restartsList
+#11266 unk34 firstRequested
+#11267 unk38 pageListed
+#11268 unk3C listingFailed
+#11269 unk40 textsDirty
+#11270 unk44 downloadFailed
+#11271 unk48 replayPlayed
+#11272 unk4C items
+#11273 unk50 album
+#11274 unk54 share
+#11275 unk58 uploadList
+#11276 unk5C userIndex
+#11277 unk60 downloadedIcon
+#11278 unk64 downloadedItem
+#11279 unk68 downloadingItem
+#11280 unk6C deletingItem
+#11281 unk70 savingEntry
+#11282 unk74 saveError
+#11283 unk78 itemFilled
+#11284 unk7C locText
+#11285 unk80 corruptTexture
+
+== Replays_Upload
+#11286 unk28 itemCount
+#11287 unk2C userIndex
+#11288 unk30 friendNames
+#11289 unk34 friendXuids
+#11290 unk38 friendCount
+#11291 unk3C locText
+
+== Replays
+#11292 unkC0 titleText
+#11293 unkC4 subtitleText
+#11294 unkC8 secondSubtitleText
+#11295 unkCC showGamerCardText
+#11296 unkD0 backButton
+#11297 unkD4 xButton
+#11298 unkD8 yButton
+#11299 unkDC myReplaysButton
+#11300 unkE0 friendsReplaysButton
+#11301 unkE4 rBumper
+#11302 unkE8 myReplaysIcon
+#11303 unkEC friendsReplaysIcon
+#11304 unkF0 rBumperIcon
+#11305 unkF4 replayAlbumElement
+#11306 unkF8 replayUploadElement
+#11307 unkFC friendsReplaysElement
+#11308 unk100 replayAlbum
+#11309 unk104 uploadList
+#11310 unk108 friendsList
+#11311 unk10C sentEntry
+#11312 unk110 friendsReplayCount
+#11313 unk114 refreshAlbumLabels
+#11314 unk118 refreshFriendsLabels
+#11315 unk11C state
+#11316 unk120 slotSelectMode
+#11317 unk124 isChangingState
+#11318 unk128 holdsUiPause // group 13 names dword_82E19A68 g_uiPauseHolds
+#11319 unk12C locText
+#11320 unk150 buttonBarScene
+#11321 unk154 buttonBarKind
+#11322 unk160 recipientXuid
+#11323 unk168 recipientName
+#11324 unk178 sentTitle
+#11325 unk1F8 onClose
+#11326 unk1FC closeContext
+#11327 unk200 picksSaveSlot
+#11328 unk204 pickedEntry
+#11329 unk208 keyboardText
+#11330 unk408 verifyTextLength
+#11331 unk40A verifyText
+#11332 unk410 verifyResponse
+#11333 unk414 verifyResponseSize
+#11334 unk418 verifyOverlapped
+#11335 unk434 isVerifying
+
+== globals of src/game/session.cpp
+#11336 dword_82DE9170 g_sponsorStorageBoxIds // the "sponsor, change the device" boxes, by the sponsor's pad
+#11337 dword_82E18230 g_storageBoxesReady // set once the storage box ids are made -1
+#11338 dword_82E19A64 g_firstPlayerPad
+#11339 dword_82D8BB18 g_startMatchMessageBoxId
+
+== Session
+#11340 unk00 playerIndices // the lobby or level index each profile was given
+#11341 unk20 retiredPlayerIndices
+#11342 unk60 wasSignedOut // the profile's isSignedOut when it was added
+#11343 unk68 releasedPlayers
+#11344 unk88 playerCount
+#11345 unk8C humanPlayerCount // the AI players only raise unk88
+#11346 unk90 leavingPad
+#11347 unkB5 playersChanged
+#11348 unkB6 hasFirstPlayer
+#11349 unkB8 signInPad
+#11350 unkC1 joinBoxOpen
+#11351 unkC4 joinBoxPad
+#11352 unkC8 joinBoxScene
+#11353 unkCC confirmedSlotPad
+#11354 unkD0 confirmedKazooiePad
+#11355 unkD4 joinConfirmed
+#11356 unkD5 onlineSignInShown
+#11357 unkD6 lostLocalProfile
+#11358 unkD8 promptedPlayers
+#11359 unkE8 banjoProfile
+#11360 unkEC kazooieProfile
+
+== XUserStatsSpec
+#11361 unk00 viewId
+#11362 unk04 columnCount
+#11363 unk08 columnIds
+
+== XUserData
+#11364 unk00 type
+#11365 unk08 payload
+
+== XUserStatsColumn
+#11366 unk00 columnId
+#11367 unk08 columnValue
+
+== XUserStatsRow
+#11368 unk00 xuid
+#11369 unk08 rank
+#11370 unk10 rating
+#11371 unk18 gamertag
+#11372 unk28 columnCount
+#11373 unk2C columns
+
+== XUserStatsView
+#11374 unk00 viewId
+#11375 unk04 totalRows
+#11376 unk08 rowCount
+#11377 unk0C rows
+
+== XUserStatsReadResults
+#11378 unk00 viewCount
+#11379 unk04 views
+
+== Class82166D00
+#11380 unk04 specCount
+#11381 unk08 specCapacity
+#11382 unk0C titleId
+#11383 unk10 currentChunk
+#11384 unk14 specList // vf7 has a local "specs" beside it
+#11385 unk18 results
+#11386 unk1C chunkCount
+#11387 unk20 error
+#11388 unk24 resultSizes
+#11389 unk28 overlapped
+#11390 unk44 state
+#11391 unk48 allocate
+#11392 unk4C deallocate
+#11393 unk50 onFinished // not "callback": vf2 assigns its own callback and context to these
+#11394 unk54 finishedContext
+
+== Class82166D20
+#11395 Class82166D20 StatsReadByXuids
+#11396 unk58 xuidCount
+#11397 unk60 xuids
+
+== Class82166D40
+#11398 Class82166D40 StatsEnumerateTask
+#11399 unk58 rowCount
+#11400 unk5C enumerators
+
+== Class82166D60
+#11401 Class82166D60 StatsReadAroundXuid
+#11402 unk60 xuid
+
+== Class82166D80
+#11403 Class82166D80 StatsReadFromRank
+#11404 unk60 startRank
+
+== globals of src/game/vehicle_join.cpp
+#11405 unk_82DA1EB0 kTurnUpAxes
+
+== DamagedBlock
+#11406 unk00 block
+#11407 unk04 distanceSq
+#11408 unk10 offset
+#11409 unk20 cell
+#11410 unk30 direction
+#11411 unk40 isNewHit
+
+== VehicleMessageInt, whose meaning is each message's own
+#11412 unk04 -
+
+== VehicleMessageFloat, likewise
+#11413 unk04 -
+
+== VehicleMessageEntity
+#11414 unk04 entity
+#11415 unk08 handled
+
+== VehicleMessageConnectedVehicle
+#11416 unk04 vehicle
+#11417 unk08 block
+
+== VehicleMessageFindUpVector
+#11418 unk04 hasUpVector
+#11419 unk10 upVector
+#11420 unk20 prefersZAxis // doubles the score of turning about z
+
+== VehicleMessageInteractive
+#11421 unk04 asker
+#11422 unk08 freeContainerCount
+#11423 unk0C blockCount
+
+== VehicleMessageFxOverrides, as WorldMessageCheckCollisionFxOverrides
+#11424 unk04 isScrape
+#11425 unk08 isStrong
+#11426 unk10 overridesOwn
+#11427 unk14 playOwn
+#11428 unk18 overridesOther
+#11429 unk1C playOther
+
+== VehicleMessageEnterVehicle
+#11430 unk04 vehicle
+#11431 unk08 seat
+#11432 unk0C entersAtOnce
+
+== VehicleMessageImpact
+#11433 unk10 impact
+#11434 unk20 side
+#11435 unk24 vehicle
+#11436 unk28 hitEntity
+
+== VehicleMessageCollision
+#11437 unk04 strength
+#11438 unk08 side
+
+== VehicleMessageContact
+#11439 unk04 contact
+
+== VehicleMessageSurface
+#11440 unk04 surface
+#11441 unk08 flags
+#11442 unk0C skid

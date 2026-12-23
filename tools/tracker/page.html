@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>denut Decomp Tracker</title>
+<meta name="claude:search" content="A progress tracker for decompiling a game into a native PC port. Every function of the game is a block in a large treemap on a deep blueprint-blue ground, sized by its bytes and coloured gold when decompiled, and blue or teal for code not started or replaced by native libraries. Search, filter by status, hover for details and click a group to zoom in; a list shows the functions next in line.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b2240;--panel:#10305a;--ink:#f1f5fb;--muted:#a8bcd6;--line:#2b5180;
+  --decompiled:#ffc72c;--todo:#3e6699;--unreferenced:#1c3a61;--library:#38a3a5;--compiler:#1f5c66}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1400px;margin:0 auto}
+h1{font:400 clamp(34px,5vw,52px)/1.05 "Lilita One",system-ui,sans-serif;margin:0;letter-spacing:.01em}
+h2{font:400 26px/1.1 "Lilita One",system-ui,sans-serif;margin:0 0 12px}
+p{margin:0}
+.sub{color:var(--muted);margin-top:8px}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px 40px;align-items:end}
+.big{font:400 clamp(64px,11vw,128px)/.9 "Lilita One",system-ui,sans-serif;color:var(--decompiled)}
+.big small{font-size:.38em;color:var(--ink);margin-left:6px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 20px}
+.fig b{display:block;font:400 30px/1.1 "Lilita One",system-ui,sans-serif}
+.fig span{color:var(--muted);font-size:14px}
+.bar{display:flex;height:18px;border-radius:9px;overflow:hidden;background:var(--unreferenced);margin-top:22px}
+.bar i{display:block;height:100%}
+.tools{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:12px}
+input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px;width:min(320px,100%)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--decompiled);outline-offset:2px}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:6px 12px;cursor:pointer}
+.legend{display:flex;flex-wrap:wrap;gap:8px}
+.legend button{display:flex;gap:8px;align-items:center;font-size:14px}
+.legend button[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.sw{width:14px;height:14px;border-radius:3px;flex:none}
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;color:var(--muted)}
+.crumbs button{min-height:36px;padding:4px 10px;font-size:14px}
+#map{display:block;width:100%;height:clamp(420px,72vh,940px);border-radius:12px;background:var(--panel);cursor:zoom-in}
+.hint{color:var(--muted);font-size:14px;margin-top:8px}
+#tip{position:fixed;z-index:5;pointer-events:none;background:#06162b;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;max-width:360px;display:none;box-shadow:0 8px 24px #0008}
+#tip b{display:block;font-size:15px;word-break:break-all}
+#tip span{color:var(--muted)}
+.low{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px}
+.scroll{overflow:auto;max-height:460px;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 12px;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--panel);font-weight:800}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+code{font:13px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.hist{display:grid;gap:8px}
+.hrow{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px}
+.hrow .t{color:var(--muted)}
+.hrow .track{height:12px;background:var(--unreferenced);border-radius:6px;overflow:hidden}
+.hrow .track i{display:block;height:100%;background:var(--decompiled)}
+#status{color:var(--muted)}
+@media(max-width:820px){.top,.low{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>denut decomp tracker</h1>
+      <p class="sub" id="status">Loading the functions...</p>
+      <div class="big" id="pct">&nbsp;</div>
+      <p class="sub">of the game's own code is decompiled into the x64 port, counted in bytes.</p>
+    </div>
+    <div>
+      <div class="figs" id="figs"></div>
+      <div class="bar" id="bar"></div>
+    </div>
+  </div>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+  <div class="tools">
+    <input id="q" type="search" placeholder="Search a name or address" aria-label="Search functions" autocomplete="off">
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="crumbs" id="crumbs"></div>
+  <canvas id="map" aria-label="Treemap of every function, coloured by status"></canvas>
+  <p class="hint">Blocks are sized by bytes and grouped by name. Click a group to zoom in; right-click or Escape zooms out.</p>
+</div></main>
+
+<section class="band" style="padding-top:0"><div class="wrap low">
+  <div>
+    <h2>Next up</h2>
+    <p class="sub" style="margin:-4px 0 12px" id="nextsub"></p>
+    <div class="scroll"><table><thead><tr><th>Function</th><th>Address</th><th>Bytes</th></tr></thead><tbody id="next"></tbody></table></div>
+  </div>
+  <div>
+    <h2>History</h2>
+    <div class="hist" id="hist"></div>
+  </div>
+</div></section>
+
+<div id="tip"></div>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const hex = a => a.toString(16).toUpperCase().padStart(8, "0");
+const fmt = n => n.toLocaleString("en-US");
+const css = getComputedStyle(document.documentElement);
+const cv = $("#map"), ctx = cv.getContext("2d"), tip = $("#tip");
+let D, F, colors = [], hidden = new Set(), query = "", path = [], hits = [], zones = [], tree, queued = false;
+
+const share = (n, of) => of ? (100 * n / of) : 0;
+
+function start(data) {
+  D = data; F = D.f;
+  colors = D.statuses.map(s => css.getPropertyValue("--" + s).trim());
+  build(); summary(); legend(); nextUp(); history(); redraw();
+}
+
+function build() {
+  const tops = D.tops.map(name => ({name, kids: []}));
+  const groups = D.groups.map(([t, name]) => { const g = {name, fns: [], top: tops[t]}; tops[t].kids.push(g); return g; });
+  F.forEach((row, i) => groups[row[3]].fns.push(i));
+  tree = {name: "All", kids: tops};
+}
+
+function summary() {
+  const T = D.totals, game = D.game.reduce((s, k) => s + T[k].bytes, 0);
+  const pct = share(T.decompiled.bytes, game);
+  $("#pct").innerHTML = (pct < 10 ? pct.toFixed(2) : pct.toFixed(1)) + "<small>%</small>";
+  $("#status").textContent = "Updated " + D.generated + ". " + fmt(F.length) + " functions in the TU3 executable.";
+  const figs = [["decompiled", "decompiled"], ["todo", "not started"], ["unreferenced", "never referenced"], ["library", "library, replaced natively"]];
+  $("#figs").innerHTML = figs.map(([k, t]) => `<div class="fig"><b style="color:var(--${k === "unreferenced" ? "muted" : k})">${fmt(T[k].functions)}</b><span>${t}</span></div>`).join("");
+  $("#bar").innerHTML = D.game.map(k => `<i title="${esc(D.labels[k])}" style="width:${share(T[k].bytes, game)}%;background:var(--${k})"></i>`).join("");
+}
+
+function legend() {
+  $("#legend").innerHTML = D.statuses.map((s, i) => `<button type="button" id="lg-${s}" data-i="${i}" aria-pressed="true"><span class="sw" style="background:var(--${s})"></span>${esc(D.labels[s])}</button>`).join("");
+  $("#legend").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const i = +b.dataset.i;
+    hidden.has(i) ? hidden.delete(i) : hidden.add(i);
+    b.setAttribute("aria-pressed", String(!hidden.has(i)));
+    redraw();
+  });
+}
+
+function nextUp() {
+  const rows = F.filter(r => D.statuses[r[2]] === "todo");
+  $("#nextsub").textContent = rows.length ? fmt(rows.length) + " functions not started yet, in the order of the executable." : "Nothing left: every function of the game is decompiled.";
+  $("#next").innerHTML = rows.map(r => `<tr><td>${esc(r[4])}</td><td><code>${hex(r[0])}</code></td><td class="n">${fmt(r[1])}</td></tr>`).join("");
+}
+
+function history() {
+  const H = D.history || [], all = F.length - D.totals.library.functions - D.totals.compiler.functions;
+  if (!H.length) { $("#hist").innerHTML = '<p class="sub">No snapshots yet.</p>'; return; }
+  $("#hist").innerHTML = H.slice(-14).reverse().map(h => {
+    const n = h.counts.decompiled[0];
+    return `<div class="hrow"><span class="t">${esc(h.time)}</span><div><div class="track"><i style="width:${Math.max(share(n, all), .4)}%"></i></div>${h.label ? `<span class="t">${esc(h.label)}</span>` : ""}</div><span>${fmt(n)}</span></div>`;
+  }).join("");
+}
+
+function visible(i) {
+  const r = F[i];
+  if (hidden.has(r[2])) return false;
+  if (!query) return true;
+  return r[4].toLowerCase().includes(query) || hex(r[0]).toLowerCase().includes(query);
+}
+
+function measure(n) {
+  if (n.fns) {
+    n.vis = n.fns.filter(visible).sort((a, b) => F[b][1] - F[a][1]);
+    return n.v = n.vis.reduce((s, i) => s + Math.max(F[i][1], 4), 0);
+  }
+  let v = 0;
+  for (const k of n.kids) v += measure(k);
+  n.live = n.kids.filter(k => k.v > 0).sort((a, b) => b.v - a.v);
+  return n.v = v;
+}
+
+function squarify(v, x, y, w, h) {
+  const n = v.length, out = new Array(n);
+  let s = 0; for (const a of v) s += a;
+  if (!s || w <= 0 || h <= 0) return out;
+  const k = w * h / s;
+  let i = 0;
+  while (i < n) {
+    const side = Math.min(w, h);
+    let j = i, sum = 0, best = Infinity;
+    while (j < n) {
+      const a = v[j] * k, ns = sum + a;
+      const worst = Math.max(side * side * v[i] * k / (ns * ns), (ns * ns) / (side * side * a));
+      if (worst > best) break;
+      best = worst; sum = ns; j++;
+    }
+    const thick = sum / side;
+    let off = 0;
+    for (let t = i; t < j; t++) {
+      const len = v[t] * k / thick;
+      out[t] = w >= h ? [x, y + off, thick, len] : [x + off, y, len, thick];
+      off += len;
+    }
+    if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
+    i = j;
+  }
+  return out;
+}
+
+function layout(n, x, y, w, h, depth) {
+  if (n.fns) {
+    const r = squarify(n.vis.map(i => Math.max(F[i][1], 4)), x, y, w, h);
+    n.vis.forEach((i, t) => cell(i, r[t]));
+    return;
+  }
+  const r = squarify(n.live.map(k => k.v), x, y, w, h);
+  n.live.forEach((k, t) => {
+    const [a, b, c, e] = r[t];
+    if (depth === 0) zones.push([a, b, c, e, k]);
+    const framed = c > 64 && e > 44;
+    if (framed) {
+      label(k.name, a + 6, b + 14, c - 12);
+      layout(k, a + 3, b + 20, c - 6, e - 23, depth + 1);
+      ctx.strokeStyle = colors.line; ctx.lineWidth = depth === 0 ? 2 : 1;
+      ctx.strokeRect(a + .5, b + .5, c - 1, e - 1);
+    } else {
+      layout(k, a, b, c, e, depth + 1);
+    }
+  });
+}
+
+function label(text, x, y, max) {
+  ctx.font = '600 13px "Nunito Sans", system-ui, sans-serif';
+  if (ctx.measureText(text).width > max) {
+    while (text.length > 1 && ctx.measureText(text + "…").width > max) text = text.slice(0, -1);
+    if (text.length <= 1) return;
+    text += "…";
+  }
+  ctx.fillStyle = colors.muted; ctx.fillText(text, x, y);
+}
+
+function cell(i, r) {
+  if (!r) return;
+  const [x, y, w, h] = r;
+  ctx.fillStyle = colors[F[i][2]];
+  if (w >= 3 && h >= 3) ctx.fillRect(x + .5, y + .5, w - 1, h - 1); else ctx.fillRect(x, y, w, h);
+  hits.push(x, y, w, h, i);
+}
+
+function current() { return path.length ? path[path.length - 1] : tree; }
+
+function draw() {
+  queued = false;
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  colors.line = css.getPropertyValue("--line").trim();
+  colors.muted = css.getPropertyValue("--muted").trim();
+  ctx.fillStyle = css.getPropertyValue("--panel").trim(); ctx.fillRect(0, 0, w, h);
+  hits = []; zones = [];
+  const node = current();
+  measure(node);
+  if (!node.v) { label("Nothing matches.", 16, 28, w - 32); }
+  else if (node.fns) layout({kids: [node], live: [node]}, 0, 0, w, h, 0);
+  else layout(node, 0, 0, w, h, 0);
+  crumbs();
+}
+function redraw() { if (!queued) { queued = true; requestAnimationFrame(draw); } }
+
+function crumbs() {
+  const items = [tree, ...path];
+  $("#crumbs").innerHTML = items.map((n, i) => `<button type="button" data-i="${i}"${i === items.length - 1 ? ' aria-current="true"' : ""}>${esc(n.name)}</button>`).join("<span>›</span>");
+}
+$("#crumbs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  path = path.slice(0, +b.dataset.i); redraw();
+});
+
+function at(x, y) {
+  for (let t = hits.length - 5; t >= 0; t -= 5)
+    if (x >= hits[t] && x < hits[t] + hits[t + 2] && y >= hits[t + 1] && y < hits[t + 1] + hits[t + 3]) return hits[t + 4];
+  return -1;
+}
+function zoneAt(x, y) {
+  for (const z of zones) if (x >= z[0] && x < z[0] + z[2] && y >= z[1] && y < z[1] + z[3]) return z[4];
+  return null;
+}
+function local(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+cv.addEventListener("mousemove", e => {
+  const [x, y] = local(e), i = at(x, y);
+  if (i < 0) { tip.style.display = "none"; return; }
+  const r = F[i], g = D.groups[r[3]];
+  tip.innerHTML = `<b>${esc(r[4])}</b><span>${hex(r[0])} · ${fmt(r[1])} bytes</span><br>${esc(D.labels[D.statuses[r[2]]])}<br><span>${esc(D.tops[g[0]])} › ${esc(g[1])}</span>${r[5] ? "<br><span>" + r[5].map(esc).join("<br>") + "</span>" : ""}`;
+  tip.style.display = "block";
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tw - 8) + "px";
+  tip.style.top = (e.clientY + 14 + th > innerHeight ? e.clientY - th - 10 : e.clientY + 14) + "px";
+});
+cv.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+cv.addEventListener("click", e => {
+  const node = current(); if (node.fns) return;
+  const z = zoneAt(...local(e)); if (z) { path.push(z); tip.style.display = "none"; redraw(); }
+});
+const out = () => { if (path.length) { path.pop(); redraw(); } };
+cv.addEventListener("contextmenu", e => { e.preventDefault(); out(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.activeElement !== $("#q")) out(); });
+
+let typing;
+$("#q").addEventListener("input", e => {
+  clearTimeout(typing);
+  typing = setTimeout(() => { query = e.target.value.trim().toLowerCase().replace(/^0x/, ""); redraw(); }, 160);
+});
+
+const ro = new ResizeObserver(() => { if (D) redraw(); });
+ro.observe(cv);
+
+const inline = $("#data").textContent.trim();
+if (inline) start(JSON.parse(inline));
+else fetch("tracker_data.json", {cache: "no-cache"}).then(async r => {
+  const reader = r.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    $("#status").textContent = "Loading the functions... " + (got / 1048576).toFixed(1) + " MB";
+  }
+  start(JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer())));
+}).catch(err => { $("#status").textContent = "The functions couldn't be loaded: " + err.message; });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,237 @@
+== EntityAC8, an entity's actorBody. Names shared with ActorBodyParams (08_actors/01) are the same there
+#13719 unk30 entity
+#13720 unk34 ignoresRootMotion
+#13721 unk35 hasAnimationSuffix
+#13722 unk36 animationSuffix
+#13723 unk50 facedPosition
+#13724 unk60 eventParticles
+#13725 unk64 underwaterEventParticles
+#13726 unk6C knockedDownCount
+#13727 unk6D attackingCount
+#13728 unk6E stunnedCount
+#13729 unk6F -
+#13730 unk70 targetFlags
+#13731 unk74 hasTargetBox
+#13732 unk78 noAttackTime
+#13733 unk80 reachPastRadius
+#13734 unk84 -
+#13735 unk88 -
+#13736 unk8C attackDamageRow
+#13737 unk90 currentAttack
+
+// camera
+#13738 unkA0 cameraMode
+#13739 unkA4 previousCameraMode
+#13740 unkA8 cameraModeOverride
+#13741 unkAC placesCamera
+#13742 unkB0 cameraPosition
+#13743 unkC0 cameraRotation
+#13744 unkD0 cameraJumps
+#13745 unkD4 releasesCamera
+#13746 unkD8 firstPersonCamera
+
+#13747 unkE0 dizzyEffectTexture
+#13748 unkE4 dizzyEffect
+#13749 unkE8 -
+
+// health
+#13750 unkEC health
+#13751 unkF0 maxHealth
+#13752 unkF4 regeneratesHealth
+#13753 unkF8 regenerationDelay
+#13754 unkFC regenerationTime
+#13755 unk100 isRecovering
+#13756 unk104 holdsRegeneration
+#13757 unk108 regeneratesFaster
+
+// flags, and what it touches
+#13758 unk110 flagCount
+#13759 unk114 flagByteCount
+#13760 unk118 flags
+#13761 unk11C flagBytes
+#13762 unk12C lastFloorPosition
+#13763 unk138 slideTime
+#13764 unk140 contacts
+
+// knock-downs
+#13765 unk340 knockDownVelocity
+#13766 unk350 medium
+#13767 unk354 knockDownCount
+#13768 unk356 knockDownsInARow
+#13769 unk358 recentHitCount
+#13770 unk35C recentHitTime
+#13771 unk360 -
+#13772 unk364 dizzyTime
+#13773 unk36C lieTime
+
+// ledge
+#13774 unk370 ledgePoint
+#13775 unk380 ledgeNormal
+#13776 unk390 ledgeEdge
+#13777 unk3A0 ledgeFound
+#13778 unk3A4 ledgeBody
+
+#13779 unk3B0 impactSurface
+#13780 unk3B4 noCollisionCount
+#13781 unk3C0 -
+#13782 unk3D0 -
+#13783 unk3D2 -
+#13784 unk3E0 checksDeepWater
+#13785 unk3E1 waterWatchCount
+#13786 unk3E2 isUnderwater
+#13787 unk3E4 deepWaterDepth
+#13788 unk3E8 floatDepth
+#13789 unk3EC damageEffectsShown
+#13790 unk3F0 wantsDamageEffects
+
+// freezing
+#13791 unk3F4 freezeTimeLeft
+#13792 unk3F8 frozenTimeLeft
+#13793 unk3FC thawSpeed
+#13794 unk400 thawTimeLeft
+#13795 unk404 buddyRestartsAfterThaw
+#13796 unk408 frozenEffect
+#13797 unk40C freezePhase
+#13798 unk410 animationSpeedBefore
+#13799 unk420 invulnerableReleaseDelay
+#13800 unk424 invulnerableCounts
+
+// the last hit
+#13801 unk430 hitPush
+#13802 unk440 hitReactions
+#13803 unk444 attacker
+#13804 unk448 attackingActor
+#13805 unk44C blamedEntity
+#13806 unk450 flipper
+#13807 unk454 -
+#13808 unk455 dyingSent
+#13809 unk458 hitKind
+#13810 unk45C damageTaken
+#13811 unk460 attackPoints
+#13812 unk464 attackPointHits
+
+// input: whether each stick goes by the camera, and what keeps the pad out
+#13813 unk468 leftStickByCamera
+#13814 unk469 rightStickByCamera
+#13815 unk46A noInputCount
+#13816 unk46B noInputThisStep
+
+// movement
+#13817 unk46C targetVelocity
+#13818 unk478 groundVelocity
+#13819 unk484 move
+#13820 unk488 gravityScale
+#13821 unk48C minVelocityY
+#13822 unk490 baseRunSpeed
+#13823 unk494 runSpeed
+#13824 unk498 speedScale
+#13825 unk49C speedLimitScale
+#13826 unk4A0 carrySpeedScale
+#13827 unk4A4 flySpeed
+#13828 unk4A8 swimSpeed
+#13829 unk4AC surfaceSwimSpeed
+#13830 unk4B0 velocityGainBefore
+#13831 unk4B4 maxAccelerationBefore
+#13832 unk4B8 velocityGain
+#13833 unk4BC maxAcceleration
+#13834 unk4C0 accelerationPushCount
+#13835 unk4C4 rootMotionAngles
+#13836 unk4D0 velocityHistory
+#13837 unk604 lastMovement
+#13838 unk610 stoodStill
+#13839 unk614 turnRecords
+#13840 unk65C turnRecordIndex
+#13841 unk65E turnsByRecords
+
+// states
+#13842 unk660 states
+#13843 unk668 stateEntry
+#13844 unk66C stateObject
+#13845 unk670 state
+#13846 unk674 insertState
+#13847 unk678 startState
+#13848 unk67C airStartState
+#13849 unk680 waterStartState
+#13850 unk684 bodyMode
+#13851 unk688 previousBodyMode
+#13852 unk68C wantedBasis
+#13853 unk690 isTilted
+#13854 unk691 awaitsSafeChange
+#13855 unk692 isChangingState
+#13856 unk694 holdsCounters
+#13857 unk695 counterHoldCount
+#13858 unk698 counterHoldTimeLeft
+#13859 unk69C counterHoldTime
+
+#13860 unk6A0 floorSurface
+#13861 unk6A4 floorFlags
+#13862 unk6A8 -
+#13863 unk6AC fxObjectType
+#13864 unk6B8 timersRun
+#13865 unk6BC abilityDelays
+#13866 unk6DC noInputTime
+#13867 unk6E0 spinAxis
+#13868 unk6EC spinBone
+#13869 unk6F0 spinSpeed
+#13870 unk6F4 spinAngle
+
+// physics
+#13871 unk6F8 capsule
+#13872 unk6FC isUnpushed
+#13873 unk700 wasUnpushed
+#13874 unk704 mover
+#13875 unk708 physicsKind
+#13876 unk709 sizeKind
+#13877 unk70C height
+#13878 unk710 radius
+#13879 unk714 scaleVariation
+#13880 unk718 effectRadiusScale
+#13881 unk71C -
+#13882 unk720 -
+
+// sliding
+#13883 unk730 noSlideCount
+#13884 unk734 slideRestarted
+#13885 unk738 -
+#13886 unk73C slideAmount
+
+// pole, slide effects, tightrope
+#13887 unk740 climbPole
+#13888 unk744 climbPoleHeight
+#13889 unk748 climbPoleReachUp
+#13890 unk74C slideEffects
+#13891 unk7B4 slideEffectsRun
+#13892 unk7B8 slideCalloutDelay
+#13893 unk7BC tightrope
+#13894 unk7C0 alongTightrope
+#13895 unk7C4 jumpedOntoTightrope
+#13896 unk7C8 tracksFallStart
+#13897 unk7CC fallStartPosition
+
+#13898 unk7D8 contactHitDelay
+#13899 unk7DC ignoresContactHits
+#13900 unk7E0 lastContactHitKind
+#13901 unk7E4 hasJumpGoal
+#13902 unk7E8 jumpGoal
+
+// picking up, and the vehicle it rides
+#13903 unk7F4 pickUpPhase
+#13904 unk7F5 mayPickUp
+#13905 unk7F6 askedToPickUp
+#13906 unk7F8 pickUpBody
+#13907 unk7FC pickUpEntity
+#13908 unk800 buddy
+#13909 unk804 rideAsset
+#13910 unk808 rideVehicle
+#13911 unk81C rideDamageRowBefore
+#13912 unk820 rideObject
+#13913 unk824 gymLevels
+#13914 unk830 canBeSuckedUp
+#13915 unk834 leapsWithoutTurning
+#13916 unk838 damageColumn
+
+== Entity_758_F8
+#13917 unk00 navigation
+#13918 unk10 halfSize
+#13919 unk20 boxCentre
+#13920 unk30 keepsAgentStill

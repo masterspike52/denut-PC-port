@@ -1,0 +1,293 @@
+== EntityStateClimbPole
+#12443 unk60 climbSpeed
+#12444 unk64 roundSpeed
+#12445 unk70 phase
+#12446 unk74 stillAnimation
+#12447 unk78 climbAnimation
+#12448 unk7C negativeRoundAnimation
+#12449 unk80 positiveRoundAnimation
+#12450 unk84 fastAnimationSpeed
+#12451 unk88 slowAnimationSpeed
+#12452 unk8C pressState
+#12453 unk94 waterState
+#12454 unkA0 interactions
+#12455 unkCC topState
+#12456 unkD0 poleGoneState
+#12457 unkD4 hasTopState
+#12458 unkD8 pole
+#12459 unkDC heightFraction
+#12460 unkE0 dropBelow
+#12461 unkE4 roundAngle
+#12462 unkE8 lastRoundAngle
+#12463 unkEC freeRoundAngle // two steps ago, what a wall puts it back to
+
+== EntityStateClimbPoleParams
+#12464 unkA8 climbSpeed
+#12465 unkAC roundSpeed
+#12466 unkB0 fastAnimationSpeed
+#12467 unkB4 slowAnimationSpeed
+#12468 unkB8 bodyBack
+#12469 unkBC bodyUp
+#12470 unkC0 roundAnimations
+#12471 unk1C0 sideAnimations
+#12472 unk240 pressState
+#12473 unk280 pressButtons
+#12474 unk284 waterState
+#12475 unk308 topState
+#12476 unk348 poleGoneState
+#12477 unk388 interactions
+
+== ClimbPoleRemovedMessage
+#12478 unk04 pole
+
+== EntityStateIdle
+#12479 unk60 phase
+#12480 unk64 intoAnimation
+#12481 unk68 idleAnimation
+#12482 unk6C outOfAnimation
+#12483 unk70 afterState
+#12484 unk74 activeFlag
+#12485 unk78 tiltsWithGround
+#12486 unk7C restoresModel
+#12487 unk80 repeatsLeft
+#12488 unk84 modelBefore
+#12489 unkCC touchedState
+#12490 unkD0 rootPosition
+#12491 unkE0 rootAngles
+#12492 unkF0 rootRotation
+
+== EntityStateIdleParams::Entry
+#12493 unk00 animation
+#12494 unk40 weight
+#12495 unk44 pitch
+
+== EntityStateIdleParams
+#12496 unkA8 afterState
+#12497 unkE8 activeFlag
+#12498 unk128 tiltsWithGround
+#12499 unk12C repeatCount
+#12500 unk130 restoresModel
+#12501 unk134 idles
+#12502 unk404 touchedState
+
+== EntityStateSkid
+#12503 unk60 tippedRotation
+#12504 unk70 phase
+#12505 unk74 friction
+#12506 unk78 endSpeedSquared
+#12507 unk7C tipAngle
+#12508 unk80 hopSpeed
+#12509 unk84 afterState
+#12510 unk88 calloutEffects
+#12511 unkF0 calloutOn
+
+== EntityStateSkidParams
+#12512 unkA8 friction
+#12513 unkAC endSpeed
+#12514 unkB0 hopSpeed
+#12515 unkB4 tipAngle
+#12516 unkB8 afterState
+
+== EntityStateSlide
+#12517 unk60 minVelocityYBefore
+#12518 unk64 topSpeed
+#12519 unk68 speed
+#12520 unk6C acceleration
+#12521 unk70 steerScale
+#12522 unk74 pitchesWithSlope
+#12523 unk78 hasSlopeAngles
+#12524 unk7C playsLoopSound
+#12525 unk80 playsSecondSound
+#12526 unk84 phase
+#12527 unk88 startAnimation
+#12528 unk8C slideAnimation
+#12529 unk90 flagPressState
+#12530 unk9C slowOffFloorState
+#12531 unkA8 stickOffFloorState
+#12532 unkB4 waterState
+#12533 unkC0 fallState
+#12534 unkC4 jumpState
+#12535 unkCC grabsLedges
+#12536 unkD0 noJumpTime
+#12537 unkD4 interactions
+#12538 unk100 jumpSlideLoss
+#12539 unk104 calloutEffects
+#12540 unk170 slopeNormal
+#12541 unk180 slopePitch
+#12542 unk184 slopeYaw
+#12543 unk188 secondRumble
+#12544 unk18C firstRumble
+
+== EntityStateSlideParams
+#12545 unkE8 minVelocityY
+#12546 unkEC topSpeed
+#12547 unkF0 acceleration
+#12548 unkF4 steerScale
+#12549 unkF8 pitchesWithSlope
+#12550 unkFC startAnimation
+#12551 unk13C slideAnimation
+#12552 unk17C loopSound
+#12553 unk180 secondSound
+#12554 unk184 flagPressState
+#12555 unk208 slowOffFloorState
+#12556 unk248 slowIgnoresMovable
+#12557 unk24C slowIgnoresTarget
+#12558 unk250 stickOffFloorState
+#12559 unk290 stickIgnoresMovable
+#12560 unk294 stickIgnoresTarget
+#12561 unk298 waterState
+#12562 unk31C fallState
+#12563 unk35C noJumpTime
+#12564 unk360 jumpSlideLoss
+#12565 unk364 jumpState
+#12566 unk3A4 jumpButtons
+#12567 unk3A8 interactions
+#12568 unk4B8 secondRumble
+#12569 unk4BC firstRumble
+
+== EntityStateStand
+#12570 unk60 startPosition
+#12571 unk70 startDirection
+#12572 unk80 moveState
+#12573 unk84 -
+#12574 unk85 -
+#12575 unk86 freezesAnimation // the layer's unk108, which holds it still
+#12576 unk87 skipsCollision
+#12577 unk88 animationValueIndex
+#12578 unk8C keepsAnimationValue
+#12579 unk8D ignoresStick
+#12580 unk8E tiltsWithGround
+#12581 unk8F -
+#12582 unk90 -
+#12583 unk94 activeFlag
+#12584 unk98 -
+#12585 unk9C maxDistance
+#12586 unkA0 maxDistanceSquared
+#12587 unkA4 turnState
+#12588 unkA8 playsSound
+#12589 unkAC pushState
+#12590 unkB0 targetYaw
+#12591 unkB4 pressState
+#12592 unkBC slideState
+#12593 unkC0 flagPressState
+#12594 unkCC boltHeadState
+#12595 unkD4 fallState
+#12596 unkD8 waterState
+#12597 unkE4 interactions
+#12598 unk110 touchedState // also taken once it has been moved
+
+== EntityStateStandParams
+#12599 unkA8 moveState
+#12600 unk12C activeFlag
+#12601 unk16C -
+#12602 unk170 -
+#12603 unk174 freezesAnimation
+#12604 unk178 skipsCollision
+#12605 unk17C animationValueIndex
+#12606 unk180 keepsAnimationValue
+#12607 unk184 ignoresStick
+#12608 unk188 -
+#12609 unk18C tiltsWithGround
+#12610 unk190 sound
+#12611 unk194 -
+#12612 unk198 pushState
+#12613 unk1D8 turnState
+#12614 unk218 maxDistanceScale
+#12615 unk21C pressState
+#12616 unk25C pressButtons
+#12617 unk260 slideState
+#12618 unk2A0 flagPressState
+#12619 unk324 boltHeadState
+#12620 unk364 boltHeadButtons
+#12621 unk368 fallState
+#12622 unk3A8 waterState
+#12623 unk42C interactions
+#12624 unk53C touchedState
+
+== EntityStateTurn
+#12625 unk60 afterState
+#12626 unk64 movingAfterState
+#12627 unk68 turnWay
+#12628 unk6C negativeTurnAnimation
+#12629 unk70 positiveTurnAnimation
+#12630 unk74 maxAngleOff
+#12631 unk78 pushedMaxAngleOff
+#12632 unk7C pushedStickAmount
+#12633 unk80 targetYaw
+#12634 unk84 pressState
+#12635 unk8C slideState
+#12636 unk90 flagPressState
+#12637 unk9C boltHeadState
+#12638 unkA4 fallState
+#12639 unkA8 waterState
+#12640 unkB4 offFloorState
+#12641 unkC0 ceilingPressState
+#12642 unkC8 interactions
+
+== EntityStateTurnParams
+#12643 unkA8 afterState
+#12644 unkE8 movingAfterState
+#12645 unk128 negativeTurnAnimation
+#12646 unk168 positiveTurnAnimation
+#12647 unk1A8 maxAngleOff
+#12648 unk1AC pushedMaxAngleOff
+#12649 unk1B0 pushedStickAmount
+#12650 unk1B4 pressState
+#12651 unk1F4 pressButtons
+#12652 unk1F8 slideState
+#12653 unk238 flagPressState
+#12654 unk2BC boltHeadState
+#12655 unk2FC boltHeadButtons
+#12656 unk300 fallState
+#12657 unk340 waterState
+#12658 unk3C4 offFloorState
+#12659 unk404 offFloorIgnoresMovable
+#12660 unk408 offFloorIgnoresTarget
+#12661 unk40C ceilingPressState
+#12662 unk44C ceilingPressButtons
+#12663 unk450 interactions
+
+== ClimbPolePoint
+#12664 unk00 position
+#12665 unk10 direction
+#12666 unk1C length
+#12667 unk20 angles
+
+== ClimbPole
+#12668 unk00 bounds
+#12669 unk20 topJumpGoal
+#12670 unk30 radius
+#12671 unk34 maxRoundAngle
+#12672 unk38 staysOnOneSide
+#12673 unk3C hasTopState
+#12674 unk40 pointCount
+#12675 unk48 points
+#12676 unk4C hasTopJumpGoal
+
+== EntityStateLedgeGrab
+#12677 unk60 phase
+#12678 unk64 dropState
+#12679 unk68 stickAwayTime
+#12680 unk6C hangDistance
+#12681 unk70 hangHeight
+#12682 unk74 bodyBack
+#12683 unk78 bodyUp
+#12684 unk7C reachPart
+#12685 unk80 stickDelay
+#12686 unk84 grabAnimation
+#12687 unk88 hangAnimation
+#12688 unk8C ledgeBody
+#12689 unk90 ledgeOwner
+#12690 unkA0 localPoint
+#12691 unkB0 localNormal
+#12692 unkC0 localEdge
+#12693 unkD0 worldPoint
+#12694 unkE0 worldNormal
+#12695 unkF0 maxLedgeSpeedSquared
+#12696 unk100 startPosition
+#12697 unk110 startAngles
+#12698 unk11C reachTime
+#12699 unk120 climbState
+#12700 unk128 waterState
+#12701 unk134 interactions
+#12702 unk160 dropButtons

@@ -1,0 +1,902 @@
+[
+ {
+  "time": "2026-12-15 08:20",
+  "label": "Tracker set up",
+  "counts": {
+   "decompiled": [
+    320,
+    70572
+   ],
+   "pending": [
+    163,
+    51576
+   ],
+   "todo": [
+    27953,
+    9810548
+   ],
+   "unreferenced": [
+    1248,
+    271040
+   ],
+   "library": [
+    8570,
+    1891932
+   ],
+   "compiler": [
+    970,
+    34320
+   ]
+  }
+ },
+ {
+  "time": "2026-12-15 08:39",
+  "label": "Asset databases: bundle, stream bundle, DLC",
+  "counts": {
+   "decompiled": [
+    383,
+    84912
+   ],
+   "pending": [
+    125,
+    41432
+   ],
+   "todo": [
+    27928,
+    9806352
+   ],
+   "unreferenced": [
+    1248,
+    271040
+   ],
+   "library": [
+    8570,
+    1891932
+   ],
+   "compiler": [
+    970,
+    34320
+   ]
+  }
+ },
+ {
+  "time": "2026-12-15 09:06",
+  "label": "Caff whole-file load + memory bundles",
+  "counts": {
+   "decompiled": [
+    398,
+    89784
+   ],
+   "pending": [
+    125,
+    42500
+   ],
+   "todo": [
+    27913,
+    9800412
+   ],
+   "unreferenced": [
+    1248,
+    271040
+   ],
+   "library": [
+    8570,
+    1891932
+   ],
+   "compiler": [
+    970,
+    34320
+   ]
+  }
+ },
+ {
+  "time": "2026-12-15 09:15",
+  "label": "Caff delta path + load fixes",
+  "counts": {
+   "decompiled": [
+    410,
+    93392
+   ],
+   "pending": [
+    121,
+    41040
+   ],
+   "todo": [
+    27905,
+    9798264
+   ],
+   "unreferenced": [
+    1248,
+    271040
+   ],
+   "library": [
+    8570,
+    1891932
+   ],
+   "compiler": [
+    970,
+    34320
+   ]
+  }
+ },
+ {
+  "time": "2026-12-15 09:16",
+  "label": "Caff delta path + load fixes",
+  "counts": {
+   "decompiled": [
+    411,
+    93468
+   ],
+   "pending": [
+    121,
+    41040
+   ],
+   "todo": [
+    27904,
+    9798188
+   ],
+   "unreferenced": [
+    1248,
+    271040
+   ],
+   "library": [
+    8570,
+    1891932
+   ],
+   "compiler": [
+    970,
+    34320
+   ]
+  }
+ },
+ {
+  "time": "2026-12-15 09:28",
+  "label": "Texture pools",
+  "counts": {
+   "decompiled": [
+    424,
+    95792
+   ],
+   "pending": [
+    118,
+    40632
+   ],
+   "todo": [
+    27894,
+    9796272
+   ],
+   "unreferenced": [
+    1248,
+    271040
+   ],
+   "library": [
+    8570,
+    1891932
+   ],
+   "compiler": [
+    970,
+    34320
+   ]
+  }
+ },
+ {
+  "time": "2026-12-15 09:35",
+  "label": "Physical block pool + XMemAlloc",
+  "counts": {
+   "decompiled": [
+    429,
+    97104
+   ],
+   "pending": [
+    117,
+    40440
+   ],
+   "todo": [
+    27893,
+    9796180
+   ],
+   "unreferenced": [
+    1248,
+    271040
+   ],
+   "library": [
+    8567,
+    1890904
+   ],
+   "compiler": [
+    970,
+    34320
+   ]
+  }
+ },
+ {
+  "time": "2026-12-15 11:14",
+  "label": "Pending round: loading screen, intro movie, profiles, session, storage, achievements",
+  "counts": {
+   "decompiled": [
+    611,
+    144868
+   ],
+   "pending": [
+    328,
+    117328
+   ],
+   "todo": [
+    27500,
+    9671528
+   ],
+   "unreferenced": [
+    1248,
+    271040
+   ],
+   "library": [
+    8567,
+    1890904
+   ],
+   "compiler": [
+    970,
+    34320
+   ]
+  }
+ },
+ {
+  "time": "2026-12-16 10:17",
+  "label": "UIManager, world ambient sounds",
+  "counts": {
+   "decompiled": [
+    1968,
+    451644
+   ],
+   "pending": [
+    95,
+    73020
+   ],
+   "todo": [
+    26190,
+    9363096
+   ],
+   "unreferenced": [
+    1241,
+    268280
+   ],
+   "library": [
+    8760,
+    1939628
+   ],
+   "compiler": [
+    970,
+    34320
+   ]
+  }
+ },
+ {
+  "time": "2026-12-17 21:54",
+  "label": "",
+  "counts": {
+   "decompiled": [
+    4996,
+    1474612
+   ],
+   "pending": [
+    27,
+    37816
+   ],
+   "todo": [
+    23260,
+    8387264
+   ],
+   "unreferenced": [
+    1053,
+    219032
+   ],
+   "library": [
+    8917,
+    1976904
+   ],
+   "compiler": [
+    971,
+    34360
+   ]
+  }
+ },
+ {
+  "time": "2026-12-17 22:06",
+  "label": "",
+  "counts": {
+   "decompiled": [
+    5027,
+    1479984
+   ],
+   "pending": [
+    26,
+    37524
+   ],
+   "todo": [
+    23229,
+    8382064
+   ],
+   "unreferenced": [
+    1053,
+    219032
+   ],
+   "library": [
+    8918,
+    1977024
+   ],
+   "compiler": [
+    971,
+    34360
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 06:15",
+  "label": "collectables, camera modes",
+  "counts": {
+   "decompiled": [
+    10388,
+    3271500
+   ],
+   "pending": [
+    58,
+    31792
+   ],
+   "todo": [
+    4798,
+    1572032
+   ],
+   "unreferenced": [
+    358,
+    28252
+   ],
+   "library": [
+    22649,
+    7191700
+   ],
+   "compiler": [
+    973,
+    34712
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 06:26",
+  "label": "select effect",
+  "counts": {
+   "decompiled": [
+    10720,
+    3394844
+   ],
+   "pending": [
+    53,
+    25776
+   ],
+   "todo": [
+    4472,
+    1454712
+   ],
+   "unreferenced": [
+    358,
+    28252
+   ],
+   "library": [
+    22648,
+    7191692
+   ],
+   "compiler": [
+    973,
+    34712
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 06:34",
+  "label": "rope, boat, gate effects",
+  "counts": {
+   "decompiled": [
+    11191,
+    3556752
+   ],
+   "pending": [
+    86,
+    34648
+   ],
+   "todo": [
+    3916,
+    1273944
+   ],
+   "unreferenced": [
+    358,
+    28252
+   ],
+   "library": [
+    22700,
+    7201680
+   ],
+   "compiler": [
+    973,
+    34712
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 06:47",
+  "label": "Banjoland avatars, font renderer",
+  "counts": {
+   "decompiled": [
+    11836,
+    3800588
+   ],
+   "pending": [
+    121,
+    47824
+   ],
+   "todo": [
+    2731,
+    888168
+   ],
+   "unreferenced": [
+    357,
+    27880
+   ],
+   "library": [
+    23206,
+    7330816
+   ],
+   "compiler": [
+    973,
+    34712
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 07:04",
+  "label": "XUI controls and packages",
+  "counts": {
+   "decompiled": [
+    12533,
+    4058072
+   ],
+   "pending": [
+    126,
+    58040
+   ],
+   "todo": [
+    2089,
+    634780
+   ],
+   "unreferenced": [
+    356,
+    27388
+   ],
+   "library": [
+    23147,
+    7316996
+   ],
+   "compiler": [
+    973,
+    34712
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 07:11",
+  "label": "Animation bitstream",
+  "counts": {
+   "decompiled": [
+    13071,
+    4218576
+   ],
+   "pending": [
+    83,
+    45060
+   ],
+   "todo": [
+    1601,
+    488328
+   ],
+   "unreferenced": [
+    354,
+    27248
+   ],
+   "library": [
+    23142,
+    7316064
+   ],
+   "compiler": [
+    973,
+    34712
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 07:16",
+  "label": "Audio accessors and library owners",
+  "counts": {
+   "decompiled": [
+    13292,
+    4275248
+   ],
+   "pending": [
+    83,
+    44940
+   ],
+   "todo": [
+    1274,
+    417548
+   ],
+   "unreferenced": [
+    283,
+    23672
+   ],
+   "library": [
+    23213,
+    7329112
+   ],
+   "compiler": [
+    1079,
+    39468
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 07:25",
+  "label": "Engine helpers and system link search",
+  "counts": {
+   "decompiled": [
+    13625,
+    4360128
+   ],
+   "pending": [
+    62,
+    36752
+   ],
+   "todo": [
+    876,
+    319000
+   ],
+   "unreferenced": [
+    282,
+    23620
+   ],
+   "library": [
+    23288,
+    7349624
+   ],
+   "compiler": [
+    1091,
+    40864
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 07:29",
+  "label": "Small fixes",
+  "counts": {
+   "decompiled": [
+    13731,
+    4392416
+   ],
+   "pending": [
+    36,
+    28792
+   ],
+   "todo": [
+    770,
+    287296
+   ],
+   "unreferenced": [
+    282,
+    23620
+   ],
+   "library": [
+    23314,
+    7357000
+   ],
+   "compiler": [
+    1091,
+    40864
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 07:37",
+  "label": "Name tags, small leftovers",
+  "counts": {
+   "decompiled": [
+    13900,
+    4469156
+   ],
+   "pending": [
+    14,
+    5076
+   ],
+   "todo": [
+    571,
+    230060
+   ],
+   "unreferenced": [
+    284,
+    23712
+   ],
+   "library": [
+    23285,
+    7360176
+   ],
+   "compiler": [
+    1170,
+    41808
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 07:38",
+  "label": "Avatar bodies, warp, nearest actor",
+  "counts": {
+   "decompiled": [
+    13926,
+    4483656
+   ],
+   "pending": [
+    7,
+    2884
+   ],
+   "todo": [
+    547,
+    216996
+   ],
+   "unreferenced": [
+    284,
+    23712
+   ],
+   "library": [
+    23290,
+    7360932
+   ],
+   "compiler": [
+    1170,
+    41808
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 08:08",
+  "label": "Wheel, towbar, vacomatic, wing, avatars, strategies and actor states",
+  "counts": {
+   "decompiled": [
+    14400,
+    4670100
+   ],
+   "pending": [
+    1,
+    320
+   ],
+   "todo": [
+    81,
+    33568
+   ],
+   "unreferenced": [
+    283,
+    23376
+   ],
+   "library": [
+    23290,
+    7360824
+   ],
+   "compiler": [
+    1169,
+    41800
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 08:37",
+  "label": "Vehicle blocks, all game code",
+  "counts": {
+   "decompiled": [
+    14479,
+    4703976
+   ],
+   "pending": [
+    0,
+    0
+   ],
+   "todo": [
+    0,
+    0
+   ],
+   "unreferenced": [
+    283,
+    23376
+   ],
+   "library": [
+    23290,
+    7360824
+   ],
+   "compiler": [
+    1172,
+    41812
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 08:45",
+  "label": "Static initializers checked",
+  "counts": {
+   "decompiled": [
+    14497,
+    4710960
+   ],
+   "pending": [
+    0,
+    0
+   ],
+   "todo": [
+    0,
+    0
+   ],
+   "unreferenced": [
+    2,
+    92
+   ],
+   "library": [
+    23455,
+    7369532
+   ],
+   "compiler": [
+    1270,
+    49404
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 12:39",
+  "label": "First full compile",
+  "counts": {
+   "decompiled": [
+    14499,
+    4711000
+   ],
+   "pending": [
+    0,
+    0
+   ],
+   "todo": [
+    0,
+    0
+   ],
+   "unreferenced": [
+    2,
+    92
+   ],
+   "library": [
+    23453,
+    7369492
+   ],
+   "compiler": [
+    1270,
+    49404
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 13:43",
+  "label": "Physics on Jolt",
+  "counts": {
+   "decompiled": [
+    14741,
+    4776668
+   ],
+   "pending": [
+    0,
+    0
+   ],
+   "todo": [
+    0,
+    0
+   ],
+   "unreferenced": [
+    2,
+    92
+   ],
+   "library": [
+    23211,
+    7303824
+   ],
+   "compiler": [
+    1270,
+    49404
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 15:37",
+  "label": "model converter and loader; every asset type installs and loads",
+  "counts": {
+   "decompiled": [
+    14732,
+    4777580
+   ],
+   "pending": [
+    0,
+    0
+   ],
+   "todo": [
+    0,
+    0
+   ],
+   "unreferenced": [
+    2,
+    92
+   ],
+   "library": [
+    23220,
+    7302912
+   ],
+   "compiler": [
+    1270,
+    49404
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 18:03",
+  "label": "D3D11/12 renderer",
+  "counts": {
+   "decompiled": [
+    14852,
+    4825580
+   ],
+   "pending": [
+    0,
+    0
+   ],
+   "todo": [
+    0,
+    0
+   ],
+   "unreferenced": [
+    2,
+    92
+   ],
+   "library": [
+    23100,
+    7254912
+   ],
+   "compiler": [
+    1270,
+    49404
+   ]
+  }
+ },
+ {
+  "time": "2026-12-22 23:03",
+  "label": "content files get real names",
+  "counts": {
+   "decompiled": [
+    15896,
+    5092016
+   ],
+   "pending": [
+    0,
+    0
+   ],
+   "todo": [
+    0,
+    0
+   ],
+   "unreferenced": [
+    2,
+    92
+   ],
+   "library": [
+    22056,
+    6988476
+   ],
+   "compiler": [
+    1270,
+    49404
+   ]
+  }
+ }
+]

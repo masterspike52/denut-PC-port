@@ -1,0 +1,266 @@
+== EntityStateDriveBuggy
+#12200 unk60 phase
+#12201 unk64 mode
+#12202 unk68 hopTimeLeft
+#12203 unk6C triggerTimer
+#12204 unk70 idleTime
+#12205 unk74 fidgetDelay
+#12206 unk78 wantsReorient
+#12207 unk7C dialsShown
+#12208 unk80 cursorShown
+#12209 unk84 hopOnAnimation
+#12210 unk88 steerAnimation
+#12211 unk8C steerPosition
+#12212 unk90 hopOffAnimation
+#12213 unk94 steerAnimationName
+#12214 unkD8 moodAnimations
+#12215 unkE4 buggySteerAnimation
+#12216 unkE8 buggyIdleAnimation
+#12217 unkEC buggyHitRightAnimation
+#12218 unkF0 buggyHitLeftAnimation
+#12219 unkF4 buggyHitFrontAnimation
+#12220 unkF8 buggyHitRearAnimation
+#12221 unkFC hopOffTime
+#12222 unk100 hopOnTime
+#12223 unk104 hopHeight
+#12224 unk108 hitAnimationPrefix
+#12225 unk148 idleAnimation
+#12226 unk188 minFidgetDelay
+#12227 unk18C maxFidgetDelay
+#12228 unk190 driveScale
+#12229 unk194 scaleBefore
+#12230 unk198 buggy
+#12231 unk1A0 seatPosition
+#12232 unk1B0 seatAngles
+#12233 unk1C4 pad
+#12234 unk1C8 rider
+#12235 unk1D4 isDriver
+#12236 unk1E0 hopFrom
+#12237 unk1F0 hopFromAngles
+#12238 unk200 hopTo
+#12239 unk210 hopToAngles
+#12240 unk21C afterState
+#12241 unk220 hopOffButtons
+#12242 unk224 waterAfterState
+#12243 unk228 -
+#12244 unk22C thrownState
+#12245 unk230 skipsCollision
+#12246 unk234 skipsHop
+#12247 unk238 -
+
+== EntityStateDriveBuggyParams
+#12248 unkA8 carMove
+#12249 unkAC planeMove
+#12250 unkB0 boatMove
+#12251 unkB4 hopOnAnimation
+#12252 unkF4 steerAnimation
+#12253 unk134 hopOffAnimation
+#12254 unk174 hopOffTime
+#12255 unk178 hopOnTime
+#12256 unk17C hopHeight
+#12257 unk180 driveScale
+#12258 unk184 hitAnimationPrefix
+#12259 unk1C4 moodAnimations
+#12260 unk284 idleAnimation
+#12261 unk2C4 minFidgetDelay
+#12262 unk2C8 maxFidgetDelay
+#12263 unk2CC buggySteerAnimation
+#12264 unk2D0 buggyIdleAnimation
+#12265 unk2D4 buggyHitRightAnimation
+#12266 unk2D8 buggyHitLeftAnimation
+#12267 unk2DC buggyHitFrontAnimation
+#12268 unk2E0 buggyHitRearAnimation
+#12269 unk2E4 afterState
+#12270 unk324 hopOffButtons
+#12271 unk328 waterAfterState
+#12272 unk368 -
+#12273 unk36C thrownState
+
+== state_drive.cpp MoodReactionMessage
+#12274 unk04 mood
+
+== VehicleRiderEntry
+#12275 unk14 isCounted
+
+== ReachBeam
+#12276 unk00 beam
+#12277 unk04 target
+#12278 unk08 inReach
+
+== DriveVehicleRules
+#12279 unk00 outcome // 1 puts it out, 2 only marks the driver
+#12280 unk04 singleBlockTime
+#12281 unk08 lostDriveTime
+#12282 unk0C impactsHurt
+#12283 unk10 underWaterTime
+#12284 unk14 tippedTime
+#12285 unk18 tippedLimit
+#12286 unk1C tipsAtAnySpeed
+#12287 unk20 stillTime // the vehicle's flag 0x8000 is vehicle_step.cpp's kStateStill
+#12288 unk24 knockOutImpact
+#12289 unk28 missingBlocksTime
+#12290 unk2C minBlockCounts
+
+== EntityStateDriveVehicle
+#12291 unk60 phase
+#12292 unk64 mode
+#12293 unk68 reverseStage
+#12294 unk6C phaseTimeLeft
+#12295 unk70 noSteerTime
+#12296 unk74 idleDelay
+#12297 unk78 reactDelay
+#12298 unk7C wantsFlip
+#12299 unk7D dialsShown
+#12300 unk7E cursorShown
+#12301 unk7F landCalloutPlayed
+#12302 unk80 underWaterTime
+#12303 unk84 playsGestures
+#12304 unk85 isGesturing
+#12305 unk88 gestureTimer
+#12306 unk8C minGestureDelay
+#12307 unk90 maxGestureDelay
+#12308 unk94 minGestureTime
+#12309 unk98 maxGestureTime
+#12310 unk9C getInAnimation
+#12311 unkA0 steerAnimation
+#12312 unkA4 steerPosition
+#12313 unkA8 reverseAnimation
+#12314 unkAC intoReverseAnimation
+#12315 unkB0 outOfReverseAnimation
+#12316 unkB4 reverseSpeed
+#12317 unkB8 getOutAnimation
+#12318 unkBC putOutAnimation
+#12319 unkC0 putOutHeight
+#12320 unkC4 putOutTime
+#12321 unkC8 isPutOut
+#12322 unkCC leanAnimations
+#12323 unkDC -
+#12324 unkE0 afterLeanAnimation
+#12325 unkE4 nearMissAnimation
+#12326 unk124 moodAnimations
+#12327 unk1E4 moodFollowsHit
+#12328 unk1E8 getInSpeed
+#12329 unk1EC getOutTime
+#12330 unk1F0 getInTime
+#12331 unk1F4 getInHeight
+#12332 unk1F8 hitAnimationPrefix
+#12333 unk238 idleAnimation
+#12334 unk278 fastSpeedMph
+#12335 unk27C moodFollowsLean
+#12336 unk280 afterLeanChance
+#12337 unk284 vehicle
+#12338 unk288 nextVehicle
+#12339 unk28C seat
+#12340 unk290 seatPlace
+#12341 unk2A0 seatPosition
+#12342 unk2B0 seatAngles
+#12343 unk2BC riderEntry
+#12344 unk2D4 isListed
+#12345 unk2E0 moveFrom
+#12346 unk2F0 moveFromAngles
+#12347 unk300 getOutDirection
+#12348 unk310 getOutTo
+#12349 unk320 getOutToAngles
+#12350 unk32C needsGetOutPlace
+#12351 unk32D hitWaterOnWay
+#12352 unk32E hasGetOutDirection
+#12353 unk32F wasOutOfWater
+#12354 unk330 afterState
+#12355 unk334 getOutButtons
+#12356 unk338 waterAfterState
+#12357 unk33C -
+#12358 unk340 drivingCameraMode
+#12359 unk344 gunnerCameraMode
+#12360 unk348 flyingCameraMode
+#12361 unk34C helicopterCameraMode
+#12362 unk350 boatCameraMode
+#12363 unk354 hoverCameraMode
+#12364 unk358 getOutCameraMode
+#12365 unk35C springCameraMode
+#12366 unk360 cameraModeBefore
+#12367 unk364 skipsCollision
+#12368 unk365 skipsGettingIn
+#12369 unk366 hasAskedForSeat
+#12370 unk367 raisedGridBox
+#12371 unk370 vehicleVelocityBefore
+#12372 unk380 hasVelocityBefore
+#12373 unk384 leanWay
+#12374 unk388 accelerations
+#12375 unk3A0 rules
+#12376 unk3A4 singleBlockTimer
+#12377 unk3A8 lostDriveTimer
+#12378 unk3AC underWaterTimer
+#12379 unk3B0 tippedTimer
+#12380 unk3B4 stillTimer
+#12381 unk3B8 missingBlocksTimer
+#12382 unk3BC lastImpact
+#12383 unk3C0 startDrive
+#12384 unk3C4 watchesWater
+#12385 unk3C8 tippedIndicator
+#12386 unk3CC flipHoldTime
+#12387 unk3D0 isReaching
+#12388 unk3D4 isAdding // it has raised the vehicle's unk11AC, set while something is to be added to it
+#12389 unk3D8 noGetOutTime
+#12390 unk3DC nextJoinDelay
+#12391 unk3E0 reachBeams
+#12392 unk3F4 reachIndicator
+#12393 unk3F8 isTippedOver
+
+== EntityStateDriveVehicleParams
+#12394 unkA8 getInAnimation
+#12395 unkE8 steerAnimation
+#12396 unk128 reverseAnimation
+#12397 unk168 reverseSpeed
+#12398 unk16C getOutAnimation
+#12399 unk1AC putOutAnimation
+#12400 unk1EC putOutHeight
+#12401 unk1F0 putOutTime
+#12402 unk1F4 nearMissAnimation
+#12403 unk234 -
+#12404 unk274 playsGestures
+#12405 unk278 minGestureDelay
+#12406 unk27C maxGestureDelay
+#12407 unk280 minGestureTime
+#12408 unk284 maxGestureTime
+#12409 unk288 getInSpeed
+#12410 unk28C getOutTime
+#12411 unk290 getInTime
+#12412 unk294 getInHeight
+#12413 unk298 fastSpeedMph
+#12414 unk29C hitAnimationPrefix
+#12415 unk2DC leanMinusXAnimation // pushed along minus the entity's x
+#12416 unk31C leanPlusXAnimation
+#12417 unk35C leanUpAnimation
+#12418 unk39C leanDownAnimation
+#12419 unk3DC moodAnimations
+#12420 unk49C afterLeanAnimation
+#12421 unk4DC idleAnimation
+#12422 unk51C idleDelay
+#12423 unk520 moodFollowsLean
+#12424 unk524 afterLeanChance
+#12425 unk528 afterState
+#12426 unk568 getOutButtons
+#12427 unk56C waterAfterState
+#12428 unk5AC -
+#12429 unk5B0 cameraModes
+#12430 unk5B8 reachIndicator
+#12431 unk5F8 tippedIndicator
+
+== state_drive_vehicle.cpp MoodReactionMessage
+#12432 unk04 mood
+#12433 unk08 interrupts
+
+== CustomStateAnimationMessage
+#12434 unk04 entry
+#12435 unk08 animation
+#12436 unk0C events
+
+== WayOut
+#12437 unk00 position
+#12438 unk10 yaw
+#12439 unk14 stickMatch
+#12440 unk18 isClear
+
+== NamedBlock
+#12441 unk04 block
+#12442 unk08 asset

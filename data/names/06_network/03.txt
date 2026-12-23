@@ -1,0 +1,321 @@
+== the net field descriptions' vf3
+#10426 unk html
+#10427 unk html
+#10428 unk html
+#10429 unk html
+== NetDefU32_c
+#10430 unk64 bitCount
+== NetDefS32_c
+#10431 unk64 bitCount
+== Class8211657C
+#10432 Class8211657C LiveNetFieldDescs
+== Class82116D8C
+#10433 Class82116D8C PlayerNetFieldDescs
+#10434 unk34 xuid
+#10435 unk8C gamerTag
+#10436 unkE4 userIndex
+#10437 unk144 hasHeadset
+#10438 unk19C usesPrivateSlot
+#10439 unk1F4 isAi
+#10440 unk24C hasValidGamercard
+#10441 unk2A4 isGuest
+== Class82116AE8
+#10442 Class82116AE8 MachineNetFieldDescs
+#10443 unk34 migrationState
+#10444 unk8C migrationNewSession
+== FnTable82142E80_shared
+#10445 unk setLocally
+== Class821169E4
+#10446 Class821169E4 LobbyNetFieldDescs
+#10447 unk34 userIds
+#10448 unk2F4 targetLoadState
+#10449 unk35C currentLoadState
+#10450 unk3C4 allRemotesStarted
+== Class821169F0
+#10451 Class821169F0 LobbyUserIdField
+== Class821169D8
+#10452 Class821169D8 LobbyNetFields
+#10453 unkB4 userIds
+#10454 unk2D4 targetLoadState
+#10455 unk30C currentLoadState
+#10456 unk344 allRemotesStarted
+== Class82142E78
+#10457 Class82142E78 MatchLobbyNetFieldDescs
+#10458 unk41C gameEntryUid
+#10459 unk484 vehicleType
+#10460 unk4E4 isTeamGame
+#10461 unk53C isCoopGame
+#10462 unk594 gameComponentOptions
+== Class82142E80
+#10463 Class82142E80 GameEntryUidField
+== Class82142E6C
+#10464 Class82142E6C MatchLobbyNetFields
+#10465 unk37C gameEntryUid
+#10466 unk3C0 vehicleType
+#10467 unk3F8 isTeamGame
+#10468 unk430 isCoopGame
+#10469 unk468 gameComponentOptions
+== Class82142DC4
+#10470 Class82142DC4 LevelGameNetFieldDescs
+#10471 unk34 targetLoadState
+#10472 unk9C currentLoadState
+#10473 unk104 playerResults
+#10474 unk3C4 teamResults
+#10475 unk474 startSyncTime
+#10476 unk4DC challengeGroup
+#10477 unk534 teamScorer
+#10478 unk58C teamScorerAcknowledge
+#10479 unk5E4 awardPoints
+== Class82142D30
+#10480 Class82142D30 StartSyncTimeField
+== Class82142CE8
+#10481 Class82142CE8 TeamScorerField
+== Class82142BFC
+#10482 Class82142BFC LevelGameNetFields
+#10483 unkB4 targetLoadState
+#10484 unkEC currentLoadState
+#10485 unk124 playerResults
+#10486 unk2E4 teamResults
+#10487 unk354 startSyncTime
+#10488 unk398 challengeGroup
+#10489 unk3D0 teamScorer
+#10490 unk414 teamScorerAcknowledge
+#10491 unk44C awardPoints
+== Class8211A840, "objNetObj_c"
+#10492 Class8211A840 ObjNetObj
+#10493 unk68_list links
+== Class82165130::vf2
+#10494 unk html
+== globals of src/game/net_message.cpp: what a freeze message becomes a VehicleMessageFreeze with
+#10495 flt_82E19ADC g_freezeDuration
+#10496 flt_82E19AE0 g_refreezeDelay
+== CreateNetObjMsg_c::vf24
+#10497 unk html
+== Class82166A18::vf24
+#10498 unk html
+== Struct82DA2578
+#10499 Struct82DA2578 NetMessageType
+#10500 unk00 type
+#10501 unk04 create
+#10502 unk08 sequenceBits
+#10503 unk0C allowsBroadcast
+#10504 unk10 name
+#10505 unk14 partyStates
+#10506 dword_82DA2578 kNetMessageTypes
+== Class82163338_2C
+#10507 Class82163338_2C NetMessageResendRecord
+#10508 unk00 sendInterval
+#10509 unk08 nextSendTime
+#10510 unk10 sendDuration
+#10511 unk18 giveUpTime
+#10512 unk20 sendCount
+#10513 unk24 packetNumbers
+#10514 unk74 oldestPacket
+#10515 unk78 newestPacket
+== Class82163338
+#10516 Class82163338 NetMessage
+#10517 unk08 queueTime
+#10518 unk10 peer
+#10519 unk14 relayPeer
+#10520 unk18 packetNumber
+#10521 unk1C hasSequence
+#10522 unk1E sequence
+#10523 unk20 list
+#10524 unk24 next
+#10525 unk28 previous
+#10526 unk2C resendRecord
+#10527 unk30 lastSentTime
+#10528 unk38 firstQueuedTime
+#10529 unk html
+== NetObjKey
+#10530 unk00 machineSlot
+#10531 unk02 classId
+#10532 unk04 index
+#10533 unk06 -
+#10534 unk07 isValid
+== Class82165130
+#10535 unk html
+#10536 unk40 objectKey
+#10537 unk48 wasForwarded
+#10538 unk49 forwardDone
+#10539 unk4C party
+== Class82122488
+#10540 Class82122488 BanjoactorFinishChallengeRoundMessage
+#10541 unk50 playerValue
+#10542 unk54 round
+== Class821430D8
+#10543 Class821430D8 VehicleKillMessage
+#10544 unk50 killerPlayer
+#10545 unk54 victimPlayer
+== Class82123508
+#10546 Class82123508 FreezeMessage
+#10547 unk50 freezesBlock
+#10548 unk54 blockIndex
+#10549 unk58 targetKey
+== ForwardNetObjMsg_c
+#10550 unk50 forwardedKey
+#10551 unk58 message
+#10552 unk5C fromPeer
+#10553 unk60 messageIsBorrowed
+== CreateNetObjMsg_c
+#10554 unk50 netObjId
+#10555 unk58 peerKey
+#10556 unk5C fieldValues
+#10557 unk74 madeHere
+#10558 unk75 isCreate
+#10559 unk76 netObjSyncNum
+== Class82165218
+#10560 Class82165218 PartyQosMessage
+#10561 unk50 kind
+#10562 unk54 matchId
+#10563 unk58 quality
+#10564 unk5C hostAddress
+#10565 unk80 sessionId
+#10566 unk88 sessionKey
+== Class82166A18
+#10567 Class82166A18 TalkerMuteMessage
+#10568 unk50 mutes
+#10569 unk58 muterXuid
+== NetObjOwnershipRequest_c, by its members' printed names from here to NetObjOwnerVarStateSync_c
+#10570 unk html
+#10571 unk50 netObjSyncNum
+#10572 unk54 netObjId
+== NetObjOwnershipTransfer_c
+#10573 unk html
+#10574 unk50 netObjId
+#10575 unk58 netObjSyncNum
+#10576 unk5C ownershipGranted
+#10577 unk5D selfTransfer
+#10578 unk60 updateVarsMsgs
+#10579 unk78 ownershipRefusedReason
+== NetObjNewOwner_c
+#10580 unk html
+#10581 unk50 netObjId
+#10582 unk58 netObjSyncNum
+#10583 unk5C machineUniqueId
+#10584 unk60 updateVarsMsgs
+#10585 unk78 waitForCreateTime
+#10586 unk7C isValid
+#10587 unk7D forceTransfer
+== NetObjOwnerVarStateSync_c
+#10588 unk html
+#10589 unk50 netObjId
+#10590 unk58 syncVarsMsgs
+#10591 unk70 netObjKnown
+#10592 unk74 newOwnerMachineUniqueId
+== LeaveGameMsg_c
+#10593 unk50 leaveContext
+#10594 unk54 leaveType
+#10595 unk58 machineKey
+== Arbitration_Msg_c
+#10596 unk50 kind
+#10597 unk58 nonce
+#10598 unk60 didRegister
+== SysLinkFindMsg_c
+#10599 unk50 checkValue
+#10600 unk58 searcherPartyIndex
+#10601 unk5C hostPartyIndex
+#10602 unk60 versionMatched
+== SysLinkFindResponseMsg_c
+#10603 unk asHtml // the function has a local html already
+#10604 unk50 checkValue
+#10605 unk58 searcherPartyIndex
+#10606 unk5C hostPartyIndex
+#10607 unk60 sessionId
+#10608 unk68 sessionKey
+#10609 unk78 hostAddress
+#10610 unk9C versionMatched
+#10611 unk9D hostName
+#10612 unk1A0 contexts
+#10613 unk1C0 slots
+== Class82163E90, "CAutoRequestMsg_c"
+#10614 Class82163E90 AutoRequestMsg
+== Class82163E10, "CAutoReceiptMsg_c"
+#10615 Class82163E10 AutoReceiptMsg
+== Class82163D90, "TerminatorMsg_c"
+#10616 Class82163D90 TerminatorMsg
+== globals of src/game/net_message_table.cpp
+#10617 byte_82E296BC g_messageTypesRegistered
+#10618 dword_82E2DE88 g_handledPeer
+#10619 dword_82E2DE8C g_handledMessageIndex
+#10620 dword_82E2DE90 g_peerHandledMessage
+#10621 dword_82E2DE94 g_handledMessage
+#10622 dword_82E2DE98 g_handledMessageType
+#10623 dword_82E2DE9C g_previousHandlingResult
+#10624 dword_82E2DEA0 g_lastHandlingResult
+== Struct824DB620Node
+#10625 Struct824DB620Node NetObjLinkNode
+#10626 unk00 next
+#10627 unk04 previous
+== Struct824DB620List
+#10628 Struct824DB620List NetObjLinkList
+#10629 unk00 owner
+#10630 unk04 head
+#10631 unk0C lock
+== Struct824DB620Link
+#10632 Struct824DB620Link NetObjLink
+#10633 unk08 list
+== ObjectText
+#10634 unk html
+== statics of the direction functions in src/game/net_vectors.cpp, DirectionRows' results
+#10635 qword_82E2CB28 s_mag7WriteRows
+#10636 qword_82E2DDF8 s_mag7ReadRows
+#10637 qword_82E2DDE0 s_mag6ReadRows
+#10638 qword_82E2CAF8 s_quatAxisWriteRows
+#10639 qword_82E2DE10 s_quatAxisReadRows
+== Class821616C0, "vehicleBlockWeaponNetObjControls_c"
+#10640 Class821616C0 VehicleBlockWeaponNetObjControls
+== Class82143090
+#10641 Class82143090 VehicleNetFieldDescs
+#10642 unk568 resources
+#10643 unk688 pad
+#10644 unk6E0 damageLevel
+#10645 unk740 damagedEffect
+#10646 unk798 blockList
+#10647 unk7F0 isRewinding
+#10648 unk848 isBlueprintLocked
+#10649 unk8A0 removesRustballs
+#10650 unk8F8 invulnerableSignal
+== Class82143098
+#10651 Class82143098 VehicleRewindingField
+== Class82143054
+#10652 Class82143054 VehicleInvulnerableSignalField
+#10653 unk38 watcher
+#10654 unk3C lastCount
+== Class82143048
+#10655 Class82143048 VehicleNetFields
+#10656 unk410 resources
+#10657 unk4B8 pad
+#10658 unk4F0 damageLevel
+#10659 unk528 damagedEffect
+#10660 unk560 blockList
+#10661 unk598 isRewinding
+#10662 unk5DC isBlueprintLocked
+#10663 unk614 removesRustballs
+#10664 unk64C invulnerableSignal
+== Class821431A0
+#10665 Class821431A0 VehicleBlockNetFieldDescs
+#10666 unk164 controls
+#10667 unk1BC activation
+#10668 unk224 blockState
+== Class82143164
+#10669 Class82143164 BlockActivationField
+#10670 unk38 watcher
+#10671 unk3C lastCount
+== Class82143158
+#10672 Class82143158 VehicleBlockNetFields
+#10673 unk15C controls
+#10674 unk194 activation
+#10675 unk1D4 blockState
+== Class821431B4
+#10676 Class821431B4 WeaponBlockNetFieldDescs
+== Class821431A8
+#10677 Class821431A8 WeaponBlockNetFields
+== Class82143204
+#10678 Class82143204 WeaponControlsNetFieldDescs
+#10679 unk34 fireSignal
+#10680 unk9C turretOrientation
+== Class821431C8
+#10681 Class821431C8 WeaponFireSignalField
+#10682 unk38 watcher
+#10683 unk3C lastCount

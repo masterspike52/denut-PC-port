@@ -1,0 +1,51 @@
+== vehicle_block_sounds: what is queued, what fades out, and all of a vehicle's
+#7743 unk00 action
+#7744 unk04 handle
+#7745 unk08 block
+#7746 unk10 slider
+#7747 unk30 sliderOrVolume
+#7748 unk60 position
+#7749 unk00 firstSound
+#7750 unk04 secondSound
+#7751 unk08 handle
+#7752 unk0C block
+#7753 unk00 world
+#7754 unk04 maxGroups
+#7755 unk08 groupCount
+#7756 unk0C groups
+#7757 unk14 maxQueued
+#7758 unk18 queuedCount
+#7759 unk1C queued
+#7760 unk20 maxTails
+#7761 unk24 tailCount
+#7762 unk28 tails
+
+== the movie player's functions
+#7763 unk rectangle
+#7764 unk flags
+#7765 unk2 timeUntilDue
+
+== EntityAudioPoint
+#7766 unk00 sound
+#7767 unk0E bone
+#7768 unk10 modelNode
+
+== the "settings_audio" asset
+#7769 Struct82E1825C AudioSettingsAsset
+#7770 unk44 audioAsset
+#7771 unk80 underwaterCue
+#7772 unk84 playbackCue // the sound a replay plays under, with its rewind_speed slider
+
+== XAudio's effect sizes
+#7773 unk -
+#7774 unk -
+#7775 unk -
+#7776 unk -
+
+== XMediaVideoFrame
+#7777 unk00 format
+#7778 unk04 flags
+#7779 unk08 timeUntilDue
+#7780 unk0C planes
+#7781 unk18 planeSizes
+#7782 unk24 planePitches

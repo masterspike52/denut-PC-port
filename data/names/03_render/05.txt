@@ -1,0 +1,317 @@
+== ModelInstanceMemory
+#5483 unk00 cachedBlock
+#5484 unk04 gpuBlock
+#5485 unk08 heapBlock
+#5486 unk0C cachedCursor
+#5487 unk10 gpuCursor
+#5488 unk14 heapCursor
+#5489 unk18 cachedSize
+#5490 unk1C gpuSize
+#5491 unk20 heapSize
+#5492 unk24 cachedUsed
+#5493 unk28 gpuUsed
+#5494 unk2C heapUsed
+#5495 unk30 cachedAlignment
+#5496 unk34 gpuAlignment
+
+== ModelMembrane
+#5497 unk00 axes
+#5498 unk30 firstVertex
+#5499 unk34 columns
+#5500 unk38 rows
+#5501 unk3C restAcross
+#5502 unk40 restDown
+#5503 unk44 stretchedAcross
+#5504 unk48 stretchedDown
+// Constants handed to the simulation shader, whose use of them isn't known.
+#5505 unk4C -
+#5506 unk50 damping
+#5507 unk54 -
+#5508 unk58 shortestRest
+
+== ModelMembranes
+#5509 unk00 matrixBuffer
+#5510 unk04 matrices
+#5511 unk08 vertexCount
+#5512 unk0C membraneCount
+#5513 unk10 restBuffer
+#5514 unk14 simulationBuffers
+#5515 unk20 simulationPoints
+#5516 unk2C writtenBuffer
+#5517 unk30 membranes
+#5518 unk34 hasStepped
+
+== MembraneWindSource
+#5519 unk00 position
+#5520 unk10 direction
+
+== Struct82D9BB90
+#5521 Struct82D9BB90 MembraneWind
+#5522 unk00 direction
+#5523 unk10 driftDirection
+#5524 unk20 strength
+#5525 unk24 gustPhase
+#5526 unk28 gustSize
+#5527 unk2C baseStrength
+#5528 unk30 sources
+#5529 unk70 swingsOtherWay
+
+== SkeletonBone
+#5530 unk00 parentOffset
+#5531 unk0C position
+#5532 unk18 rotation
+#5533 unk28 parent
+#5534 unk30 mirrorBone
+#5535 unk32 depth
+
+== Skeleton
+#5536 unk1A boneCount
+#5537 unk1C floatChannelCount
+#5538 unk1E extraChannelCount
+#5539 unk20 boneProperties
+#5540 unk24 floatChannelProperties
+#5541 unk28 extraChannelProperties
+#5542 unk2C bones
+
+== ModelInstance_8C: the 4-bit values a render graph's object filters test, a copy per slot
+#5543 unk00 firstSlotValues
+#5544 unk20 secondSlotValues
+#5545 unk40 firstSlotChanged
+#5546 unk44 secondSlotChanged
+
+== RenderGraphEffectsAsset
+#5547 unk00 usesFrameStrip
+#5548 unk04 uvScale
+#5549 unk08 emitterCount
+#5550 unk0C emitterDescs
+#5551 unk10 colourCount
+#5552 unk14 colourDescs
+
+== RenderGraphColorDesc
+#5553 unk0C name
+#5554 unk10 startColour
+
+== RenderGraphEmitterDesc
+#5555 unk04 name
+#5556 unk18 matrixOffsets
+#5557 unk1C writtenOffsets
+#5558 unk20 targetCount
+#5559 unk24 frameOffsets
+#5560 unk28 frameOffsetCount
+#5561 unk2C speedU
+#5562 unk30 speedV
+#5563 unk34 turnsAboutCentre
+#5564 unk38 turnSpeedX
+#5565 unk3C turnSpeedY
+#5566 unk40 uvTurnSpeed
+#5567 unk44 scaleU
+#5568 unk48 scaleV
+#5569 unk4C frameCount
+#5570 unk50 frameSpeed
+#5571 unk54 frameWrap
+#5572 unk58 frameMode
+#5573 unk5C centresFrames
+#5574 unk60 firstFrame
+
+== RenderGraphEmitter
+#5575 unk00 uvTransform
+#5576 unk40 desc
+#5577 unk44 offsetU
+#5578 unk48 offsetV
+#5579 unk4C framePosition
+#5580 unk50 turnX
+#5581 unk54 turnY
+#5582 unk58 uvTurn
+#5583 unk5C updateContext
+#5584 unk60 update
+#5585 unk64 frameDirection
+#5586 unk68 frame
+#5587 unk6C frameMode
+#5588 unk70 frameSpeed
+#5589 unk74 offsetUChannel
+#5590 unk78 offsetVChannel
+#5591 unk7C frameChannel
+#5592 unk80 turnXChannel
+#5593 unk84 turnYChannel
+#5594 unk88 uvTurnChannel
+#5595 unk8C speeds
+
+== RenderGraphColor
+#5596 unk00 desc
+#5597 unk04 channels
+
+== RenderGraphEffects
+#5598 unk00 asset
+#5599 unk04 targetTransforms
+#5600 unk08 outputBuffer
+#5601 unk0C emitters
+#5602 unk10 colours
+#5603 unk14 channelReaders
+
+== RenderGraphInstance
+#5604 unk00 graph
+#5605 unk04 graphData
+#5606 unk08 effectsAsset
+#5607 unk0C effects
+#5608 unk10 objectFilters
+#5609 unk14 vertexData
+#5610 unk18 passes
+#5611 unk1C flags
+#5612 unk20 tint
+#5613 unk30 slotColourHsl
+#5614 unk60 lastColour
+#5615 unk70 backgroundTint
+#5616 unk80 ambientCoefficients
+#5617 unk140 ambientRed
+#5618 unk160 ambientGreen
+#5619 unk180 ambientBlue
+#5620 unk1A0 ambientRest
+#5621 unk1B0 tintPulse
+#5622 unk1B4 overlayAmount
+#5623 unk1BC passCount
+#5624 unk1C0 usesExtraTexture
+#5625 unk1C4 attachmentTexture
+#5626 unk1C8 overlayTexture
+#5627 unk1CC overlayNormalTexture
+#5628 unk1D0 extraTexture
+
+== RenderGraphPass
+#5629 unk00 entries
+#5630 unk04 entryCount
+
+== RenderGraphPasses
+#5631 unk00 passes
+#5632 unk80 drawableMarker
+#5633 unk84 matricesPerDraw
+
+== RenderGraphDrawEntry
+#5634 unk00 idCount
+#5635 unk04 ids
+#5636 unk08 itemCount
+#5637 unk0C items
+
+== RenderGraphDrawItem
+#5638 unk00 vertexStream
+#5639 unk04 extraStreams
+#5640 unk08 vertexShader
+#5641 unk0C pixelShader
+#5642 unk10 blendColour
+#5643 unk14 shaderConstants
+#5644 unk18 textures
+#5645 unk1C indexBuffer
+
+== RenderGraphObjectFilter
+#5646 unk00 testedValues
+#5647 unk04 wantedValues
+
+== RenderGraphObjects
+#5648 unk00 objectCount
+#5649 unk04 objects
+
+== RenderGraphObject
+#5650 unk04 name
+#5651 unk08 bitIndex
+#5652 unk4C startsHidden
+
+== ModelLight
+#5653 unk04 position
+#5654 unk10 innerRadius
+#5655 unk14 radius
+#5656 unk18 colour
+#5657 unk28 bone
+#5658 unk2C direction
+#5659 unk38 coneAngle
+#5660 unk40 changeKind
+#5661 unk44 changePeriod
+#5662 unk48 changeColour
+#5663 unk58 regionId
+
+== ModelLights
+#5664 unk00 lights
+#5665 unk04 lightCount
+
+== ModelInstance_13C_08: ModelInstance_8C seen as arrays by slot
+#5666 unk00 slotValues
+#5667 unk40 slotChanged
+
+== ModelBoxCell
+#5668 unk04 cellId
+#5669 unk08 low
+#5670 unk14 high
+
+== ModelBoxGrid
+#5671 unk00 sizeX
+#5672 unk04 sizeY
+#5673 unk08 sizeZ
+#5674 unk18 cells
+
+== ModelChunk0
+#5675 unk18 gridCount
+#5676 unk1C grids
+
+== ModelBox
+#5677 unk00 low
+#5678 unk10 high
+#5679 unk20 centre
+#5680 unk30 radius
+#5681 unk34 gridCell
+#5682 unk38 cellId
+
+== ModelBoxes
+#5683 unk00 boxCount
+#5684 unk04 boxes
+
+== ModelAttachmentDesc
+#5685 unk00 modelIndex
+#5686 unk04 animationIndex
+#5687 unk08 eventsIndex
+#5688 unk0C textureIndex
+#5689 unk10 frameRange
+#5690 unk18 centreIndex
+#5691 unk1C childRange
+#5692 unk2C childDistance
+#5693 unk30 flags
+#5694 unk34 animationStart
+#5695 unk38 holdsAnimation
+#5696 unk3C name
+
+== ModelChunk12
+#5697 unk04 attachmentCount
+#5698 unk08 frameCount
+#5699 unk0C centreCount
+#5700 unk10 childCount
+#5701 unk14 steppedCount
+#5702 unk18 assetIds
+#5703 unk1C attachmentDescs
+#5704 unk20 frames
+#5705 unk24 centres
+#5706 unk28 childIndices
+#5707 unk2C steppedIndices
+
+== ModelChunk32Entry
+#5708 unk00 name
+#5709 unk80 effectId
+#5710 unk84 effectType
+#5711 unk104 axis
+#5712 unk110 angle
+#5713 unk114 position
+#5714 unk120 -
+#5715 unk12C bone
+#5716 unk130 arcsInBursts
+#5717 unk131 startsShown
+#5718 unk134 boltIndex
+#5719 unk138 boltColour
+// These go in the effect's 0xF0 and 0xF4, FxFuel's ring count and bulge.
+#5720 unk13C hasFuelShape
+#5721 unk140 fuelRingCount
+#5722 unk144 fuelBulge
+
+== ModelChunk32
+#5723 unk00 entryCount
+#5724 unk04 entries
+
+== ModelInstance_13C
+#5725 unk00 boxGrids
+#5726 unk04 renderGraph
+#5727 unk08 objectValues
+#5728 unk0C boxes

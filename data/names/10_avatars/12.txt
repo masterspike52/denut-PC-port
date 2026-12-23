@@ -1,0 +1,288 @@
+== Entity_AC0SphereDock
+#20341 unk00 state
+#20342 unk04 ballType
+#20343 unk08 gameFlag
+#20344 unk0C ballWaitLeft
+#20345 unk10 cutscene
+#20346 unk14 doneScript
+#20347 unk18 hasStartedScript
+#20348 unk20 globeLocator
+#20349 unk30 globePosition
+#20350 unk40 globeDirection
+#20351 unk50 isGlobePlaceKnown
+#20352 unk54 refindsGlobePlace
+#20353 unk60 magnetAction
+#20354 unk64 stepRequests
+#20355 unk68 -
+#20356 unk80 reachPhantom
+#20357 unk150 doneShape
+#20358 unk160 carrierShape
+#20359 unk164 carrierBody
+#20360 unk168 carrierSizeX
+#20361 unk16C carrierMoveTimeLeft
+#20362 unk170 carrierStayTimeLeft
+#20363 unk180 carrierStart
+#20364 unk190 -
+#20365 unk1A0 carrierTarget
+#20366 unk1B0 isCarrierMoving
+#20367 unk1C0 playingCutscene
+#20368 unk1D0 ballParams
+#20369 unk1D4 ball
+#20370 unk1D8 shownBallModel
+#20371 unk1DC shownBallRadius
+#20372 unk1E0 shownBallTransform
+#20373 unk220 modelTexture
+
+== Entity_AC0AchievementUnlocker
+#20374 unk00 lookDelay
+#20375 unk04 phantom
+#20376 unk08 objectType
+#20377 unk0C achievement
+#20378 unk10 reach
+
+== Entity_AC0Blimp
+#20379 unk00 ropeAttachPoint
+#20380 unk10 ropeParams
+#20381 unk14 rope
+#20382 unk1C ropeLength
+#20383 unk20 hasRope
+#20384 unk24 liftAction
+
+== Entity_AC0Blocker
+#20385 unk00 bodyListener
+#20386 unk04 passingType
+
+== Entity_AC0ComponentCrate
+#20387 unk00 -
+#20388 unk04 hologramTexture
+#20389 unk08 unlockFlag
+#20390 unk0C hologram
+#20391 unk10 containerBlock
+#20392 unk14 hasLookedForPlace
+#20393 unk18 hasPlace
+#20394 unk20 placePosition
+
+== Entity_AC0Spinbad
+#20395 unk00 targetPosition
+#20396 unk10 targetDistance
+#20397 unk14 target
+#20398 unk18 bodyAsset
+
+== Entity_AC0BreakableMonitor
+#20399 unk04 regionPhantom
+#20400 unk08 bodyAsset
+#20401 unk0C requiredPartCount
+#20402 unk10 watchedBody
+#20403 unk14 regionId
+#20404 unk18 region
+#20405 unk1C regionWalls
+#20406 unk20 partTracker
+#20407 unk24 leftBodies
+
+== Entity_AC0PropsCollectable
+#20408 unk100 isCollected
+#20409 unk104 collectDistance
+#20410 unk108 collectorType
+
+== Entity_AC0PropsJiggy
+#20411 unk100 timesOut
+#20412 unk104 timeLeft
+#20413 unk108 containerVehicle
+#20414 unk10C isIndicatorShown
+
+== Entity_AC0PropsRespawner
+#20415 unk100 spawnPosition
+#20416 unk110 spawnAngles
+
+== Entity_AC0PropsTarget
+#20417 unk100 hoverAction
+#20418 unk104 showDistance
+#20419 unk108 -
+#20420 unk10C isShown
+#20421 unk110 spin
+#20422 unk120 startsHidden
+#20423 unk124 effects
+
+== Entity_AC0PropsTerroriumGerm
+#20424 unk100 floats
+#20425 unk104 horizontalSpeedKept
+#20426 unk108 verticalSpeedKept
+#20427 unk10C bobRate
+#20428 unk110 bobSize
+#20429 unk114 hitStrength
+#20430 unk118 hasDivided
+#20431 unk11C hoverAction
+#20432 unk120 turnAction
+
+== Entity_AC0PropsHover
+#20433 unk100 rockAction
+#20434 unk110 hoverPosition
+#20435 unk120 hoverRotation
+#20436 unk130 isHovering
+#20437 unk134 isKeptFromHovering
+#20438 unk138 fallEffects
+#20439 unk1A0 noHoverChallengeKinds
+#20440 unk1A4 fallImpulse
+#20441 unk1A8 rockForce
+#20442 unk1AC rockOffset
+#20443 unk1B0 putBackDelay
+#20444 unk1B4 hovers
+
+== Entity_AC0PropsCPUChip
+#20445 unk100 glitchImpulse
+#20446 unk104 garblesSound
+#20447 unk108 playsFirstEffect
+#20448 unk10C playsSecondEffect
+#20449 unk110 glitchTime
+#20450 unk114 glitchTimeLeft
+#20451 unk118 secondEffectCue
+#20452 unk11C firstEffectCue
+#20453 unk120 cueEmitter
+#20454 unk12C legs
+#20455 unk14C wasHitByActor
+#20456 unk150 nextEffectDelay
+
+== Entity_AC0PropsCPUFanUnit
+#20457 unk00 state
+#20458 unk04 firstWind
+#20459 unk08 secondWind
+#20460 unk10 turnedBlowDirection
+#20461 unk20 blowDirection
+#20462 unk30 hotChallengeBits
+#20463 unk34 offChallengeBits
+#20464 unk38 windRadius
+#20465 unk3C windLength
+#20466 unk40 windStrength
+#20467 unk44 bladeRunTime
+#20468 unk48 bladeRunUpTime
+#20469 unk4C heat
+#20470 unkAC effects
+#20471 unk1E4 heatTime
+#20472 unk1E8 coolTime
+#20473 unk1EC glowColour
+#20474 unk1F0 bladeAnimation
+#20475 unk1F4 areBladesPlaying
+#20476 unk1F8 indicatorType
+// unk1F8 is an indicator's type, as WorldChallenges_FindSortedName_wrapper gives; the comment calls it a flag's index.
+
+== Entity_744
+#20477 unk00 asset
+#20478 unk04 body
+#20479 unk08 attachment
+
+== Entity_310
+#20480 unk00 targetRotation
+#20481 unk10 secondTargetRotation
+#20482 unk20 turnAxis
+#20483 unk30 startPosition
+#20484 unk40 timeLeft
+#20485 unk44 targetAngle
+#20486 unk48 previousLinearDamping
+#20487 unk4C turnTime
+#20488 unk50 turnStrength
+#20489 unk54 stillTime
+#20490 unk58 lastAngleOff
+#20491 unk5C isHeld
+#20492 unk60 hasSecondTurn
+
+== Entity_7B0_00_Entry
+#20493 unk40 boneToJointTarget
+#20494 unk80 bodyInBone
+#20495 unkC0 boneInBody
+#20496 unk100 bone
+#20497 unk104 parentBone
+#20498 unk108 partObject
+#20499 unk10C parentEntry
+#20500 unk110 entryNumber
+#20501 unk114 chainLink
+#20502 unk118 bodyIndex
+#20503 unk11C assetBody
+#20504 unk120 bodyShape
+
+== Entity_7B4
+#20505 unk00 entries
+#20506 unk04 entryCount
+#20507 unk08 rootEntry
+#20508 unk0C bonesWithBody
+#20509 unk2C parentBones
+#20510 unk4C entryOfBone
+#20511 unk14C fadedBones
+#20512 unk34C -
+#20513 unk350 replayNumbers
+#20514 unk354 hasPartObjects
+#20515 unk358 asset
+#20516 unk35C ragdollChunk
+#20517 unk360 physicsSystem
+#20518 unk364 chainMapper
+
+== Entity_7B0
+#20519 unk00 ragdoll
+#20520 unk04 bodies
+#20521 unk08 keptBones
+#20522 unk0C poweredChain
+#20523 unk10 innerChains
+#20524 unk1C keptBoneCount
+#20525 unk20 filterNumber
+#20526 unk30 parentInRootBone
+#20527 unk70 firstBoneInRootBone
+#20528 unkB0 keyframesRoot
+#20529 unkB4 linearDamping
+#20530 unkB8 angularDamping
+
+== HavokContactPointRemovedEvent
+#20531 unk00 contactPointId
+#20532 unk08 bodyA
+#20533 unk0C bodyB
+#20534 unk10 callbackBody
+
+== HavokProcessContactPoint
+#20535 unk00 contactPoint
+
+== HavokProcessedContacts
+#20536 unk00 pointsEnd
+#20537 unk04 constraintOwner
+#20538 unk10 points
+
+== HavokContactProcessEvent
+#20539 unk00 collidableA
+#20540 unk04 collidableB
+#20541 unk08 callbackBody
+#20542 unk0C contacts
+#20543 unk10 pointProperties
+#20544 unk410 contactConstraint
+
+== HavokLimitedHinge_SetVelocityMotor
+#20545 unk1C usesConstraintTarget
+
+== HavokArrayAction
+#20546 unk18 entities
+#20547 unk1C entityCount
+#20548 unk20 capacityAndFlags
+
+== Struct823AA040
+#20549 Struct823AA040 IgnoredEntity
+#20550 unk00 entity
+#20551 unk04 -
+
+== Struct825425F0
+#20552 Struct825425F0 Explosion
+#20553 unk00 owner
+#20554 unk10 position
+#20555 unk20 duration
+#20556 unk24 startRadius
+#20557 unk28 endRadius
+#20558 unk2C endStrength
+#20559 unk30 startStrength
+#20560 unk34 isRunning
+#20561 unk38 timeLeft
+#20562 unk3C queryFlags
+#20563 unk40 contactFlags
+#20564 unk44 damageRow
+#20565 unk48 strengthShare
+#20566 unk4C currentRadius
+#20567 unk50 reachedEntities
+#20568 unk64 -
+#20569 unk78 reachedBlocks
+#20570 unk8C reachOverride
+#20571 unk90 onReach
+// unk24 and unk28: Math_Remap goes by the time left, so unk24 is the radius at the start.

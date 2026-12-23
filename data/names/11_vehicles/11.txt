@@ -1,0 +1,353 @@
+== Class82160B04, the flight's listener
+#23039 Class82160B04 VehicleFlightListener
+#23040 unk04 inertiaX
+#23041 unk08 inertiaY
+#23042 unk0C inertiaZ
+#23043 unk10 mass
+#23044 unk14 isEnabled
+#23045 unk18 flight
+
+== VehicleFrictionCinfo
+#23046 unk00 firstAxleCentre
+#23047 unk10 secondAxleCentre
+#23048 unk20 centreOfMass
+#23049 unk30 spinAxis
+#23050 unk40 forward
+#23051 unk50 up
+#23052 unk60 inverseInertia
+#23053 unk90 inverseMass
+#23054 unk94 massTimesRadius
+#23055 unk9C radii
+#23056 unkA4 frictionEqualizer
+
+== car constructor and the steering samples
+#23057 unk topSpeed
+#23058 a3 steerAngles
+#23059 a4 steerSpeeds
+#23060 a3 steerAngles
+#23061 a4 steerSpeeds
+
+== VehicleDriverInputOutput
+#23062 unk00 accelerator
+#23063 unk04 brake
+#23064 unk08 steering
+#23065 unk0C handbrake
+#23066 unk0D isReversing
+
+== VehicleSteeringOutput
+#23067 unk00 mainAngle
+#23068 unk04 wheelAngles
+
+== VehicleTransmissionOutput
+#23069 unk00 rpm
+#23070 unk04 mainTorque
+#23071 unk08 wheelTorques
+#23072 unk0C wheelCount
+#23073 unk0D isReversing
+#23074 unk0E gear
+#23075 unk0F isDelayed
+#23076 unk10 clutchDelayLeft
+
+== VehicleEngineOutput
+#23077 unk00 torque
+#23078 unk04 rpm
+
+== VehicleBrakeOutput
+#23079 unk00 wheelTorques
+#23080 unk0C fixedWheels
+#23081 unk18 timeSinceMaxPedal
+
+== VehicleWheelContact
+#23082 unk00 point
+#23083 unk10 normal
+#23084 unk20 friction
+#23085 unk24 entity
+#23086 unk28 shapeKey
+#23087 unk2C suspensionLength
+#23088 unk30 closingSpeed
+#23089 unk34 suspensionScale
+
+== VehicleAerodynamics8214B014
+#23090 unk10 extraGravity
+
+== VehicleEngine82115AE4
+#23091 unk08 minRpm
+#23092 unk0C optimalRpm
+#23093 unk10 maxRpm
+#23094 unk14 maxTorque
+#23095 unk18 torqueFactorAtMin
+#23096 unk1C torqueFactorAtMax
+#23097 unk20 resistanceFactorAtMin
+#23098 unk24 resistanceFactorAtOptimal
+#23099 unk28 resistanceFactorAtMax
+#23100 unk2C clutchSlipRpm
+#23101 unk30 hasFuel
+
+== VehicleDriverInput82115B04
+#23102 unk08 reverseState
+#23103 unk0C reverseTimer
+#23104 unk10 isSlow
+#23105 unk11 movesBackward
+
+== VehicleInputStatus82115AF4
+#23106 unk08 steering
+#23107 unk0C stickY
+#23108 unk10 brakeInput
+#23109 unk14 acceleratorInput
+#23110 unk18 handbrake
+
+== VehicleSteeringCurve
+#23111 unk00 samples
+#23112 unk04 sampleCount
+#23113 unk08 capacityAndFlags
+#23114 unk0C ownSamples
+
+== VehicleSteering82115B2C
+#23115 unk08 curves
+#23116 unk14 steersDirectly
+
+== VehicleSuspensionWheel
+#23117 unk00 hardpoint
+#23118 unk10 direction
+#23119 unk20 length
+
+== VehicleSuspensionSpring
+#23120 unk00 strength
+#23121 unk04 compressionDamping
+#23122 unk08 relaxationDamping
+#23123 unk0C closingSpeed
+
+== VehicleSuspension8214B0AC
+#23124 unk08 wheels
+#23125 unk14 springs
+
+== VehicleTransmission82115B3C
+#23126 unk08 downshiftRpm
+#23127 unk0C upshiftRpm
+#23128 unk10 primaryRatio
+#23129 unk14 clutchDelayTime
+#23130 unk18 reverseRatio
+#23131 unk1C gearRatios
+#23132 unk28 wheelTorqueShares
+#23133 unk34 hasFuel
+
+== VehicleBrakeWheel
+#23134 unk00 handbrakeHolds
+#23135 unk04 lastTorque
+
+== VehicleBrake82115B70
+#23136 unk08 wheels
+
+== VehicleWheelCollideWheel
+#23137 unk00 radius
+#23138 unk04 width
+#23139 unk08 flags
+#23140 unk0C cylinder
+#23141 unk10 surface
+#23142 unk14 surfaceFlags
+#23143 unk18 shapeKey
+#23144 unk1C entity
+#23145 unk20 pushedOff
+#23146 unk24 landingPushTime
+
+== VehicleWheelCollideListener
+#23147 unk04 chassis
+
+== VehicleWheelCollide82115B80
+#23148 unk08 isReady
+#23149 unk0C filterInfo
+#23150 unk10 phantom
+#23151 unk14 instance
+#23152 unk18 listener
+#23153 unk20 wheels
+#23154 unk2C water
+#23155 unk30 isTouching
+#23156 unk34 wasTouching
+
+== VehicleAxleFriction
+#23157 unk00 contactPoint
+#23158 unk10 sideDirection
+#23159 unk20 forwardDirection
+#23160 unk30 ground
+#23161 unk34 movedGround
+#23162 unk38 friction
+#23163 unk3C viscosity
+#23164 unk40 maxFriction
+#23165 unk44 suspensionForce
+#23166 unk48 wheelForce
+#23167 unk4C slip
+#23168 unk50 isFixed
+
+== VehicleInstance82115AAC
+#23169 unkD4 leastFriction
+#23170 unkD8 leastViscosity
+#23171 unkDC hasLeastFriction
+#23172 unk190 axles
+#23173 unk250 maxPositionalFrictionSpeed
+#23174 unk260 chassis
+#23175 unk2E0 movedChassis
+
+== VehicleCar820037CC
+#23176 unk360 isEnabled
+#23177 unk364 pushesWheels
+#23178 unk370 pushAcceleration
+#23179 unk380 leastPushShare
+#23180 unk384 topSpeed
+#23181 unk388 materials
+
+== VehicleSpring
+#23182 unk00 block
+#23183 unk10 localPoint
+#23184 unk20 localDirection
+#23185 unk30 restLength
+#23186 unk34 strength
+#23187 unk38 compressionDamping
+#23188 unk3C relaxationDamping
+#23189 unk40 actsWhenShorter
+#23190 unk44 actsWhenLonger
+#23191 unk48 isCasting
+#23192 unk4C friction
+#23193 unk50 point
+#23194 unk60 direction
+#23195 unk70 rayEnd
+#23196 unk80 force
+#23197 unk90 length
+#23198 unk94 hitEntity
+#23199 unk98 hitShapeKey
+#23200 unkA0 hitPoint
+#23201 unkB0 hitNormal
+#23202 unkC0 pointVelocity
+#23203 unkD0 closingSpeed
+#23204 unkD4 forceScale
+#23205 unkD8 pushedEntity
+
+== VehicleSpringRayCollector
+#23206 unk70 shapeKey
+#23207 unk74 skippedEntity
+
+== VehicleSpringContact
+#23208 unk00 entity
+#23209 unk04 shapeKey
+
+== VehicleSpringArray821159F4
+#23210 unk1C phantom
+#23211 unk20 springs
+#23212 unk2C gameWorld
+#23213 unk30 isEnabled
+#23214 unk34 touchingCount
+
+== VehicleFixedParams
+#23215 unk00 inertiaDivisors
+#23216 unk0C centreShareZ
+#23217 unk10 centreShareY
+#23218 unk14 centreShareX
+#23219 unk18 frictionSharing
+#23220 unk1C frictionEqualizer
+#23221 unk20 maxPositionalFrictionSpeed
+#23222 unk24 normalClipAngle
+#23223 unk54 maxSpinSpeed
+#23224 unk58 wheelQuadAssets
+
+== Struct82E181F4_04_6EC
+#23225 Struct82E181F4_04_6EC MeshMaterialPhysics
+#23226 unk00 friction
+#23227 unk04 restitution
+
+== VehicleRegisterWheelMessage
+#23228 unk04 car
+#23229 unk08 wheelIndex
+
+== globals of vehicle_placement.cpp
+#23230 dword_82E1A9D8 g_keptSaveRecord
+#23231 flt_82E1A9C4 kPlacedStartTolerance
+#23232 flt_82E1A9C8 kMovedStartTolerance
+#23233 flt_82E1A9CC kMovedExtraPenetration
+
+== PlacementContext
+#23234 unk00 block
+#23235 unk04 grid
+#23236 unk08 vehicle
+#23237 unk0C world
+#23238 unk10 player
+#23239 unk14 flags
+#23240 unk18 wantsFlags
+
+== CdPointCollector82160BE8
+#23241 unk14 hitCount
+#23242 unk1A0 skippedVehicle
+#23243 unk1A4 otherSkippedVehicle
+#23244 unk1A8 onlyVehicle
+
+== CdBodyPairCollector8214B994
+#23245 unk08 bodyRoot
+#23246 unk0C bodyShapeKey
+#23247 unk10 otherRoot
+#23248 unk14 otherShapeKey
+#23249 unk18 skippedBody
+#23250 unk1C player
+
+== UsesStr_Create_New_helper_8254B8C0, the blueprint's stats
+#23251 unk topSpeed
+#23252 unk2 fuelCapacity
+#23253 unk3 ammoCapacity
+#23254 unk4 weight
+#23255 unk5 -
+#23256 unk6 isConnected
+
+== Class8200474C, the breakable constraint's data
+#23257 Class8200474C VehicleConstraintData
+#23258 unk10 transformsType
+#23259 unk20 bodyAxes
+#23260 unk50 bodyPivot
+#23261 unk60 otherAxes
+#23262 unk90 otherPivot
+#23263 unkA0 motorType
+#23264 unkA2 motorIsEnabled
+#23265 unkA3 motorAxis
+#23266 unkA4 -
+#23267 unkA6 -
+#23268 unkA8 -
+#23269 unkAC targetAngle
+#23270 unkB0 motor
+#23271 unkB4 limitType
+#23272 unkB6 limitIsEnabled
+#23273 unkB7 limitAxis
+#23274 unkB8 minAngle
+#23275 unkBC maxAngle
+#23276 unkC0 limitTauFactor
+
+== EntryUsable
+#23277 unk evenIfSuspended
+
+== Class82002B94, the list shape over a vehicle's blocks
+#23278 Class82002B94 VehicleListShape
+#23279 unk70 childValues
+#23280 unk74 childValueCount
+#23281 unk78 capacityAndFlags
+
+== Common_util_82201350
+#23282 unk evenIfSuspended
+
+== Vehicle_BuildCollisionShape, the current script's replay flag
+#23283 unk isReplaying
+
+== BlockLimits
+#23284 unk04 firstEntryOffset
+#23285 unk48 limitsWeight
+#23286 unk4C minWeight
+#23287 unk50 maxWeight
+#23288 unk54 limitsBlockCount
+#23289 unk58 minBlockCount
+#23290 unk5C maxBlockCount
+
+== BlockLimitEntry
+#23291 unk00 isUsed
+#23292 unk04 nextOffset
+#23293 unk08 category
+#23294 unk0C minCount
+#23295 unk10 maxCount
+
+== Class8214B98C's constructor
+#23296 unk suspensionShare
+#23297 unk2 actorOffset
+#23298 unk3 isKeyframed

@@ -1,0 +1,313 @@
+== VehicleBlockBootInABox
+#21304 unk480 action
+#21305 unk484 fullLength
+#21306 unk488 length
+#21307 unk48C targetLength
+#21308 unk490 hitLength
+#21309 unk4A0 vehicleDirection
+#21310 unk4B0 state
+#21311 unk4B4 hasHit
+#21312 unk4B8 isFullyOut
+#21313 unk4BC bone
+#21314 unk4C0 -
+#21315 unk4C4 stateTimeLeft
+#21316 unk4C8 goInTime
+#21317 unk4CC goOutTime
+#21318 unk4D0 outTime
+#21319 unk4D4 inTime
+#21320 unk4D8 staysOut
+#21321 unk4DC boneLead
+#21322 unk4E0 strength
+#21323 unk4E4 -
+#21324 unk4E8 outSoundHandle
+#21325 unk4EC outSound
+#21326 unk52C hitSoundHandle
+#21327 unk530 hitSound
+#21328 unk570 backSoundHandle
+#21329 unk574 backSound
+#21330 unk5B4 retractSoundHandle
+#21331 unk5B8 retractSound
+#21332 unk5F8 worldSwingSoundHandle
+#21333 unk5FC worldSwingSound
+#21334 unk63C objectSwingSoundHandle
+#21335 unk640 objectSwingSound
+#21336 unk680 hasDamageType
+#21337 unk684 damageType
+#21338 unk688 -
+#21339 unk68C countsInVehicle
+#21340 unk690 actionOffset
+#21341 unk6A0 direction
+#21342 unk6B0 hitEffect
+#21343 unk6B4 hitRumble
+#21344 unk6B8 swings
+#21345 unk6BC objectSwingTime
+#21346 unk6C0 worldSwingTime
+#21347 unk6C4 missedSwingTime
+#21348 unk6C8 swingFrequency
+#21349 unk6CC swingDistance
+#21350 unk6D0 swingDecayTime
+#21351 unk6D4 startDelay
+#21352 unk6D8 returnDelay
+#21353 unk6E0 -
+
+== globals of vehicle_block_class.cpp
+#21354 flt_82D8AF3C g_blockMaterialDensities
+#21355 dword_82E1A9DC g_blockMaterialDensitiesRead
+
+== ModelValueAnimEvent
+#21356 unk10 modelValueIndex
+#21357 unk14 modelValue
+
+== vehicleBlock_PlaySoundInSlot
+#21358 unk - // picks the play kind 4 over 0
+
+#21359 Class82161438 VehicleBlockNetObject
+
+// the garage reads the same asset as GarageBlockAsset (sheet 02)
+== VehicleBlockParams
+#21360 unk98 kind
+#21361 unk9C placeKind
+#21362 unkA0 textKey
+#21363 unk124 modelAsset
+#21364 unk12C cellsAsset
+#21365 unk130 paintColourName
+#21366 unk190 mass
+#21367 unk194 health
+#21368 unk198 fuel
+#21369 unk1C0 stateAnimations
+#21370 unk210 mirrorTurnX
+#21371 unk214 mirrorTurnY
+#21372 unk218 mirrorTurnZ
+#21373 unk21C ignoresTurn // its collision shape is only moved, not turned, and its turn isn't sent
+#21374 unk220 hasFixedDrag
+#21375 unk224 - // block flag 0x40
+#21376 unk2E8 collisionSoundName
+#21377 unk328 damageTypeName
+#21378 unk368 damageColumnName
+#21379 unk3AC firstButton
+#21380 unk3B0 secondButton
+#21381 unk3B4 noButtonsOnline
+#21382 unk3B8 icon
+#21383 unk3BC blockBits
+
+== VehicleBlockParams's state animations
+#21384 unk00 animation
+#21385 unk04 heldAsset
+
+== VehicleBlockTable, by the virtuals of VehicleBlockClass that call them
+#21386 unk14 attachToVehicle
+#21387 unk18 detachFromVehicle
+#21388 unk1C update
+#21389 unk20 secondUpdate
+#21390 unk24 enterWorld
+#21391 unk28 leaveWorld
+#21392 unk2C addShapes
+#21393 unk30 removePhysics
+#21394 unk34 onMerged
+#21395 unk38 onSplit
+#21396 unk3C addToPhysicsLists
+#21397 unk40 readPhysicsLists
+#21398 unk44 refill
+#21399 unk48 fire
+#21400 unk4C stopFire
+#21401 unk50 takeNetPair
+#21402 unk54 fillNetPair
+#21403 unk58 sendsNetPair
+#21404 unk5C fireRemotely // on a remote block, as its owner's fire count changes
+#21405 unk60 canFire
+
+== BlockShapeRecord
+#21406 unk00 - // the shape goes by a model value only while it's above 0
+#21407 unk04 modelValueIndex
+#21408 unk44 modelValue
+
+#21409 Struct8261C8E8_Slot VehicleBlockSoundSlot
+#21410 unk00 emitter
+#21411 unk0C isTaken
+
+== globals of vehicle_block_common.cpp
+#21412 off_82D9F0D0 kAnimBoneHook
+
+== Common_util_helper_821DAC60, as BlockMessageVehicleAvailable (sheet 05)
+#21413 unk4C isDriverSeat
+#21414 unk50 preferredKinds
+#21415 unk54 ignoresSight
+#21416 unk58 anyTurn
+
+== Common_util_8224C930
+#21417 unk50 preferredKinds
+#21418 unk54 ignoresSight
+#21419 unk58 anyTurn
+
+== VehicleBlockContainerParams
+#21420 unk3C0 innerWidth
+#21421 unk3C4 innerHeight
+#21422 unk3C8 innerDepth
+#21423 unk3D8 keepsOneObject
+#21424 unk3DC leastKeptMass
+#21425 unk3E0 emptyEffectAsset
+#21426 unk3E4 centrePush
+#21427 unk3E8 floorPush
+#21428 unk3EC -
+#21429 unk3F0 -
+#21430 unk3F4 -
+
+#21431 Class82115E2C VehicleContainerPhantom
+#21432 unkD0 vehicle
+#21433 unkD4 driver
+
+== VehicleBlockContainerEntry
+#21434 unk00 lastSeenFrame
+#21435 unk04 body
+#21436 unk08 entity
+#21437 unk0C isCounted
+
+== VehicleBlockContainer
+#21438 unk480 innerHalfSize
+#21439 unk490 floorCentre
+#21440 unk4C0 sizeSquared
+#21441 unk4C4 phantom
+#21442 unk4C8 keepsOneObject
+#21443 unk4CC leastKeptMass
+#21444 unk4D0 keptObject
+#21445 unk4D4 emptyEffectAsset
+#21446 unk4D8 emptyEffect
+#21447 unk4DC entries
+#21448 unk4F0 countedCount
+#21449 unk4F4 centrePush
+#21450 unk4F8 floorPush
+#21451 unk4FC -
+#21452 unk500 -
+#21453 unk504 -
+
+== VehicleBlockEngineParams
+#21454 unk3C0 consumption
+#21455 unk3C4 engineEntry
+#21456 unk404 sounds
+#21457 unk484 drivenModelValue
+
+== VehicleBlockEngine
+#21458 unk480 runningSoundHandle
+#21459 unk484 stopSoundHandle
+#21460 unk488 sounds
+#21461 unk508 lastThrottleSlider
+#21462 unk50C lastChameleonSlider
+#21463 unk510 smoothedRpmShare
+#21464 unk514 consumption
+#21465 unk518 fuel
+#21466 unk51C lastThrottle
+#21467 unk520 stepsUntilFlare
+#21468 unk524 flameIsOn
+#21469 unk52C isFed
+#21470 unk530 wobbleTime
+#21471 unk534 wobblePeriod
+#21472 unk538 wobbleStrength
+#21473 unk53C wobbleChangeDelay
+#21474 unk540 engineEntry
+#21475 unk580 drivenModelValue
+#21476 unk584 restartsSounds
+#21477 unk588 bubbles
+
+// the times change its heat over, as UsesStr_weldarsbreath_82548C60 uses them
+== VehicleBlockLogOlympicTorchParams
+#21478 unk3C0 startsLit
+#21479 unk3C4 underWaterTime
+#21480 unk3C8 liquidHitTime
+#21481 unk3CC hotContactTime // while the vehicle's contact on it has material 12
+#21482 unk3D0 flameHitTime
+#21483 unk3D4 selfChangeTime
+#21484 unk3D8 selfRestoreTime
+#21485 unk3DC probeRadius
+#21486 unk3E0 flameCue // its comment says steam, but it goes to unk548, which kFlame plays
+#21487 unk3E4 steamCue
+
+== VehicleBlockLogOlympicTorch
+#21488 unk480 calloutEffects
+#21489 unk4E8 heat
+#21490 unk548 flameCue
+#21491 unk54C steamCue
+#21492 unk550 emitter
+#21493 unk560 flamePosition
+#21494 unk570 flamePositionFound
+#21495 unk574 lastSoundKind
+
+== VehicleBlockRobofixParams
+#21496 unk3C0 mendInterval
+#21497 unk3C4 mendShare
+#21498 unk3C8 mendsBelow
+#21499 unk3CC effect
+#21500 unk3D0 sound
+
+== VehicleBlockRobofix
+#21501 unk480 mendInterval
+#21502 unk484 mendShare
+#21503 unk488 mendsBelow
+#21504 unk48C isMending
+#21505 unk490 effect
+#21506 unk494 soundHandle
+#21507 unk498 sound
+
+== VehicleBlockSelfDestructParams
+#21508 unk3C0 countdownTime
+#21509 unk3C4 pieceCount
+#21510 unk3C8 endRadius
+#21511 unk3CC startRadius
+#21512 unk3D0 explosionTime
+#21513 unk3D4 startStrength
+#21514 unk3D8 endStrength
+#21515 unk3DC explosionDamageTypeName
+#21516 unk41C startLightRate
+#21517 unk420 endLightRate
+#21518 unk424 sounds
+
+== VehicleBlockSelfDestruct
+#21519 unk480 countdownTime
+#21520 unk484 timeLeft
+#21521 unk488 pieceCount
+#21522 unk48C state
+#21523 unk490 startLightRate
+#21524 unk494 lightRateGain
+#21525 unk498 lightIsOn
+#21526 unk49C lightPhase
+#21527 unk4A0 lightRate
+#21528 unk4B0 explosion
+#21529 unk550 lightSoundDelay
+#21530 unk554 heldSoundTimeLeft
+#21531 unk558 soundHandles
+#21532 unk56C sounds
+
+== VehicleBlockWeightParams
+#21533 unk3C0 weightKind
+#21534 unk3C4 heldUpWeight
+#21535 unk3C8 sounds
+#21536 unk448 usesButton
+
+== VehicleBlockWeight
+#21537 unk480 weightKind
+#21538 unk484 heldUpWeight
+#21539 unk488 usesButton
+#21540 unk48C isOn
+#21541 unk490 wantsOn
+#21542 unk494 needsProbeChange
+#21543 unk498 switchDelay
+#21544 unk49C pressDelay
+#21545 unk4A0 heldOnByEditing
+#21546 unk4A4 soundHandles
+#21547 unk4AC sounds
+
+== VehicleBlockHornParams
+#21548 unk3C0 sound
+#21549 unk400 hearingRange
+
+== VehicleBlockHorn
+#21550 unk480 soundHandle
+#21551 unk484 sound
+#21552 unk4C4 hearingRange
+
+== VehicleBlockStereoParams
+#21553 unk3C0 messageInterval
+#21554 unk3C8 trackList
+
+== VehicleBlockStereoTrack
+#21555 unk00 cue
+#21556 unk04 -

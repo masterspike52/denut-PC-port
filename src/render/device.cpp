@@ -1,0 +1,1006 @@
+#include "render/device.h"
+
+#include <algorithm>
+#include <bit>
+#include <cstring>
+#include <iterator>
+#include <new>
+#include <span>
+
+#include "platform/low_heap.h"
+#include "platform/platform.h"
+#include "platform/window.h"
+#include "render/material.h"
+#include "render/render_states.h"
+#include "render/renderer.h"
+
+namespace render
+{
+namespace
+{
+constexpr uint32_t kDeviceTypeCommandBuffer = 2;
+constexpr int32_t kOutOfMemory = static_cast<int32_t>(0x8007000E);
+constexpr size_t kDeviceAlignment = 128;
+constexpr size_t kRegisterBytes = 4 * sizeof(float);
+constexpr uint32_t kFirstPixelBool = 128;
+constexpr int32_t kLargest = 0xFFFF; // the size of a viewport and a scissor rect that leave nothing out
+constexpr uint32_t kPresentImmediately = 0x80000000;
+constexpr uint32_t kPresentThree = 4;
+
+constexpr uint32_t kLevelBits = 0x3FC;
+constexpr uint32_t kAnisotropyBits = 0xE000000;
+constexpr uint32_t kMagAnisotropic = 0x400;
+constexpr uint32_t kMinAnisotropic = 0x800;
+constexpr uint32_t kPointMips = 2u << 23; // D3DTEXF_NONE, which reads one level
+constexpr uint8_t kMostLevels = 13;
+
+// The registers of shaders/model.hlsl's textures: flat ones from 0 on, the shadows', then the other kinds'.
+constexpr uint32_t kFirstShadowSlot = 12;
+constexpr uint32_t kFirstMaterialCube = 16;
+constexpr uint32_t kFirstMaterialVolume = 32;
+
+// dword_82003CA8: what the fetch constant has for up to so many samples.
+constexpr uint32_t kAnisotropyCodes[17] = {0, 0, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5};
+
+const float* ConstantsOf(const DeviceImpl& device, uint32_t stage)
+{
+    constexpr size_t kOffsets[] = {offsetof(D3DDevice, vertexConstant0), offsetof(D3DDevice, pixelConstant0)};
+    return reinterpret_cast<const float*>(reinterpret_cast<const uint8_t*>(static_cast<const D3DDevice*>(&device)) +
+                                          kOffsets[stage]);
+}
+
+void SetConstants(D3DDevice* device, uint32_t stage, uint32_t start, const float* data, uint32_t count)
+{
+    if (start >= kFloatRegisters || !count)
+        return;
+    count = std::min(count, kFloatRegisters - start);
+    std::memcpy(const_cast<float*>(ConstantsOf(ImplOf(device), stage)) + size_t{start} * 4, data,
+                count * kRegisterBytes);
+    uint64_t& dirty = stage == kVertexConstants ? device->dirtyVertexConstants : device->dirtyPixelConstants;
+    for (uint32_t group = start / kGroupRegisters; group <= (start + count - 1) / kGroupRegisters; ++group)
+        dirty |= (1ull << 63) >> group;
+}
+
+void SetBools(DeviceImpl& device, uint32_t start, const int32_t* data, uint32_t count)
+{
+    for (uint32_t i = start; count; ++i, ++data, --count)
+    {
+        uint32_t& word = device.boolConstants[(i / 32) % std::size(device.boolConstants)];
+        word = (word & ~(1u << (i % 32))) | ((static_cast<uint32_t>(*data) & 1) << (i % 32));
+    }
+}
+
+void SetBits(uint32_t& word, uint32_t shift, uint32_t count, uint32_t value)
+{
+    const uint32_t mask = ((1u << count) - 1) << shift;
+    word = (word & ~mask) | ((value << shift) & mask);
+}
+
+// The levels to use are the texture's own, less those that the sampler leaves out.
+void UpdateLevels(DeviceImpl& device, uint32_t sampler)
+{
+    const D3DTexture& texture = device.textures[sampler];
+    if (!texture.levels)
+        return;
+    const uint32_t last = std::min<uint32_t>(device.lastLevels[sampler], texture.levels - 1u);
+    uint32_t& word = device.fetchConstants[sampler][4];
+    word = (word & ~kLevelBits) | ((device.firstLevels[sampler] & 0xFu) << 2) | (last << 6);
+}
+
+void UpdateAnisotropy(DeviceImpl& device, uint32_t sampler)
+{
+    const bool wanted = (device.fetchConstants[sampler][4] & (kMagAnisotropic | kMinAnisotropic)) != 0;
+    const uint32_t code = wanted ? kAnisotropyCodes[std::min<uint32_t>(device.anisotropy[sampler], 16)] : 0;
+    uint32_t& word = device.fetchConstants[sampler][3];
+    word = (word & ~kAnisotropyBits) | (code << 25);
+}
+
+void SetFilter(D3DDevice* device, uint32_t sampler, uint32_t filter, uint32_t shift, uint32_t anisotropic)
+{
+    if (sampler >= kFetchConstants)
+        return;
+    uint32_t (&words)[kFetchWords] = device->fetchConstants[sampler];
+    SetBits(words[3], shift, 2, filter);
+    words[4] = filter & 4 ? words[4] | anisotropic : words[4] & ~anisotropic;
+    UpdateAnisotropy(ImplOf(device), sampler);
+}
+
+void SetStream(DeviceImpl& device, uint32_t stream, const D3DVertexBuffer* buffer, uint32_t offset, uint32_t stride)
+{
+    if (stream < kMaxStreams)
+        device.streams[stream] = buffer ? StreamState{*buffer, offset, stride} : StreamState{};
+}
+
+void ColorOf(uint32_t argb, float (&color)[4])
+{
+    for (uint32_t i = 0; i < 3; ++i)
+        color[i] = static_cast<float>((argb >> (16 - 8 * i)) & 0xFF) / 255.0f;
+    color[3] = static_cast<float>(argb >> 24) / 255.0f;
+}
+
+void SetDefaults(DeviceImpl& device)
+{
+    constexpr float kOnes[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    device.depthEnabled = 1;
+    device.depthStencil = 4 | (3 << 4) | (7 << 8) | (7 << 20);
+    device.alphaTest = kAlphaAlways;
+    device.rasterMode = 6 | (1 << 15);
+    device.blendModes = 1 | (1 << 16);
+    std::copy(std::begin(kOnes), std::end(kOnes), device.blendFactor);
+    device.stencilMasks = 0x00FFFF00;
+    for (uint32_t* const mask : {&device.colourWriteMask, &device.colourWriteMask1, &device.colourWriteMask2, &device.colourWriteMask3})
+        *mask = 0xF;
+    device.viewportTransform = 1087;
+    device.maxTessellationLevel = 1.0f;
+    device.presentationInterval = 1;
+    device.pointSizeMax = 64.0f;
+    for (uint32_t i = 0; i < kFetchConstants; ++i)
+    {
+        device.fetchConstants[i][3] = kPointMips;
+        device.lastLevels[i] = kMostLevels;
+        device.anisotropy[i] = 1;
+    }
+    device.scissorRect = {0, 0, kLargest, kLargest};
+}
+
+// The size of what's drawn to; the whole screen's while it's drawn in tiles that hold less.
+bool TargetSize(const DeviceImpl& device, int32_t* width, int32_t* height)
+{
+    const SurfaceInfo& surface = device.renderTarget ? device.targets.colors[0] : device.targets.depth;
+    if (!device.renderTarget && !device.depthStencilSurface)
+        return false;
+    const bool tiled = device.tiling && (device.records ||
+                                         ((!device.renderTarget || device.renderTarget == device.tiledTargets[0]) &&
+                                          (!device.depthStencilSurface || device.depthStencilSurface == device.tiledTargets[1])));
+    *width = tiled ? device.frameWidth : static_cast<int32_t>(surface.width);
+    *height = tiled ? device.frameHeight : static_cast<int32_t>(surface.height);
+    return true;
+}
+
+void SetViewport(DeviceImpl& device, const D3DViewport& viewport)
+{
+    int32_t width = 0;
+    int32_t height = 0;
+    if (!TargetSize(device, &width, &height))
+        return;
+    const auto x = static_cast<int32_t>(viewport.x);
+    const auto y = static_cast<int32_t>(viewport.y);
+    width = std::min(width, x + static_cast<int32_t>(viewport.width)) - x;
+    height = std::min(height, y + static_cast<int32_t>(viewport.height)) - y;
+    if (width < 0 || height < 0)
+    {
+        width = 0;
+        height = 0;
+    }
+    const float values[6] = {static_cast<float>(x),      static_cast<float>(y), static_cast<float>(width),
+                             static_cast<float>(height), viewport.minZ,         viewport.maxZ};
+    std::copy(std::begin(values), std::end(values), device.viewport);
+}
+
+// A new first target, or a depth one without it, brings back a viewport and a scissor rect of its size.
+void ResetViewport(DeviceImpl& device)
+{
+    device.scissorRect = {0, 0, kLargest, kLargest};
+    SetViewport(device, {0, 0, kLargest, kLargest, 0.0f, 1.0f});
+}
+
+// Where the next command goes, everything before it being done or recorded.
+Arena& ArenaFor(DeviceImpl& device)
+{
+    if (device.list)
+        return device.list->arena;
+    FlushDraw(device);
+    device.arena.Reset();
+    return device.arena;
+}
+
+void Perform(DeviceImpl& device, const DrawCommand* command)
+{
+    if (device.list)
+        device.list->commands.push_back(command);
+    else if (!device.records)
+        Draw(*command);
+}
+
+void Perform(DeviceImpl& device, const ClearCommand* command)
+{
+    if (device.list)
+        device.list->commands.push_back(command);
+    else if (!device.records)
+        Clear(*command);
+}
+
+void Perform(DeviceImpl& device, const ResolveCommand* command)
+{
+    if (device.list)
+        device.list->commands.push_back(command);
+    else if (!device.records)
+        Resolve(*command);
+}
+
+RenderStates StatesOf(const DeviceImpl& device)
+{
+    RenderStates states{};
+    states.depthStencil = device.depthStencil;
+    states.alphaTest = device.alphaTest;
+    states.clipping = device.clipping;
+    states.rasterMode = device.rasterMode;
+    states.viewportTransform = device.viewportTransform;
+    states.blendModes = device.blendModes;
+    states.blendEnable = device.blendEnable;
+    states.colourWriteMasks = device.colourWriteMasks;
+    states.scissorTest = device.scissorTest;
+    states.halfPixelOffset = device.halfPixelOffset;
+    states.stencilMasks = device.stencilMasks;
+    std::copy(std::begin(device.blendFactor), std::end(device.blendFactor), states.blendFactor);
+    states.alphaReference = device.alphaReference;
+    states.slopeDepthBias = device.slopeDepthBias;
+    states.depthBias = device.depthBias;
+    std::copy(std::begin(device.clipPlanes[0]), std::end(device.clipPlanes[0]), states.clipPlane);
+    states.pointSizeMax = device.pointSizeMax;
+    return states;
+}
+
+// The textures and samplers that a stage reads. A material's are its own, and the shadows when it has any.
+class FetchList
+{
+public:
+    FetchList(const DeviceImpl& device, Arena& arena, ShaderState& state) : m_device(device)
+    {
+        const Program& program = *state.program;
+        m_textures = arena.Array<TextureFetch>(program.textures.size());
+        m_samplers = arena.Array<SamplerFetch>(program.samplers.size());
+        if (program.stage == Stage::Pixel && state.data)
+        {
+            AddMaterial(program, *static_cast<const MaterialData*>(state.data));
+        }
+        else
+        {
+            for (const TextureUse& use : program.textures)
+                Add(use, use.constant);
+            for (const SamplerUse& use : program.samplers)
+                Add(use);
+        }
+        state.textures = m_textures.first(m_textureCount);
+        state.samplers = m_samplers.first(m_samplerCount);
+    }
+
+private:
+    void Add(const TextureUse& use, uint8_t place)
+    {
+        m_textures[m_textureCount++] = {use, place, m_device.textures[use.constant % kFetchConstants]};
+    }
+
+    void Add(const SamplerUse& use)
+    {
+        SamplerFetch& sampler = m_samplers[m_samplerCount++];
+        sampler.use = use;
+        std::copy_n(m_device.fetchConstants[use.constant % kFetchConstants], kFetchWords, sampler.fetch.words);
+    }
+
+    void AddMaterial(const Program& program, const MaterialData& material)
+    {
+        for (uint8_t i = 0; i < material.readCount; ++i)
+        {
+            const MaterialReadData& read = material.reads[i];
+            const bool cube = read.kind == MaterialReadKind::Cube;
+            const bool volume = read.kind == MaterialReadKind::Volume;
+            const uint32_t first = cube ? kFirstMaterialCube : volume ? kFirstMaterialVolume : 0;
+            const ViewKind view = cube ? ViewKind::Cube : volume ? ViewKind::Array : ViewKind::Flat;
+            Add({static_cast<uint8_t>(first + i), read.constant, view}, i);
+            Add({i, read.constant});
+        }
+        if (!material.shadowed)
+            return;
+        for (const TextureUse& use : program.textures)
+        {
+            if (IsShadowSlot(use.slot))
+                Add(use, use.constant);
+        }
+        for (const SamplerUse& use : program.samplers)
+        {
+            if (IsShadowSlot(use.slot))
+                Add(use);
+        }
+    }
+
+    static bool IsShadowSlot(uint32_t slot)
+    {
+        return slot >= kFirstShadowSlot && slot < kFirstMaterialCube;
+    }
+
+    const DeviceImpl& m_device;
+    std::span<TextureFetch> m_textures;
+    std::span<SamplerFetch> m_samplers;
+    size_t m_textureCount = 0;
+    size_t m_samplerCount = 0;
+};
+
+// Those a command buffer starts with are all there is of them, and after that each draw only has what changed.
+const ConstantChanges* RecordChanges(DeviceImpl& device, uint32_t stage)
+{
+    uint64_t& dirty = stage == kVertexConstants ? device.dirtyVertexConstants : device.dirtyPixelConstants;
+    const ConstantChanges*& last = device.changes[stage];
+    if (last && !dirty)
+        return last;
+    const uint64_t changed = last ? dirty : device.ownGroups[stage] | dirty;
+    Arena& arena = device.list->arena;
+    auto* const packed = static_cast<float*>(
+        arena.Allocate(static_cast<size_t>(std::popcount(changed)) * kGroupRegisters * kRegisterBytes));
+    const float* const values = ConstantsOf(device, stage);
+    float* to = packed;
+    ForEachRun(changed,
+               [&](uint32_t first, uint32_t count)
+               {
+                   std::memcpy(to, values + size_t{first} * 4, count * kRegisterBytes);
+                   to += size_t{count} * 4;
+               });
+    dirty = 0;
+    last = arena.New(ConstantChanges{changed, reinterpret_cast<const float (*)[4]>(packed)});
+    return last;
+}
+
+void TakeConstants(DeviceImpl& device, uint32_t stage, ShaderState* state)
+{
+    if (device.list)
+        state->changes = RecordChanges(device, stage);
+    else
+        state->constants = CurrentConstants(device, stage);
+}
+
+// The draw as the device's state makes it. Null when there's no vertex shader to do it with.
+DrawCommand* Capture(DeviceImpl& device, Arena& arena, const DrawParameters& parameters)
+{
+    const auto* const vertexShader = static_cast<const D3DVertexShader*>(device.vertexShader);
+    const auto* const pixelShader = static_cast<const D3DPixelShader*>(device.pixelShader);
+    if (!vertexShader || !vertexShader->program)
+        return nullptr;
+    auto* const command = arena.New(DrawCommand{});
+    command->parameters = parameters;
+    DrawState& state = command->state;
+    state.vertex.program = vertexShader->program;
+    state.vertex.data = vertexShader->data;
+    if (pixelShader)
+    {
+        state.pixel.program = pixelShader->program;
+        state.pixel.data = pixelShader->data;
+    }
+    state.declaration = device.vertexDeclaration ? device.vertexDeclaration : vertexShader->declaration;
+    if (state.vertex.program->floatConstants || !state.vertex.program->memory.empty())
+        TakeConstants(device, kVertexConstants, &state.vertex);
+    if (state.pixel.program && (state.pixel.program->floatConstants || state.pixel.data))
+        TakeConstants(device, kPixelConstants, &state.pixel);
+    std::copy(std::begin(device.boolConstants), std::end(device.boolConstants), state.boolConstants);
+    FetchList(device, arena, state.vertex);
+    if (state.pixel.program)
+        FetchList(device, arena, state.pixel);
+
+    size_t streams = kMaxStreams;
+    while (streams && !device.streams[streams - 1].buffer.data)
+        --streams;
+    const std::span<StreamState> copies = arena.Array<StreamState>(std::max<size_t>(streams, 1));
+    for (size_t i = 0; i < streams; ++i)
+    {
+        copies[i] = device.streams[i];
+        if (!copies[i].stride)
+            copies[i].stride = vertexShader->strides[i];
+    }
+    state.streams = copies;
+    state.indices = device.indices;
+
+    state.states = StatesOf(device);
+    state.targets = device.targets;
+    std::copy(std::begin(device.viewport), std::end(device.viewport), state.viewport);
+    state.scissor = device.scissorRect;
+    std::copy(std::begin(device.tileMasks), std::end(device.tileMasks), state.tileMasks);
+    return command;
+}
+
+// For vertices that come with the draw: they're its first stream.
+uint8_t* AddVertices(DrawCommand* command, Arena& arena, uint32_t count, uint32_t stride)
+{
+    const uint32_t size = count * stride;
+    auto* const data = static_cast<uint8_t*>(arena.Allocate(size));
+    const std::span<StreamState> streams = arena.Array<StreamState>(command->state.streams.size());
+    std::copy(command->state.streams.begin(), command->state.streams.end(), streams.begin());
+    streams[0] = {{size, data, 0, 0}, 0, stride};
+    command->state.streams = streams;
+    return data;
+}
+
+void DrawWith(D3DDevice* device, const DrawParameters& parameters)
+{
+    DeviceImpl& impl = ImplOf(device);
+    Arena& arena = ArenaFor(impl);
+    if (const DrawCommand* const command = Capture(impl, arena, parameters))
+        Perform(impl, command);
+}
+
+void ClearTargets(DeviceImpl& device, std::span<const D3DRect> rects, uint32_t flags, const float (&color)[4], float z,
+                  uint32_t stencil)
+{
+    Arena& arena = ArenaFor(device);
+    const std::span<D3DRect> copies = arena.Array<D3DRect>(rects.size());
+    std::copy(rects.begin(), rects.end(), copies.begin());
+    ClearCommand* const command = arena.New(ClearCommand{});
+    command->targets = device.targets;
+    command->rects = copies;
+    command->flags = flags;
+    std::copy(std::begin(color), std::end(color), command->color);
+    command->depth = z;
+    command->stencil = stencil;
+    Perform(device, command);
+}
+
+ResolveCommand* NewResolve(DeviceImpl& device, const D3DTexture& texture, const float* clearColor)
+{
+    ResolveCommand* const command = ArenaFor(device).New(ResolveCommand{});
+    command->targets = device.targets;
+    command->dest = texture;
+    if (clearColor)
+        std::copy_n(clearColor, 4, command->clearColor);
+    return command;
+}
+
+uint32_t SwapInterval(uint32_t presentInterval)
+{
+    if (presentInterval == kPresentImmediately)
+        return 0;
+    return presentInterval == kPresentThree ? 3 : std::clamp(presentInterval, 1u, 3u);
+}
+} // namespace
+
+DeviceImpl& ImplOf(D3DDevice* device)
+{
+    return *static_cast<DeviceImpl*>(device);
+}
+
+void FlushDraw(DeviceImpl& device)
+{
+    if (const DrawCommand* const command = device.waiting)
+    {
+        device.waiting = nullptr;
+        Draw(*command);
+    }
+}
+
+const ConstantBlock* CurrentConstants(DeviceImpl& device, uint32_t stage)
+{
+    uint64_t& dirty = stage == kVertexConstants ? device.dirtyVertexConstants : device.dirtyPixelConstants;
+    ConstantBlock*& block = device.constants[stage];
+    if (block && !dirty)
+        return block;
+    const float* const values = ConstantsOf(device, stage);
+    const uint64_t changed = block ? dirty : kAllGroups;
+    block = &device.ownConstants[stage];
+    ForEachRun(changed, [&](uint32_t first, uint32_t count)
+               { std::memcpy(block->values[first], values + size_t{first} * 4, count * kRegisterBytes); });
+    block->version = NextConstantVersion();
+    dirty = 0;
+    return block;
+}
+} // namespace render
+
+using namespace render;
+
+// 0x82634990. The window is the renderer's, and the parameters only matter for the buffers the game doesn't use.
+int32_t Direct3D_CreateDevice(uint32_t, uint32_t deviceType, void*, uint32_t, D3DPresentParameters* parameters,
+                              D3DDevice** device)
+{
+    Start();
+    *device = nullptr;
+    void* const block = platform::low_heap::Alloc(sizeof(DeviceImpl), kDeviceAlignment);
+    if (!block)
+        return kOutOfMemory;
+    auto* const made = new (block) DeviceImpl{};
+    made->references = 1;
+    made->records = deviceType == kDeviceTypeCommandBuffer;
+    made->ownGroups[kVertexConstants] = kAllGroups;
+    made->ownGroups[kPixelConstants] = kAllGroups;
+    SetDefaults(*made);
+    if (parameters && parameters->presentationInterval)
+        made->presentationInterval = parameters->presentationInterval;
+    *device = made;
+    return 0;
+}
+
+// 0x82634AE8
+void D3DDevice_Release(D3DDevice* device)
+{
+    DeviceImpl& impl = ImplOf(device);
+    if (--impl.references)
+        return;
+    if (!impl.records)
+        FlushDraw(impl);
+    impl.~DeviceImpl();
+    platform::low_heap::Free(&impl);
+}
+
+void D3DDevice_AcquireThread(D3DDevice* device)
+{
+    device->ownerThreadId = platform::CurrentThreadId();
+}
+
+void D3DDevice_ReleaseThread(D3DDevice* device)
+{
+    D3DDevice_BlockUntilIdle(device);
+    device->ownerThreadId = 0;
+}
+
+// 0x82640010
+void D3DDevice_BlockUntilIdle(D3DDevice* device)
+{
+    DeviceImpl& impl = ImplOf(device);
+    if (impl.records)
+        return;
+    FlushDraw(impl);
+    Finish();
+}
+
+// 0x821DFFF0. Everything the GPU is given is copied first, so a fence has always passed.
+void Game_util_821DFFF0(D3DDevice* device)
+{
+    DeviceImpl& impl = ImplOf(device);
+    ++device->currentFence;
+    if (impl.records)
+        return;
+    FlushDraw(impl);
+    Submit();
+}
+
+// 0x8225D1D0
+void D3D_BlockOnFence(uint32_t)
+{
+}
+
+// 0x8225D370
+void D3DDevice_BlockOnFence(uint32_t, uint32_t, uint32_t)
+{
+}
+
+// 0x8225D468
+bool D3DDevice_IsFencePending(uint32_t)
+{
+    return false;
+}
+
+// 0x821EFD38. How the Xbox splits its shader registers between the stages.
+void Game_util_821EFD38(D3DDevice*, uint32_t, uint32_t, uint32_t)
+{
+}
+
+// 0x82258778. Swap does the waiting.
+void Common_util_82258778(D3DDevice*, int32_t)
+{
+}
+
+// 0x82634B90. For constants the command processor had fetched; draws here have their own.
+void Game_RenderFrame_helper_82634B90(D3DDevice*)
+{
+}
+
+// Port-only.
+void D3DDevice_DirtySamplerStates(D3DDevice*, uint32_t)
+{
+}
+
+// 0x822554F8
+void D3DDevice_Swap_822554F8(D3DDevice* device, void* frontBuffer, const void*)
+{
+    FlushDraw(ImplOf(device));
+    device->frontBuffer = static_cast<D3DTexture*>(frontBuffer);
+    // The game asks for 30 frames a second, which -30fps brings back.
+    static const bool isCapped = platform::HasArgument("-30fps");
+    Swap(*device->frontBuffer, isCapped ? SwapInterval(device->presentationInterval) : 0);
+}
+
+// 0x82636F48
+void D3DDevice_SetGammaRamp(D3DDevice*, const GammaRamp* ramp)
+{
+    SetGammaRamp(*ramp);
+}
+
+// 0x82248BD0
+void D3DDevice_SetRenderTarget(D3DDevice* device, uint32_t index, D3DSurface* surface)
+{
+    if (index >= kSurfaceSlots)
+        return;
+    DeviceImpl& impl = ImplOf(device);
+    impl.targets.colors[index] = surface ? surface->info : SurfaceInfo{};
+    impl.targets.ofRunner = false;
+    const uint32_t masks[] = {device->colourWriteMask, device->colourWriteMask1, device->colourWriteMask2, device->colourWriteMask3};
+    SetBits(device->colourWriteMasks, 4 * index, 4, surface ? masks[index] : 0);
+    if (index == 1)
+        device->renderTarget1 = surface;
+    else if (index == 2)
+        device->renderTarget2 = surface;
+    if (index)
+        return;
+    device->renderTarget = surface;
+    if (surface || device->depthStencilSurface)
+        ResetViewport(impl);
+}
+
+// 0x82248FB0
+void D3DDevice_SetDepthStencilSurface(D3DDevice* device, D3DSurface* surface)
+{
+    DeviceImpl& impl = ImplOf(device);
+    impl.targets.depth = surface ? surface->info : SurfaceInfo{};
+    impl.targets.ofRunner = false;
+    device->depthStencilSurface = surface;
+    SetBits(device->depthStencil, 0, 1, surface ? device->stencilEnabled : 0);
+    SetBits(device->depthStencil, 1, 1, surface ? device->depthEnabled : 0);
+    if (surface && !device->renderTarget)
+        ResetViewport(impl);
+}
+
+// 0x821F2090
+void D3DDevice_SetViewport(D3DDevice* device, const D3DViewport* viewport)
+{
+    SetViewport(ImplOf(device), *viewport);
+}
+
+// 0x82244B18
+void D3DDevice_GetViewport(D3DDevice* device, D3DViewport* viewport)
+{
+    const float (&values)[6] = device->viewport;
+    const auto whole = [](float value) { return static_cast<uint32_t>(static_cast<int64_t>(value)); };
+    *viewport = {whole(values[0]), whole(values[1]), whole(values[2]), whole(values[3]), values[4], values[5]};
+}
+
+// 0x821F2368
+void D3DDevice_SetScissorRect(D3DDevice* device, const D3DRect* rect)
+{
+    device->scissorRect = *rect;
+}
+
+// 0x821F9A48
+void D3DDevice_SetPredication(D3DDevice* device, uint32_t mask)
+{
+    ImplOf(device).tileMasks[0] = mask;
+}
+
+// 0x826411C0. The other mask is for the pass that the Xbox finds hidden pixels with.
+void ParticleEmitterObject_util(D3DDevice* device, uint32_t tileMask, uint32_t)
+{
+    ImplOf(device).tileMasks[1] = tileMask;
+}
+
+// 0x8224F238
+void D3DDevice_Clear(D3DDevice* device, uint32_t count, const D3DRect* rects, uint32_t flags, uint32_t color, float z,
+                     uint32_t stencil, bool)
+{
+    float values[4];
+    ColorOf(color, values);
+    ClearTargets(ImplOf(device), {rects, rects ? count : 0}, flags, values, z, stencil);
+}
+
+// 0x8224F110
+void D3DDevice_ClearF(D3DDevice* device, uint32_t flags, const D3DRect* rect, const Vec4* color, float z,
+                      uint32_t stencil)
+{
+    const Vec4 value = color ? *color : Vec4{};
+    ClearTargets(ImplOf(device), {rect, rect ? 1u : 0u}, flags, {value.x, value.y, value.z, value.w}, z, stencil);
+}
+
+// 0x82246798. The Xbox draws the scene once for each tile; here the targets grow to hold them all.
+void Game_util_helper_82246798(D3DDevice* device, uint32_t tileCount, const D3DRect* tiles, const Vec4* clearColor)
+{
+    constexpr uint32_t kEverything = 0x3F;
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
+    impl.tiling = true;
+    impl.tiledTargets[0] = device->renderTarget;
+    impl.tiledTargets[1] = device->depthStencilSurface;
+    impl.frameWidth = 0;
+    impl.frameHeight = 0;
+    for (uint32_t i = 0; i < tileCount; ++i)
+    {
+        impl.frameWidth = std::max(impl.frameWidth, tiles[i].x2);
+        impl.frameHeight = std::max(impl.frameHeight, tiles[i].y2);
+    }
+    BeginTiles(impl.targets, {tiles, tileCount});
+    D3DDevice_ClearF(device, kEverything, nullptr, clearColor, 0.0f, 0);
+}
+
+// 0x821E17C0
+void LoadingScreen_util_helper(D3DDevice* device, D3DTexture* texture, const Vec4*)
+{
+    DeviceImpl& impl = ImplOf(device);
+    Perform(impl, NewResolve(impl, *texture, nullptr));
+    impl.tiling = false;
+    EndTiles();
+}
+
+// 0x821FC7A0
+void D3DDevice_Resolve(D3DDevice* device, uint32_t flags, const void* sourceRect, void* destTexture,
+                       const void* destPoint, uint32_t destLevel, uint32_t destSliceOrFace, const float* clearColor,
+                       float clearZ, uint32_t clearStencil, const void*)
+{
+    if (!destTexture)
+        return;
+    DeviceImpl& impl = ImplOf(device);
+    ResolveCommand* const command = NewResolve(impl, *static_cast<const D3DTexture*>(destTexture), clearColor);
+    command->flags = flags;
+    if (sourceRect)
+    {
+        command->hasSource = true;
+        command->source = *static_cast<const D3DRect*>(sourceRect);
+    }
+    if (const auto* const point = static_cast<const int32_t*>(destPoint))
+    {
+        command->destX = point[0];
+        command->destY = point[1];
+    }
+    command->destLevel = destLevel;
+    command->destSlice = destSliceOrFace;
+    command->clearDepth = clearZ;
+    command->clearStencil = clearStencil;
+    Perform(impl, command);
+}
+
+// 0x821F90D8
+void D3DDevice_SetVertexShader(D3DDevice* device, D3DVertexShader* shader)
+{
+    device->vertexShader = shader;
+}
+
+// 0x821F58A8
+void D3DDevice_SetPixelShader(D3DDevice* device, D3DPixelShader* shader)
+{
+    device->pixelShader = shader;
+}
+
+// 0x821FE108
+void D3DDevice_SetVertexShaderConstantF(D3DDevice* device, uint32_t startRegister, const float* data,
+                                        uint32_t vector4fCount, uint64_t)
+{
+    SetConstants(device, kVertexConstants, startRegister, data, vector4fCount);
+}
+
+// 0x821FE230
+void D3DDevice_SetPixelShaderConstantF(D3DDevice* device, uint32_t startRegister, const float* data,
+                                       uint32_t vector4fCount, uint64_t)
+{
+    SetConstants(device, kPixelConstants, startRegister, data, vector4fCount);
+}
+
+// 0x821F0B40, the vertex shader's
+void D3DDevice_SetShaderConstantB(D3DDevice* device, uint32_t startRegister, const int32_t* data, uint32_t count)
+{
+    SetBools(ImplOf(device), startRegister, data, count);
+}
+
+// 0x82237208, the pixel shader's
+void D3DDevice_SetBoolConstants(D3DDevice* device, uint32_t startRegister, const int32_t* data, uint32_t count)
+{
+    SetBools(ImplOf(device), kFirstPixelBool + startRegister, data, count);
+}
+
+// 0x821FE558
+void D3DDevice_SetTexture(D3DDevice* device, uint32_t sampler, D3DTexture* texture, uint64_t)
+{
+    if (sampler >= std::size(device->boundTextures))
+        return;
+    DeviceImpl& impl = ImplOf(device);
+    device->boundTextures[sampler] = texture;
+    impl.textures[sampler] = texture ? *texture : D3DTexture{};
+    UpdateLevels(impl, sampler);
+}
+
+// 0x821FE3D0
+void D3DDevice_SetSamplerMinFilter(D3DDevice* device, uint32_t sampler, uint32_t filter)
+{
+    SetFilter(device, sampler, filter, 21, kMinAnisotropic);
+}
+
+// 0x821FE308
+void D3DDevice_SetSamplerMagFilter(D3DDevice* device, uint32_t sampler, uint32_t filter)
+{
+    SetFilter(device, sampler, filter, 19, kMagAnisotropic);
+}
+
+// 0x82636938, D3DSAMP_MAXANISOTROPY
+void GameFontRenderer_util_82636938(D3DDevice* device, uint32_t sampler, uint32_t value)
+{
+    if (sampler >= kFetchConstants)
+        return;
+    ImplOf(device).anisotropy[sampler] = static_cast<uint8_t>(value);
+    UpdateAnisotropy(ImplOf(device), sampler);
+}
+
+// 0x821FE6D8, D3DSAMP_MAXMIPLEVEL
+void Device_util(D3DDevice* device, uint32_t sampler, uint32_t value)
+{
+    if (sampler >= kFetchConstants)
+        return;
+    ImplOf(device).firstLevels[sampler] = static_cast<uint8_t>(value);
+    UpdateLevels(ImplOf(device), sampler);
+}
+
+// 0x82636B10, D3DSAMP_MINMIPLEVEL
+void Common_util_helper_82636B10(D3DDevice* device, uint32_t sampler, uint32_t value)
+{
+    if (sampler >= kFetchConstants)
+        return;
+    ImplOf(device).lastLevels[sampler] = static_cast<uint8_t>(value);
+    UpdateLevels(ImplOf(device), sampler);
+}
+
+// 0x826367D8. Between a volume's slices PCs filter as they do within them, and the game only sets it to 0.
+void Common_util_helper_826367D8(D3DDevice*, uint32_t, uint32_t)
+{
+}
+
+// 0x826366F8, the same for the minifying filter
+void Common_util_helper_826366F8(D3DDevice*, uint32_t, uint32_t)
+{
+}
+
+// 0x821F9438
+void D3DDevice_SetStreamSource(D3DDevice* device, uint32_t stream, void* buffer, uint32_t offset, uint32_t stride,
+                               uint64_t)
+{
+    if (stream >= std::size(device->streamSources))
+        return;
+    device->streamSources[stream] = buffer;
+    SetStream(ImplOf(device), stream, static_cast<const D3DVertexBuffer*>(buffer), offset, stride);
+}
+
+// 0x82637138, which only sets the vertex fetch constant: the device's list of streams stays as it is.
+void Group821DFFF0_82637138(D3DDevice* device, uint32_t index, void* buffer, uint32_t offset)
+{
+    SetStream(ImplOf(device), index, static_cast<const D3DVertexBuffer*>(buffer), offset, 0);
+}
+
+// 0x821DE438
+void Class8206BFB0_util_821DE438(D3DDevice* device, void* buffer)
+{
+    device->indexBuffer = buffer;
+    ImplOf(device).indices = buffer ? *static_cast<const D3DIndexBuffer*>(buffer) : D3DIndexBuffer{};
+}
+
+// 0x821FB880
+void D3DDevice_DrawVertices(D3DDevice* device, uint32_t primitiveType, uint32_t startVertex, uint32_t vertexCount)
+{
+    DrawWith(device, {DrawKind::Vertices, primitiveType, 0, startVertex, vertexCount});
+}
+
+// 0x8263F358
+void D3DDevice_DrawIndexedVertices(D3DDevice* device, uint32_t primitiveType, int32_t baseVertex, uint32_t startIndex,
+                                   uint32_t indexCount)
+{
+    DrawWith(device, {DrawKind::Indexed, primitiveType, baseVertex, startIndex, indexCount});
+}
+
+// 0x821FF958. The index buffer has a level for each edge there, for a tessellator that PCs don't have.
+void Game_RenderFrame_helper_821FF958(D3DDevice* device, uint32_t primitiveType, int32_t baseVertex,
+                                      uint32_t startIndex, uint32_t patchCount)
+{
+    DrawWith(device, {DrawKind::Tessellated, primitiveType, baseVertex, startIndex, patchCount});
+}
+
+// 0x821FD698
+void D3DDevice_DrawVerticesUP(D3DDevice* device, uint32_t primitiveType, uint32_t vertexCount, const void* data,
+                              uint32_t stride)
+{
+    DeviceImpl& impl = ImplOf(device);
+    Arena& arena = ArenaFor(impl);
+    DrawCommand* const command = Capture(impl, arena, {DrawKind::Vertices, primitiveType, 0, 0, vertexCount});
+    if (!command)
+        return;
+    std::memcpy(AddVertices(command, arena, vertexCount, stride), data, size_t{vertexCount} * stride);
+    Perform(impl, command);
+}
+
+// 0x821FBD30. The game writes the vertices after this, so the draw waits for the device's next command.
+void* D3DDevice_BeginVertices(D3DDevice* device, uint32_t primitiveType, uint32_t vertexCount, uint32_t stride)
+{
+    DeviceImpl& impl = ImplOf(device);
+    Arena& arena = ArenaFor(impl);
+    DrawCommand* const command = Capture(impl, arena, {DrawKind::Vertices, primitiveType, 0, 0, vertexCount});
+    if (!command)
+        return arena.Allocate(size_t{vertexCount} * stride);
+    void* const vertices = AddVertices(command, arena, vertexCount, stride);
+    if (impl.list)
+        impl.list->commands.push_back(command);
+    else if (!impl.records)
+        impl.waiting = command;
+    return vertices;
+}
+
+// 0x82237FE8. It can be an index buffer too, which has its size and data in the same places.
+void D3DDevice_BeginExport(D3DDevice* device, uint32_t, void* resource, uint32_t)
+{
+    static_assert(offsetof(D3DVertexBuffer, size) == offsetof(D3DIndexBuffer, size) &&
+                  offsetof(D3DVertexBuffer, data) == offsetof(D3DIndexBuffer, data));
+    if (!ImplOf(device).records)
+        FlushDraw(ImplOf(device));
+    const auto* const buffer = static_cast<const D3DVertexBuffer*>(resource);
+    NoteExport(buffer->data, buffer->size);
+}
+
+// 0x82237D80. Draws see what the ones before them wrote without this.
+void D3DDevice_EndExport(D3DDevice*, uint32_t, void*, uint32_t)
+{
+}
+
+// Port-only.
+void D3DDevice_ReadBackExport(D3DDevice* device, void* resource)
+{
+    FlushDraw(ImplOf(device));
+    RequestExport(static_cast<const D3DVertexBuffer*>(resource)->data);
+}
+
+// 0x821F9748, D3DRS_ALPHABLENDENABLE
+void D3DDevice_SetStateBit31(D3DDevice* device, uint32_t value)
+{
+    SetBits(device->blendEnable, 31, 1, value);
+}
+
+// 0x821F96C0, D3DRS_SEPARATEALPHABLENDENABLE
+void D3DDevice_SetStateBit30(D3DDevice* device, uint32_t value)
+{
+    SetBits(device->blendEnable, 30, 1, value);
+}
+
+// 0x821FF1D0, D3DRS_SRCBLEND
+void D3DDevice_SetStateBits0(D3DDevice* device, uint32_t value)
+{
+    SetBits(device->blendModes, 0, 5, value);
+}
+
+// 0x821F54F0, D3DRS_BLENDOP
+void D3DDevice_SetStateBits5(D3DDevice* device, uint32_t value)
+{
+    SetBits(device->blendModes, 5, 3, value);
+}
+
+// 0x821FF8D8, D3DRS_DESTBLEND
+void D3DDevice_SetStateBits8(D3DDevice* device, uint32_t value)
+{
+    SetBits(device->blendModes, 8, 5, value);
+}
+
+// 0x82235CD8, D3DRS_SRCBLENDALPHA
+void D3DDevice_SetStateBits16(D3DDevice* device, uint32_t value)
+{
+    SetBits(device->blendModes, 16, 5, value);
+}
+
+// 0x821EE830, D3DRS_BLENDOPALPHA
+void D3DDevice_SetStateBits21(D3DDevice* device, uint32_t value)
+{
+    SetBits(device->blendModes, 21, 3, value);
+}
+
+// 0x821EFB00, D3DRS_DESTBLENDALPHA
+void D3DDevice_SetStateBits24(D3DDevice* device, uint32_t value)
+{
+    SetBits(device->blendModes, 24, 5, value);
+}
+
+// 0x8223D118
+void Common_util_8223D118(D3DDevice* device, uint32_t argb)
+{
+    ColorOf(argb, device->blendFactor);
+}
+
+// 0x8225D188
+void Common_util_8225D188(D3DDevice* device, uint32_t value)
+{
+    SetBits(device->clipping, 0, 6, value);
+}
+
+// 0x826370E8
+void XuiDevice_util_826370E8(D3DDevice* device, uint32_t index, const float* plane)
+{
+    if (index < std::size(device->clipPlanes))
+        std::copy_n(plane, 4, device->clipPlanes[index]);
+}
+
+// 0x822371C0
+void Common_util_helper_822371C0(D3DDevice* device, float size)
+{
+    ImplOf(device).pointSizeMax = size;
+}

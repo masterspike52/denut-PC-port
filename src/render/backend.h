@@ -1,0 +1,338 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+
+// The little of a graphics API that the renderer needs, with a Direct3D 11 and a Direct3D 12 version. Calls come from
+// one thread at a time and take effect in order. Numbers for formats and states are the ones both Direct3Ds share.
+namespace render
+{
+enum class BackendKind
+{
+    D3D11,
+    D3D12,
+};
+
+using Format = uint32_t; // a DXGI_FORMAT
+constexpr Format kDepthFormat = 20; // D32_FLOAT_S8X24_UINT, the only depth format; shaders read its depth as red
+
+enum class TextureId : uint32_t
+{
+    None,
+};
+enum class BufferId : uint32_t
+{
+    None,
+};
+enum class ShaderId : uint32_t
+{
+    None,
+};
+enum class LayoutId : uint32_t
+{
+    None,
+};
+enum class ReadId : uint32_t
+{
+    None,
+};
+
+enum class ReadState
+{
+    Pending,
+    Done,
+    Failed,
+};
+
+struct Rect
+{
+    int32_t left;
+    int32_t top;
+    int32_t right;
+    int32_t bottom;
+};
+
+enum class TextureKind : uint8_t
+{
+    Flat,
+    Volume,
+    Cube,
+    Array,
+    Line, // one texel high, for Texture1D
+};
+
+struct TextureDesc
+{
+    Format format;
+    TextureKind kind;
+    uint32_t width;
+    uint32_t height;
+    uint32_t depth;   // a volume's depth or an array's slices; 6 for a cube, else 1
+    uint32_t levels;
+    uint32_t samples; // 1, 2 or 4; more than 1 only for flat targets
+    bool target;      // drawn to: as depth and stencil with kDepthFormat, else as colour
+};
+
+// How a shader declares a texture; the texture's kind must fit it.
+enum class ViewKind : uint8_t
+{
+    Flat,        // Texture2D
+    Volume,      // Texture3D
+    Cube,        // TextureCube
+    Array,       // Texture2DArray
+    Multisample, // Texture2DMS
+    Line,        // Texture1D
+    Stencil,     // Texture2D<uint2> of a kDepthFormat texture, with the stencil value in green
+    StencilMultisample, // Texture2DMS<uint2>, the same
+};
+
+enum class Stage : uint8_t
+{
+    Vertex,
+    Geometry,
+    Pixel,
+};
+constexpr uint32_t kStageCount = 3;
+
+constexpr uint32_t kMaxTargets = 4;
+constexpr uint32_t kMaxVertexBuffers = 16;
+constexpr uint32_t kMaxLayoutElements = 16;
+constexpr uint32_t kMaxTextureSlot = 64;    // textures are t0 to t63
+constexpr uint32_t kFirstRawSlot = 64;      // raw buffers are t64 to t127, vertex shaders' only
+constexpr uint32_t kMaxRawSlot = 128;
+constexpr uint32_t kMaxSamplerSlot = 16;
+constexpr uint32_t kFirstMemorySlot = 4;    // written buffers are u4 to u19, vertex shaders' only
+constexpr uint32_t kMaxMemorySlot = 20;
+constexpr uint32_t kConstantSlots = 3;      // b0 to b2 of each stage
+constexpr uint32_t kRawAlignment = 16;      // of the offset of a raw or written buffer
+constexpr uint32_t kConstantAlignment = 256;
+
+struct TextureBinding
+{
+    Stage stage;
+    ViewKind view;
+    uint8_t slot;
+    uint8_t firstLevel; // the most detailed one the shader sees
+    TextureId texture;  // None reads as zeros
+};
+
+struct SamplerState
+{
+    uint8_t filter;     // D3D11_FILTER, no comparisons
+    uint8_t anisotropy; // with an anisotropic filter
+    uint8_t address[3]; // D3D11_TEXTURE_ADDRESS_MODE
+    uint8_t border;     // 0 transparent black, 1 opaque black, 2 opaque white
+    uint8_t maxLevel;   // the coarsest level read; 255 for all
+    uint8_t unused;
+    float bias;
+
+    bool operator==(const SamplerState&) const = default;
+};
+
+struct SamplerBinding
+{
+    Stage stage;
+    uint8_t slot;
+    SamplerState state;
+};
+
+// Part of a buffer. Slices from Upload can be used by any call until the next Submit.
+struct BufferSlice
+{
+    BufferId buffer;
+    uint32_t offset;
+    uint32_t size;
+};
+
+struct VertexBufferBinding
+{
+    BufferSlice slice;
+    uint32_t stride;
+};
+
+// A ByteAddressBuffer or a RWByteAddressBuffer of the vertex shader.
+struct RawBinding
+{
+    uint32_t slot;
+    BufferSlice slice;
+};
+
+struct LayoutElement
+{
+    const char* semantic; // a literal
+    uint32_t index;
+    Format format;
+    uint32_t stream; // the vertex buffer slot
+    uint32_t offset;
+};
+
+// D3D11_BLEND and D3D11_BLEND_OP values, and a D3D11_COLOR_WRITE_ENABLE mask.
+struct BlendTarget
+{
+    uint8_t enable;
+    uint8_t source;
+    uint8_t dest;
+    uint8_t op;
+    uint8_t sourceAlpha;
+    uint8_t destAlpha;
+    uint8_t opAlpha;
+    uint8_t writeMask;
+};
+
+// D3D11_STENCIL_OP and D3D11_COMPARISON_FUNC values.
+struct StencilFace
+{
+    uint8_t fail;
+    uint8_t depthFail;
+    uint8_t pass;
+    uint8_t func;
+};
+
+// Everything a pipeline is made from. It's compared and hashed by its bytes, so whoever fills one in clears it first.
+struct PipelineState
+{
+    ShaderId vertex;
+    ShaderId geometry; // or None
+    ShaderId pixel;    // or None, to write depth only
+    LayoutId layout;   // or None for a vertex shader without inputs
+
+    BlendTarget blend[kMaxTargets];
+    Format targets[kMaxTargets]; // 0 for none, as with depthTarget
+    Format depthTarget;
+    uint32_t samples;
+
+    int32_t depthBias;
+    float slopeDepthBias;
+
+    uint8_t topology; // D3D11_PRIMITIVE_TOPOLOGY
+    uint8_t fill;     // D3D11_FILL_MODE
+    uint8_t cull;     // D3D11_CULL_MODE; triangles clockwise on the screen are front faces
+    uint8_t alphaToCoverage;
+    uint8_t depthEnable;
+    uint8_t depthWrite;
+    uint8_t depthFunc; // D3D11_COMPARISON_FUNC
+    uint8_t stencilEnable;
+    uint8_t stencilReadMask;
+    uint8_t stencilWriteMask;
+    uint8_t unused[2];
+    StencilFace front;
+    StencilFace back;
+};
+static_assert(sizeof(PipelineState) % 4 == 0);
+
+struct Viewport
+{
+    float x;
+    float y;
+    float width;
+    float height;
+    float minZ; // never more than maxZ, and both from 0 to 1
+    float maxZ;
+};
+
+struct DrawCall
+{
+    PipelineState pipeline;
+    TextureId targets[kMaxTargets]; // with the formats and samples the pipeline says
+    TextureId depthTarget;
+    Viewport viewport;
+    Rect scissor; // always applied
+    float blendFactor[4];
+    uint32_t stencilRef;
+
+    VertexBufferBinding vertexBuffers[kMaxVertexBuffers]; // a None buffer reads as zeros
+    BufferSlice indices; // None for a draw without indices
+    uint32_t indexSize;  // 2 or 4
+    BufferSlice constants[kStageCount][kConstantSlots]; // from Upload; None for those a stage doesn't read
+
+    // Slots the shaders read but these don't list read as zeros.
+    std::span<const TextureBinding> textures;
+    std::span<const SamplerBinding> samplers;
+    std::span<const RawBinding> raw;    // read
+    std::span<const RawBinding> memory; // written, whole buffers' worth of ordering between draws included
+
+    uint32_t count; // of indices, or of vertices without them
+    uint32_t first; // index or vertex; SV_VertexID starts at 0 whatever it and baseVertex are
+    int32_t baseVertex;
+    bool waits; // for its pipeline to be made, instead of being left out until then
+    ShaderId generalPixel; // draws the same as the pipeline's pixel shader, for until that pipeline is made, or None
+};
+
+enum class UploadKind
+{
+    Constants, // aligned to kConstantAlignment, with a size of up to 65536
+    Geometry,  // vertices and indices
+    Raw,       // read through RawBinding, and aligned to kRawAlignment
+};
+
+class Backend
+{
+public:
+    virtual ~Backend() = default;
+
+    virtual bool CanDrawTo(Format format) = 0; // whether a colour texture of it can be a target
+
+    // Destroying something only drops the caller's handle: work already given to the backend still finishes with it.
+    virtual TextureId CreateTexture(const TextureDesc& desc) = 0; // zeroed
+    virtual void DestroyTexture(TextureId texture) = 0;
+    virtual BufferId CreateBuffer(uint32_t size) = 0; // for vertices, indices, reading and writing as raw memory
+    virtual void DestroyBuffer(BufferId buffer) = 0;
+    virtual ShaderId CreateShader(Stage stage, std::span<const uint8_t> bytecode) = 0; // Shader Model 5 bytecode
+    virtual void DestroyShader(ShaderId shader) = 0;
+    // Kept for good; shader is one whose inputs it feeds. Nothing is drawn with one that lacks any of them.
+    virtual LayoutId CreateLayout(std::span<const LayoutElement> elements, ShaderId shader) = 0;
+    // The driver takes long over a pixel shader it hasn't had yet, so this gives it them in the background: the first ones
+    // at full speed. The bytecode, for a vertex shader that feeds it, has to stay where it is.
+    virtual void WarmPixelShaders(ShaderId, std::span<const std::span<const uint8_t>>, uint32_t /*firstCount*/) {}
+
+    // Data goes in at once, so the pointers needn't outlive the call. Rows and slices are of blocks, and a volume gets all
+    // its slices from the given one on. Depth is written and read as rows of R32_FLOAT.
+    virtual void WriteTexture(TextureId texture, uint32_t slice, uint32_t level, const void* data, uint32_t rowPitch,
+                              uint32_t slicePitch) = 0;
+    virtual void WriteBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size) = 0;
+    virtual BufferSlice Upload(UploadKind kind, const void* data, uint32_t size) = 0;
+
+    // These two wait for the GPU. ReadTexture takes one level of one slice, not of a multisampled texture.
+    virtual bool ReadTexture(TextureId texture, uint32_t slice, uint32_t level, void* out, uint32_t rowPitch) = 0;
+    virtual bool ReadBuffer(BufferId buffer, uint32_t offset, void* out, uint32_t size) = 0;
+
+    // Reads in two steps, so that nothing waits unless FinishRead is told to. The texture's level 0 is what's read, of a
+    // flat one without blocks, depth or samples; rowPitch is for textures only.
+    virtual ReadId BeginReadTexture(TextureId texture) = 0; // None when it can't be
+    virtual ReadId BeginReadBuffer(BufferId buffer, uint32_t offset, uint32_t size) = 0;
+    virtual ReadState FinishRead(ReadId read, bool wait, void* out, uint32_t rowPitch) = 0; // ends it unless it's Pending
+    virtual void DropRead(ReadId read) = 0; // without waiting
+
+    // Texels between textures of the same format and samples; with more than one sample, only whole textures.
+    virtual void CopyTexture(TextureId dest, uint32_t destSlice, uint32_t destLevel, uint32_t destX, uint32_t destY,
+                             TextureId source, uint32_t sourceSlice, uint32_t sourceLevel, const Rect& rect) = 0;
+    // A whole multisampled colour texture into level 0 of one of its size and format, averaged.
+    virtual void ResolveTexture(TextureId dest, TextureId source) = 0;
+
+    // The whole of a target, whatever the viewport and scissor are.
+    virtual void ClearColor(TextureId target, const float (&color)[4]) = 0;
+    virtual void ClearDepth(TextureId target, bool clearDepth, bool clearStencil, float depth, uint8_t stencil) = 0;
+
+    virtual void Draw(const DrawCall& draw) = 0;
+    virtual uint32_t TakeDrawsLeftOut() { return 0; } // since the last call, as their pipelines weren't made yet
+
+    // Hands what there is to the GPU.
+    virtual void Submit() = 0;
+    virtual void WaitIdle() = 0;
+
+    // The window's next image, a target in kBackBufferFormat that's good until Present, which also submits.
+    virtual TextureId BackBuffer() = 0;
+    virtual void Present(uint32_t syncInterval) = 0;
+    virtual void BackBufferSize(uint32_t* width, uint32_t* height) = 0;
+    virtual void Resize(uint32_t width, uint32_t height) = 0; // of the window, not between BackBuffer and Present
+};
+
+constexpr Format kBackBufferFormat = 87; // B8G8R8A8_UNORM
+
+// Null, with the reason in why, when the machine can't run it. window is a HWND.
+std::unique_ptr<Backend> CreateD3D11Backend(void* window, uint32_t width, uint32_t height, std::string* why);
+std::unique_ptr<Backend> CreateD3D12Backend(void* window, uint32_t width, uint32_t height, std::string* why);
+} // namespace render

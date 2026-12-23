@@ -1,0 +1,306 @@
+#include "material.hlsli"
+#include "model_lighting.hlsli"
+
+// The surface of every model, from its material (src/render/material.h): texture reads, layers of them, and light.
+// Working the material out for each pixel is slow, so this as it is only draws until the material's own version can.
+
+Texture2D<float4> flatTextures[kMaterialReads] : register(t0);
+TextureCube<float4> cubeTextures[kMaterialReads] : register(t16);
+Texture2DArray<float4> volumeTextures[kMaterialReads] : register(t32);
+SamplerState materialSamplers[kMaterialReads] : register(s0);
+
+static float4 inputs[17];
+static float3 normal = 0.0;
+static float3 toEye = 0.0;
+static float3 bumped = 0.0;     // the normal in the texture's space
+static float3 longNormal = 0.0; // the bumped normal before it's normalized
+static float recolourAmount = 0.0;
+static float3 leftoverHues = 0.0;
+static float3 leftoverShades = 0.0;
+
+void ReadInputs(PixelInput input)
+{
+    inputs[0] = input.texcoord0;
+    inputs[1] = input.texcoord1;
+    inputs[2] = input.texcoord2;
+    inputs[3] = input.texcoord3;
+    inputs[4] = input.texcoord4;
+    inputs[5] = input.texcoord5;
+    inputs[6] = input.texcoord6;
+    inputs[7] = input.texcoord7;
+    inputs[8] = input.texcoord8;
+    inputs[9] = input.texcoord9;
+    inputs[10] = input.colour0;
+    inputs[11] = input.colour1;
+    inputs[12] = input.normal0;
+    inputs[13] = input.normal1;
+    inputs[14] = input.normal2;
+    inputs[15] = input.tangent0;
+    inputs[16] = input.binormal0;
+    [unroll]
+    for (uint i = 0; i < kMaterialReads; ++i)
+        sources[i] = 0.0;
+    sources[kFirstSource + kSourceVertexColour] = input.colour0;
+    sources[kFirstSource + kSourceToEye] = 0.0;
+    sources[kFirstSource + kSourceNormal] = 0.0;
+    sources[kFirstSource + kSourceRecolour] = 1.0;
+}
+
+// The slot's colour: its hue varies a little with the mask's second channel.
+void Recolour(float2 mask)
+{
+    recolourAmount = mask.x;
+    [branch]
+    if (!(mask.x > 0.0))
+        return;
+    const float hue = saturate(slotColour.x + mask.y * 0.1 - 0.05);
+    const float saturation = slotColour.y;
+    const float lightness = slotColour.z;
+    const float brightest = lightness >= 0.5 ? lightness + saturation - lightness * saturation : (1.0 + saturation) * lightness;
+    const float darkest = 2.0 * lightness - brightest;
+    const float slope = 6.0 * (brightest - darkest);
+    const float blueHue = hue - 1.0 / 3.0;
+    const float3 hues = float3(frac(hue + 1.0 / 3.0), hue, blueHue > 0.0 ? blueHue : blueHue + 1.0);
+    float3 colour = darkest + slope * hues;
+    colour = hues >= 1.0 / 6.0 ? brightest : colour;
+    colour = hues >= 0.5 ? darkest + slope * (2.0 / 3.0 - hues) : colour;
+    colour = hues >= 2.0 / 3.0 ? darkest : colour;
+    sources[kFirstSource + kSourceRecolour] = float4(1.0 + (colour - 1.0) * mask.x, 1.0);
+    leftoverHues = hues - 2.0 / 3.0;
+    leftoverShades = float3(1.0 - mask.x, slope, darkest);
+}
+
+float3 Direction(uint kind, uint input)
+{
+    if (kind == kDirectionNormal)
+        return normal;
+    if (kind == kDirectionToEye)
+        return toEye;
+    if (kind == kDirectionLongNormal)
+        return longNormal;
+    if (kind == kDirectionBumps)
+        return bumped;
+    return kind == kDirectionNormalizedInput ? SafeNormalize(inputs[input].xyz) : inputs[input].xyz;
+}
+
+float2 PlainPlace(MaterialRead read)
+{
+    const float4 from = inputs[read.input];
+    return float2(from[read.components.x], from[read.components.y]);
+}
+
+// Both coordinates of a facing read, which its texture has a ramp for.
+float FacingPlace(MaterialRead read)
+{
+    const float3 first = Direction(read.directions.x, read.directionInputs.x);
+    float3 second;
+    [branch]
+    if (read.axis >> 8)
+    {
+        second = RunLayers(read.axis);
+        if (read.axisDepth)
+            second.z = inputs[read.axisDepth - 1].z;
+    }
+    else
+        second = Direction(read.directions.y, read.directionInputs.y);
+    if (read.leftover && recolourAmount > 0.0)
+        second = read.leftover == kLeftoverHues ? leftoverHues : leftoverShades;
+    if (read.paint && paintAmounts.x > 0.0)
+        second = sources[read.paint - 1].xyz;
+    const float facing = (first.x * second.x + first.y * second.y + (read.flat ? 0.0 : first.z * second.z)) * read.facingScale;
+    return read.saturated ? saturate(facing) : facing;
+}
+
+// The reads whose places the vertices give, which the others can depend on.
+void ReadPlainTextures(MaterialHeader material)
+{
+    [unroll]
+    for (uint i = 0; i < kMaterialReads; ++i)
+    {
+        [branch]
+        if (i < material.readCount)
+        {
+            const MaterialRead read = ReadAt(i);
+            const float2 place = PlainPlace(read);
+            [branch]
+            if (read.kind == kReadPlain)
+                sources[i] = Arranged(flatTextures[i].Sample(materialSamplers[i], place), i);
+            else if (read.kind == kReadOverlay)
+                sources[i] = Arranged(flatTextures[i].Sample(materialSamplers[i], place * 5.0 + clock.xy), i);
+            else if (read.kind == kReadVolume)
+            {
+                const float depth = materialLayers[read.values].maskOffset.x;
+                sources[i] = SampleStack(volumeTextures[i], materialSamplers[i], float3(place, depth), i);
+            }
+        }
+    }
+}
+
+// A height moves these towards the eye.
+void ReadParallaxTextures(MaterialHeader material)
+{
+    const float2 view = SafeNormalize(inputs[material.view].xyz).xy;
+    [unroll]
+    for (uint i = 0; i < kMaterialReads; ++i)
+    {
+        [branch]
+        if (i < material.readCount && ReadKindAt(i) == kReadParallax)
+        {
+            const MaterialRead read = ReadAt(i);
+            const MaterialLayer values = LayerAt(read.values);
+            const float height = LayerTerm(values.term, values.termScale, values.termOffset).x;
+            const float2 place = PlainPlace(read) + view * (height * values.maskScale.xy + values.maskOffset.xy);
+            sources[i] = Arranged(flatTextures[i].Sample(materialSamplers[i], place), i);
+        }
+    }
+}
+
+void FindNormal(MaterialHeader material)
+{
+    [branch]
+    if (material.rows.x == kNoIndex)
+    {
+        if (material.normal != kNoIndex)
+            normal = SafeNormalize(inputs[material.normal].xyz);
+    }
+    else
+    {
+        bumped.xy = RunLayers(material.bumps).xy;
+        bumped.z = sqrt(abs(1.0 - dot(bumped.xy, bumped.xy)));
+        [branch]
+        if (material.slopes >> 8)
+            bumped.xy += RunLayers(material.slopes).xy;
+        longNormal = float3(dot(inputs[material.rows.x].xyz, bumped), dot(inputs[material.rows.y].xyz, bumped),
+                            dot(inputs[material.rows.z].xyz, bumped));
+        normal = SafeNormalize(longNormal);
+    }
+    sources[kFirstSource + kSourceNormal] = float4(normal, 0.0);
+}
+
+void ReadDirectedTextures(MaterialHeader material)
+{
+    const float3 mirrored = normal - 2.0 * dot(normal, toEye) * toEye;
+    const float2 sphere = float2(dot(mirrored, ViewRow(0).xyz), dot(mirrored, ViewRow(1).xyz)) * 0.5 + 0.5;
+    const float3 bounced = (2.0 * dot(normal, toEye) * normal - toEye) * float3(1.0, 1.0, -1.0);
+    float2 places[kMaterialReads];
+    uint i;
+    [unroll]
+    for (i = 0; i < kMaterialReads; ++i)
+        places[i] = sphere;
+    MATERIAL_LOOP
+    for (i = 0; i < material.readCount; ++i)
+    {
+        const MaterialRead read = ReadAt(i);
+        [branch]
+        if (read.kind == kReadFacing)
+            places[i] = FacingPlace(read);
+    }
+    [unroll]
+    for (i = 0; i < kMaterialReads; ++i)
+    {
+        [branch]
+        if (i < material.readCount)
+        {
+            const uint kind = ReadKindAt(i);
+            [branch]
+            if (kind == kReadCube)
+                sources[i] = Arranged(cubeTextures[i].Sample(materialSamplers[i], bounced), i);
+            else if (kind == kReadMirror || kind == kReadFacing)
+                sources[i] = Arranged(flatTextures[i].Sample(materialSamplers[i], places[i]), i);
+        }
+    }
+}
+
+Lighting FindLight(MaterialHeader material, float2 pixel)
+{
+    Lighting lighting = (Lighting)0;
+    const float3 position = inputs[material.position].xyz;
+    const MaterialLayer values = LayerAt(material.gloss);
+    float gloss = values.maskOffset.x;
+    if (material.roughnessPower != 0.0)
+    {
+        // Without a least roughness the highlights could end up as no number.
+        const float roughness = max(LayerTerm(values.term, values.termScale, values.termOffset).x, 1e-6);
+        gloss *= exp2(material.roughnessPower * log2(roughness));
+    }
+    float visibility = 1.0;
+    [branch]
+    if (material.shadowed)
+        visibility = SunVisibility(position, pixel, material.biases);
+    AddSun(lighting, normal, toEye, gloss, visibility);
+    [branch]
+    if (material.nearLit)
+        AddNearLights(lighting, position, normal, toEye, gloss);
+    AddFill(lighting, normal);
+    return lighting;
+}
+
+float4 Overlaid(float4 colour, float4 overlay)
+{
+    colour.xyz = colour.xyz * (1.0 - overlay.w) + overlay.xyz * overlay.w;
+    colour.w += clock.z * overlay.w;
+    return colour;
+}
+
+float4 main(PixelInput input) : SV_Target0
+{
+    const MaterialHeader material = ReadMaterial();
+    ReadInputs(input);
+    ReadPlainTextures(material);
+    [branch]
+    if (material.drop >> 8)
+    {
+        if (RunLayers(material.drop).x >= 0.0)
+            discard;
+    }
+    [branch]
+    if (material.view != kNoIndex)
+        ReadParallaxTextures(material);
+    if (material.recolourMask != kNoIndex)
+        Recolour(sources[material.recolourMask].xy);
+    if (material.position != kNoIndex)
+        toEye = SafeNormalize(eye - inputs[material.position].xyz);
+    sources[kFirstSource + kSourceToEye] = float4(toEye, 0.0);
+    FindNormal(material);
+    ReadDirectedTextures(material);
+
+    Lighting lighting = (Lighting)0;
+    [branch]
+    if (material.lit)
+        lighting = FindLight(material, input.position.xy);
+
+    const bool tinted = Switch(129);
+    float4 colour = 0.0;
+    MATERIAL_LOOP
+    for (uint i = 0; i < material.partCount; ++i)
+    {
+        const MaterialPart part = PartAt(i);
+        if (part.tint == (tinted ? kTintRemoves : kTintAdds))
+            continue;
+        float3 value = RunLayers(part.layers);
+        if (part.light == kLightDiffuse)
+            value *= lighting.diffuse;
+        else if (part.light == kLightHighlight)
+            value *= lighting.gleam;
+        else if (part.light == kLightSunlight)
+            value *= lighting.sunlight;
+        if (part.tint == kTintColours && tinted)
+            value *= tint.xyz;
+        if (part.light == kLightGlow)
+            colour.w += dot(saturate(value), 1.0 / 3.0);
+        else if (part.light == kLightOpacity)
+            colour.w += value.x;
+        else
+            colour.xyz += value;
+    }
+    if (material.gleams)
+        colour.w += lighting.sunGleam;
+
+    if (material.overlaid && Switch(132))
+        colour = Overlaid(colour, sources[material.readCount - 1]);
+    if (material.greys)
+        colour.xyz = Grey(colour.xyz);
+    if (material.exposed)
+        colour = Expose(colour);
+    return Tested(colour);
+}

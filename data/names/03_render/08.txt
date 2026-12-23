@@ -1,0 +1,313 @@
+== globals of post_process.cpp
+#6156 dword_82DF03C8 g_screenTexture
+#6157 dword_82DF03FC g_depthTexture
+#6158 dword_82DF0430 g_depthAsColourTexture
+#6159 dword_82DF0464 g_viewportDepthTexture
+#6160 dword_82DF0498 g_viewportDepthAsColour
+#6161 dword_82DF04CC g_fullScreenCopy
+#6162 dword_82DF0500 g_halfWidthCopy
+#6163 dword_82DF0534 g_topHalfCopy
+#6164 dword_82DF0568 g_bottomHalfCopy
+#6165 dword_82DF059C g_postColourTarget
+#6166 dword_82DF05A0 g_postDepthTarget
+#6167 unk_82DF05A4 g_downscaledTextures
+#6168 dword_82DF06A8 g_downscaledTargets
+#6169 dword_82DF06BC g_savedRenderTarget
+#6170 dword_82DF06C0 g_savedDepthTarget
+#6171 dword_82DF06C4 g_photoTexture
+#6172 dword_82DF0B88 g_chameleonDepthView
+#6173 unk_82DF0BBC g_depthColourView
+#6174 unk_82DF0BFC g_ghostBlocksDepthView
+#6175 dword_82DF06F8 g_clearedRect
+#6176 dword_82DF0708 g_largeBufferSize
+#6177 dword_82DF070C g_largeBuffer
+#6178 dword_82DF0710 g_screenBufferSize
+#6179 dword_82DF0714 g_screenBuffer
+#6180 dword_82DF0718 g_photoBufferSize
+#6181 dword_82DF071C g_photoTextureBuffer
+#6182 dword_82DF0730 g_depthBufferSize
+#6183 dword_82DF0734 g_depthBuffer
+#6184 qword_82DF0738 g_viewportDepthSize
+#6185 qword_82DF0740 g_viewportDepthColourSize
+#6186 dword_82DF0748 g_postBuffersMade
+#6187 dword_82DF0720 g_lentVirtualBlock
+#6188 dword_82DF0724 g_lentPhysicalBlock
+#6189 dword_82DF0728 g_largeBufferCursor
+#6190 byte_82DF072C g_mayLendPhysical
+
+#6191 Struct82E181F4_04_C28 WorldQuadLists
+
+== globals of render_frame.cpp
+#6192 dword_82E18220 g_afterRenderHook
+#6193 dword_82E1821C g_afterWorldRenderHook
+#6194 dword_82DEFC60 g_billboardCount
+#6195 dword_82E199A4 g_workerDevices
+#6196 dword_82E199BC g_shadowMapTextures
+#6197 dword_82E199E0 g_reflectionTexture
+#6198 dword_82E199C4 g_shadowTileTarget
+#6199 dword_82E199C8 g_farShadowMap
+#6200 dword_82E199CC g_shadowTileTexture
+#6201 dword_82E199D0 g_shadowTileCopyTarget
+#6202 dword_82E199D4 g_rotationNoiseTexture
+#6203 dword_82E199D8 g_reflectionColourTarget
+#6204 dword_82E199DC g_reflectionDepthTarget
+// made and freed, never drawn with
+#6205 dword_82E199E4 -
+#6206 dword_82E199E8 -
+#6207 dword_82E199EC -
+#6208 dword_82E199F0 g_renderTargetUsers
+#6209 dword_82E1811C g_drawsOverlay
+#6210 dword_82E18120 g_overlayTexture
+#6211 flt_82DE822C g_overlayAlpha
+#6212 qword_82DE8230 g_overlayHigh
+#6213 qword_82DE8238 g_overlayLow
+#6214 dword_82D9A3D8 g_drawsVolumeClouds
+
+#6215 Class8211E64C AcquireDeviceTask
+#6216 Class8211E66C ReleaseDeviceTask
+#6217 Struct82E181F4_04_BA8 WorldDrawList
+
+== WorkerTask
+#6218 unk20 runTime
+
+#6219 Class8211E674 RendererPass
+
+== Struct82E181F4_04_BA4_38
+#6220 Struct82E181F4_04_BA4_38 RendererWorker
+#6221 unk00 jobQueue
+#6222 unk04 firstTasks
+#6223 unk0C followUpTasks
+#6224 unk14 lastPosted
+#6225 unk18 postedBefore
+
+== Struct82E181F4_04_BA4_Frame
+#6226 Struct82E181F4_04_BA4_Frame RendererViewFrame
+#6227 unk00 eye
+#6228 unk10 view
+#6229 unk50 projection
+#6230 unk90 firstBiasedProjection
+#6231 unkD0 secondBiasedProjection
+#6232 unk110 biasedPlane
+#6233 unk120 fieldOfView
+#6234 unk124 aspect
+#6235 unk128 nearPlane
+#6236 unk12C farPlane
+#6237 unk130 isStarted
+#6238 unk134 viewport
+#6239 unk14C frustum
+
+== Struct82E181F4_04_BA4_Cascade
+#6240 Struct82E181F4_04_BA4_Cascade ShadowCascade
+#6241 unk00 view
+#6242 unk40 projection
+#6243 unk80 eye
+#6244 unk90 -
+#6245 unk94 startDistance
+#6246 unk98 shadowConstant
+#6247 unk9C frustum
+
+== Struct82E181F4_04_BA4_Tile
+#6248 Struct82E181F4_04_BA4_Tile ShadowTile
+#6249 unk00 view
+#6250 unk40 projection
+#6251 unk80 isDrawn
+#6252 unk84 isRefresh
+#6253 unk88 column
+#6254 unk8C row
+#6255 unk90 mapX
+#6256 unk94 mapY
+#6257 unk98 frustum
+
+== Struct82E181F4_04_BA4_10_E00
+#6258 Struct82E181F4_04_BA4_10_E00 RendererPlayer
+#6259 unk00 point
+#6260 unk10 radius
+#6261 unk14 speed
+#6262 unk18 rideSize
+#6263 unk1C isMultiplayer
+
+== Struct82E181F4_04_BA4_10_E68
+#6264 Struct82E181F4_04_BA4_10_E68 RendererWorkerStats
+#6265 unk00 splitsView
+#6266 unk04 indicesDrawn
+#6267 unk08 drawCalls
+#6268 unk0C poolBytesUsed
+#6269 unk10 poolBytesTotal
+
+== Struct82E181F4_04_BA4_10_LightData
+#6270 Struct82E181F4_04_BA4_10_LightData ShaderLight
+#6271 unk00 position
+#6272 unk0C inverseRange
+#6273 unk10 colour
+#6274 unk1C radiusOverRange
+#6275 unk20 direction
+#6276 unk2C coneCosine
+
+== Struct82E181F4_04_BA4_10_Light
+#6277 Struct82E181F4_04_BA4_10_Light ChangedLight
+#6278 unk00 handle
+#6279 unk04 light
+
+== Struct82E181F4_04_BA4_10_04
+#6280 Struct82E181F4_04_BA4_10_04 RendererLightChanges
+#6281 unk00 knownHandles
+#6282 unk04 handlesEnd
+#6283 unk08 handlesCapacityEnd
+#6284 unk0C handleGrowth
+#6285 unk10 handleCount
+#6286 unk14 changedLights
+#6287 unk18 lightsEnd
+#6288 unk1C lightsCapacityEnd
+#6289 unk20 lightGrowth
+#6290 unk24 lightCount
+
+== Struct82E181F4_04_BA4_10
+#6291 Struct82E181F4_04_BA4_10 RendererFrameBuffer
+#6292 unk00 world
+#6293 unk04 lightChanges
+#6294 unk2C cameraCount
+#6295 unk30 views
+#6296 unk430 ambientColour
+#6297 unk440 lightDirection
+#6298 unk450 lightColour
+#6299 unk460 secondLightDirection
+#6300 unk470 secondLightColour
+#6301 unk480 cascades
+#6302 unkC60 shadowTile
+#6303 unkDA0 mirrorPoints
+#6304 unkDC0 avatarLow
+#6305 unkDD0 avatarHigh
+#6306 unkDE0 avatarCentre
+#6307 unkDF0 avatarRadius
+#6308 unkE00 players
+#6309 unkE40 drawScale
+#6310 unkE44 boneSlot
+#6311 unkE48 drawListIndex
+#6312 unkE4C time
+#6313 unkE50 bloomSettings
+#6314 unkE64 bloomTint
+#6315 unkE68 workerStats
+
+== Struct82E181F4_04_BA4_1D8_Light
+#6316 Struct82E181F4_04_BA4_1D8_Light RendererLight
+#6317 unk00 light
+#6318 unk30 cells
+
+== Struct82E181F4_04_BA4_1D8_Node
+#6319 Struct82E181F4_04_BA4_1D8_Node RendererLightNode
+#6320 unk00 handle
+#6321 unk04 light
+#6322 unk48 nextAtLevel
+
+== Struct82E181F4_04_BA4_1D8_Cell
+#6323 Struct82E181F4_04_BA4_1D8_Cell LightGridCell
+#6324 unk00 lights
+#6325 unk18 lightCount
+
+== Struct82E181F4_04_BA4_1D8
+#6326 Struct82E181F4_04_BA4_1D8 RendererLights
+#6327 unk00 lock
+#6328 unk10 cells
+#6329 unk58 topLevel
+#6330 unk5C lightCount
+#6331 unk60 head
+#6332 unkEC nodePool
+
+#6333 Struct82E181F4_04_BA8_Entry WorldDrawEntry
+
+== Struct82E181F4_04_BA4_18_Item
+#6334 Struct82E181F4_04_BA4_18_Item RendererDrawItem
+#6335 unk00 entry
+#6336 unk04 isInFirstCascade
+#6337 unk08 isInSecondCascade
+#6338 unk0C isInView
+#6339 unk10 isInShadowTile
+#6340 unk14 sortKey
+#6341 unk18 gridCell
+
+== RenderShadowBall
+#6342 unk00 worldViewTransposed
+#6343 unk40 worldViewProjTransposed
+#6344 unk80 viewCentre
+#6345 unk90 firstPixelShares
+#6346 unkA0 secondPixelShares
+#6347 unkB0 radiusOverFade
+
+== Struct82E181F4_04_BA4_20
+#6348 Struct82E181F4_04_BA4_20 RendererShadowBalls
+#6349 unk00 balls
+#6350 unk3000 ballCounts
+
+== Struct82E181F4_04_BA4_18
+#6351 Struct82E181F4_04_BA4_18 RendererDrawItems
+#6352 unk00 drawList
+#6353 unk04 capacity
+#6354 unk08 itemCounts
+#6355 unk10 items
+#6356 unk18 sortBuffers
+
+== Struct82E181F4_04_BA4_28
+#6357 Struct82E181F4_04_BA4_28 RendererTargets
+#6358 unk00 bufferIndex
+#6359 unk04 startedCount
+#6360 unk08 startedViewports
+#6361 unk0C shadowSurfaces
+#6362 unk1C shadowTextures
+
+== Struct82E181F4_04_BA4
+#6363 Struct82E181F4_04_BA4 WorldRenderer
+#6364 unk00 world
+#6365 unk04 holdsDevices
+#6366 unk08 filledBuffer
+#6367 unk0C drawnBuffer
+#6368 unk10 buffers
+#6369 unk18 drawItems
+#6370 unk20 shadowBalls
+#6371 unk28 targets
+#6372 unk30 spatials
+#6373 unk38 workers
+#6374 unk40 sortPasses
+#6375 unk50 mapPasses
+#6376 unkA0 itemPasses
+#6377 unkD0 scenePasses
+#6378 unk110 syncTasks
+#6379 unk170 worldPasses
+#6380 unk1D0 hasTasks
+#6381 unk1D8 lights
+#6382 unk2C8 statsTasks
+#6383 unk2D8 isOverloaded
+
+#6384 Struct82E181F4_04_544 WorldObjectHolder
+#6385 Struct82E181F4_04_8F4 QueuedQuads
+
+== WorldObjectBucketRange
+#6386 unk00 firstBucket
+#6387 unk04 endBucket
+#6388 unk08 nextGroup
+
+== globals of render_frame.h
+#6389 unk_821072B0 kWorldObjectBucketRanges
+
+#6390 Struct82E181F4_04_CA4 InstancedBodySet
+#6391 Struct82E181F4_04_109C GhostBlocksEffect
+#6392 Struct82E181F4_04_E7C ChameleonEffect
+
+== RenderStateContext
+#6393 unk60 isAlphaTested
+#6394 unk198 cullSetting
+
+== globals of render_graph.cpp
+#6395 dword_82DC63CC g_opTokenHook
+#6396 dword_82DC63D0 g_stateTokenHook
+#6397 dword_82DC63D4 g_opDataHook
+#6398 dword_82DC63D8 g_stateDataHook
+#6399 dword_82DC63FC s_walkedCells
+#6400 dword_82DC63F8 s_cellListLength
+#6401 off_82D993E8 g_sectionOps
+
+== RenderGraphHierarchy
+#6402 unk0B version
+#6403 unk1C kind
+#6404 unk20 rootTemplate
+#6405 unk24 itemTemplate
+#6406 unk28 itemCount

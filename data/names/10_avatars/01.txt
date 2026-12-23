@@ -1,0 +1,339 @@
+== AnimatedRange
+#17613 unk00 lowerBound
+#17614 unk04 upperBound
+#17615 unk08 speed
+#17616 unk0C current
+#17617 unk10 flags
+
+== SineOscillator3
+#17618 unk00 speeds
+#17619 unk10 phases
+#17620 unk20 centres
+#17621 unk30 amplitudes
+#17622 unk40 values
+#17623 unk50 wrapCountdown
+
+== SoundPoint
+#17624 unk00 bone
+#17625 unk04 -
+#17626 unk05 -
+
+== globals of src/game/avatar.cpp
+#17627 unk_82110D00 kSoundPoints
+
+== globals of src/game/avatar.h
+#17628 dword_82107864 kAvatarTints
+
+== AvatarClass
+#17629 unk14 step
+#17630 unk18 stepAfterPhysics
+#17631 unk1C castRay
+#17632 unk20 castRayAll
+#17633 unk24 castSphere
+#17634 unk28 castSphereAll
+#17635 unk2C overlapSphere
+#17636 unk30 addToDrawList
+
+== Unreferenced_82227628
+#17637 unk localPlayers
+
+== Common_util_82219FD8
+#17638 unk localPlayers
+
+== EntityAvatarAchievementUnlockerParams
+#17639 unk1C0 objectTypeName
+#17640 unk200 achievement
+#17641 unk204 reach
+
+== EntityAvatarBlimpParams
+#17642 unk1C0 ropeAttachPoint
+#17643 unk1CC ropeParams
+#17644 unk1D4 ropeLength
+
+== EntityAvatarBlockerParams
+#17645 unk1C0 objectTypeName
+
+== EntityAvatarBlockerListener
+#17646 unk04 objectType
+
+== globals of src/game/avatar_bodies.cpp
+#17647 dword_82E1B420 g_trophyHouseHavokAsset
+#17648 dword_82E1B424 g_trophyHouseDlcHavokAsset
+
+== AttachmentAsset
+#17649 unk04 asset
+
+== AttachmentAssets
+#17650 unk00 assets
+#17651 unk04 assetCount
+
+== AttachmentAssetsChunk
+#17652 unk00 attachments
+#17653 unk04 attachmentCount
+
+== EntityAvatarBoltHeadParams
+#17654 unk1C0 kind
+#17655 unk1C4 id
+#17656 unk1C5 indicatorName
+#17657 unk208 waitTime
+
+== EntityAvatarBreakableMonitorParams
+#17658 unk1C0 bodyAsset
+#17659 unk1C4 requiredPartCount
+#17660 unk1C8 regionId
+
+== EntityAvatarBuggyPolice_util
+#17661 unk victim
+#17662 unk2 officer
+
+== Class8211579C
+#17663 Class8211579C GravityModifierAction
+
+== Class8211598C
+#17664 Class8211598C SpecospyAction
+
+== AvatarBuggy
+#17665 unkBC4 driverPad
+#17666 unkBC8 activeState
+#17667 unkBCC engineSoundState
+#17668 unkBD4 thrownDriver
+#17669 unkBD8 intendedDriver
+#17670 unkBDC -
+#17671 unkBE0 countsAnyContact
+#17672 unkBE4 hasHitSomething
+#17673 unkBEC isHeldInPlace
+#17674 unkBF0 soundsFullThrottle
+#17675 unkBF4 leavesWithDriver
+#17676 unkBF8 throwsDriver
+#17677 unkC00 throwOrigin
+#17678 unkC10 killsThrownGruntbot
+#17679 unkC14 deathRoutineTime
+#17680 unkC18 throwDamageShare
+#17681 unkC1C throwImpulseScale
+#17682 unkC20 hitStrength
+#17683 unkC24 outOfControlTime
+#17684 unkC28 knockTime
+#17685 unkC2C flyingUprightStrength
+#17686 unkC30 uprightStrength
+#17687 unkC34 flightAction
+#17688 unkC3C gravityModifier
+#17689 unkC40 breaksUpWhenStuck
+#17690 unkC44 checksStuck
+#17691 unkC48 isBreakingUp
+#17692 unkC4C stuckRadius
+#17693 unkC50 stuckTime
+#17694 unkC54 stuckTimeLeft
+#17695 unkC60 stuckPosition
+#17696 unkC70 halfExtents
+#17697 unkC80 -
+#17698 unkC84 groundPhantom
+#17699 unkC88 hasGround
+#17700 unkC8C groundDistance
+#17701 unkC90 groundPoint
+#17702 unkCA0 groundNormal
+#17703 unkCB0 groundMaterial
+#17704 unkCC0 groundBox
+#17705 unkCE0 groundRayStarts
+#17706 unkD10 centreOfMassDrop
+#17707 unkD14 ramStrength
+#17708 unkD18 canFire
+#17709 unkD1C wantsToFire
+#17710 unkD20 isInBurst
+#17711 unkD24 projectileParams
+#17712 unkD28 burstShotsFired
+#17713 unkD2C burstShotCount
+#17714 unkD30 shotInterval
+#17715 unkD34 shotTimeLeft
+#17716 unkD38 burstInterval
+#17717 unkD3C burstTimeLeft
+#17718 unkD40 aimAngle
+#17719 unkD44 aimedTime
+#17720 unkD48 -
+#17721 unkD4C projectileCount
+#17722 unkD50 fireRangeSquared
+#17723 unkD54 projectiles
+#17724 unkD68 -
+#17725 unkD70 throttleCosines
+#17726 unkD80 minSpeed
+#17727 unkD84 topSpeed
+#17728 unkD88 maxPitch
+#17729 unkD8C -
+#17730 unkD90 -
+#17731 unkD94 -
+#17732 unkD98 flightActionParams
+#17733 unkE48 sounds
+#17734 unkE4C engineKneeThrottle
+#17735 unkE50 engineLevelAtRest
+#17736 unkE54 engineLevelBelowKnee
+#17737 unkE58 engineLevelAboveKnee
+#17738 unkE5C engineLevelAtFull
+#17739 unkE60 throttleFollowRate
+#17740 unkE64 smoothedThrottle
+#17741 unkE68 sentThrottle
+#17742 unkE6C groundEffectAssets
+#17743 unkE70 groundEffect
+#17744 unkE74 groundEffectMaterial
+#17745 unkE78 groundEffectDelay
+
+== AvatarBuggyParams
+#17746 unk1C0 propsParams
+#17747 unk2AC driverParams
+#17748 unk2B0 driverStrategy
+#17749 unk2B4 killsThrownGruntbot
+#17750 unk2B8 deathRoutineTime
+#17751 unk2BC throwDamageShare
+#17752 unk2C0 throwImpulseScale
+#17753 unk2C4 knockTime
+#17754 unk2C8 canFire
+#17755 unk2CC flightParams
+#17756 unk2D0 centreOfMassDrop
+#17757 unk2D4 flyingUprightStrength
+#17758 unk2D8 uprightStrength
+#17759 unk2DC projectileParams
+#17760 unk2E0 fireRange
+#17761 unk2E4 burstShotCount
+#17762 unk2E8 shotInterval
+#17763 unk2EC burstInterval
+#17764 unk2F0 aimAngle
+#17765 unk2F4 -
+#17766 unk2F8 breaksUpWhenStuck
+#17767 unk2FC stuckRadius
+#17768 unk300 stuckTime
+#17769 unk304 groundEffectAssets
+
+== AvatarBuggyBoat
+#17770 unkE80 engineThrottle
+#17771 unkE84 engineSound
+#17772 unkE88 engineStopSound
+#17773 unkE8C engineSoundRecord
+#17774 unkECC engineStopSoundRecord
+#17775 unkF0C sentEngineThrottle
+#17776 unkF10 propellerBone
+#17777 unkF14 propellerSpeed
+#17778 unkF18 propellerAngle
+
+== AvatarBuggyCar
+#17779 unkE80 hoverNearDistance
+#17780 unkE84 hoverFarDistance
+#17781 unkE88 hoverNearGravity
+#17782 unkE8C hoverFarGravity
+#17783 unkE94 engineSound
+#17784 unkE98 engineStopSound
+#17785 unkE9C engineSoundRecord
+#17786 unkEDC engineStopSoundRecord
+
+== AvatarBuggyPlane
+#17787 unkE80 engineThrottle
+#17788 unkE84 engineSound
+#17789 unkE88 engineStopSound
+#17790 unkE8C engineSoundRecord
+#17791 unkECC engineStopSoundRecord
+#17792 unkF0C sentBankAngle
+#17793 unkF10 sentPitchAngle
+#17794 unkF14 sentPropThrottle
+#17795 unkF18 smoothedYaw
+#17796 unkF1C smoothedPitch
+#17797 unkF20 yawBone
+#17798 unkF24 yawBoneAngle
+#17799 unkF28 pitchBone
+#17800 unkF2C pitchBoneAngle
+#17801 unkF30 secondPitchBone
+#17802 unkF34 secondPitchBoneAngle
+
+== AvatarBuggyPolice
+#17803 unkE80 hoverNearDistance
+#17804 unkE84 hoverFarDistance
+#17805 unkE88 hoverNearGravity
+#17806 unkE8C hoverFarGravity
+#17807 unkE90 crimeSpeed
+#17808 unkE94 engineSound
+#17809 unkE98 engineSoundRecord
+#17810 unkED8 onSideTimeLeft
+#17811 unkEDC rammedVehicle
+#17812 unkEE0 ramPoint
+#17813 unkEF0 ramImpulse
+
+== AvatarBuggyBoatParams
+#17814 unk308 engineSoundRecord
+#17815 unk348 engineStopSoundRecord
+
+== AvatarBuggyCarParams
+#17816 unk308 hoverSettings
+#17817 unk318 engineSoundRecord
+#17818 unk358 engineStopSoundRecord
+
+== AvatarBuggyPlaneParams
+#17819 unk308 engineSoundRecord
+#17820 unk348 engineStopSoundRecord
+
+== AvatarBuggyPoliceParams
+#17821 unk308 hoverAndCrimeSettings
+#17822 unk31C engineSoundRecord
+
+== globals of src/game/avatar_callouts.cpp
+#17823 off_82D9CFA4 kCalloutNames
+#17824 dword_82E2B760 g_attachedFxSpawnParams
+
+== AvatarCallout
+#17825 unk00 size
+#17826 unk02 continuesToNextBlock
+#17827 unk04 kind
+#17828 unk08 name
+#17829 unk4C nextBlock
+
+== AvatarAttachedFx
+#17830 unk00 position
+#17831 unk10 hasPosition
+#17832 unk11 hasAngles
+#17833 unk14 angles
+#17834 unk20 scale
+#17835 unk30 needsSpawn
+#17836 unk34 emitterHandle
+#17837 unk38 kind
+#17838 unk3C id
+#17839 unk40 flags
+#17840 unk44 particles
+#17841 unk48 bone
+#17842 unk4C modelNode
+#17843 unk50 attachKinds
+
+== EntityAvatarComponentCrateParams
+#17844 unk1C0 -
+#17845 unk1C4 unlockFlagName
+#17846 unk204 hologramTexture
+
+== EntityAvatarContactDetectorParams
+#17847 unk1C0 inactiveDelay
+#17848 unk1C4 reportInterval
+#17849 unk1C8 contactKind
+#17850 unk1CC driverTagName
+#17851 unk20C -
+#17852 unk210 snapsToLevelShape
+#17853 unk214 contactCue
+#17854 unk218 cueInterval
+#17855 unk21C cueImpulse
+
+== Common_util_82542F10
+#17856 unk08 canBeTurned
+#17857 unk0C releasesAfterTurn
+#17858 unk10 combination
+#17859 unk18 proximityRange
+#17860 unk1C waitTime
+#17861 unk14 isSilent
+
+== avatar_util_822A98D0
+#17862 unk turnsUpright
+#17863 unk2 isForced
+#17864 unk3 ignoresUpVector
+
+== globals of src/game/avatar_flip.cpp
+#17865 unk_82E29490 kFlipAxes
+
+== WorldMessageJiggyFrameAward
+#17866 unk04 place
+#17867 unk08 isSecond
+#17868 unk0C isShown
+
+== WorldMessageJiggyFrameAwardFlag
+#17869 unk04 gameFlag
+#17870 unk08 isShown

@@ -1,0 +1,282 @@
+== CollisionInfo
+#14428 unk00 contacts
+#14429 unk14 records
+#14430 unk28 listener
+#14431 unk2C sounds
+#14432 unk90 effects
+#14433 unkC8 effectRow
+#14434 unkCC damageScale
+#14435 unkD0 angularVelocity
+#14436 unkE0 position
+#14437 unkF0 rotation
+#14438 unk100 surface
+#14439 unk104 surfaceFlags
+#14440 unk108 flags
+
+== globals of src/game/collision_listener.cpp
+#14441 dword_82E1B3A0 s_transformBody
+#14442 dword_82E1B3A4 s_triangleShapeKey
+#14443 unk_82E1B3B0 s_bodyTransform
+#14444 unk_82E1B3F0 s_triangleCorners
+
+== globals of src/game/entity_math.cpp
+#14445 qword_82E1BC10 g_identityMatrix
+#14446 dword_82E294D8 g_forcesFullCurrentPush
+#14447 flt_82E294DC g_rippleFrameShift
+
+== params
+#14448 unk instance
+#14449 unk instance
+// raises two of the entity's counts; what they count isn't known
+#14450 unk -
+#14451 unk ignoresWaves
+#14452 unk ignoresWaves
+#14453 unk ignoresWaves
+#14454 unk down
+#14455 unk2 current
+#14456 unk layerState
+#14457 unk layerState
+
+== EntityBones
+#14458 unk00 hasNoBones
+#14459 unk04 boneCount
+#14460 unk0C vertexBuffer
+#14461 unk10 matrices
+
+== EntityAudioPoint10
+#14462 unk00 kind
+#14463 unk02 bone
+#14464 unk04 xAxisX
+#14465 unk08 yAxisX
+#14466 unk0C zAxisX
+#14467 unk10 x
+#14468 unk14 xAxisY
+#14469 unk18 yAxisY
+#14470 unk1C zAxisY
+#14471 unk20 y
+#14472 unk24 xAxisZ
+#14473 unk28 yAxisZ
+#14474 unk2C zAxisZ
+#14475 unk30 z
+#14476 unk34 turnAxis
+#14477 unk40 turnAngle
+
+== LevelWaterGridPiece
+#14478 unk00 height
+#14479 unk04 stopsSearch
+#14480 unk08 triangleCount
+#14481 unk0C triangles
+
+== LevelWaterGridCell
+#14482 unk00 pieceCount
+#14483 unk04 pieces
+
+== LevelWaterGridRange
+#14484 unk04 indexCount
+#14485 unk08 firstIndex
+
+== LevelWaterGrid
+#14486 unk00 waterEntry
+#14487 unk04 bufferCount
+#14488 unk08 ranges
+#14489 unk0C vertexCount
+#14490 unk10 vertices
+#14491 unk20 corners
+#14492 unk60 origin
+#14493 unk80 cellSize
+#14494 unk90 columnCount
+#14495 unk94 rowCount
+#14496 unk98 cells
+
+== LevelWaterGridChunk
+#14497 unk00 gridCount
+#14498 unk04 grids
+
+== LevelWaterBody54
+#14499 unk00 index
+#14500 unk10 isBuilt
+#14501 unk14 hasDrawn
+#14502 unk18 usesOwnPixelShader
+#14503 unk1C usesOwnVertexShader
+#14504 unk20 eye
+#14505 unk30 corner
+#14506 unk40 cornerU
+#14507 unk50 cornerV
+#14508 unk60 cornerUV
+#14509 unk70 swellTime
+#14510 unk74 swellVolume
+#14511 unk78 -
+#14512 unk7C -
+#14513 unk80 -
+#14514 unk84 waveTexture
+#14515 unk88 holeMask
+#14516 unk8C rippleFrames
+#14517 unk90 currentFalloff
+#14518 unk94 rippleWidth
+#14519 unk98 rippleRowCount
+#14520 unk9C rippleFrameCount
+#14521 unkA0 rippleTexels
+#14522 unkA4 swellStride
+#14523 unkA8 swellRowCount
+#14524 unkAC swellLayerCount
+#14525 unkB0 swellTexels
+#14526 unkB4 holeMaskStride
+#14527 unkB8 holeMaskRowCount
+#14528 unkBC -
+#14529 unkC0 holeMaskTexels
+#14530 unkC4 pixelShader
+#14531 unkC8 vertexShader
+#14532 unkCC extraTextureCount
+#14533 unkD0 extraTextures
+#14534 unkD4 activeTurnCount
+#14535 unkD8 waveTextureSize
+#14536 unkDC swellVolumeSize
+#14537 unkE0 holeMaskSize
+#14538 unkE4 swellLayerBlocks
+#14539 unk114 waveBlocks
+#14540 unk118 rippleFrameBlocks
+#14541 unk11C holeMaskBlocks
+#14542 unk120 holeMaskBlocksAgain
+#14543 unk124 currentFalloffBlocks
+#14544 unk128 sheetVertices
+#14545 unk12C sheetIndices
+#14546 unk130 sheetExportStream
+#14547 unk134 sheetEnabled
+#14548 unk138 grid
+#14549 unk13C gridBufferCount
+#14550 unk140 gridBuffers
+#14551 unk144 gridIndices
+#14552 unk148 gridExportStream
+#14553 unk14C gridEnabled
+#14554 unk150 swellScale
+#14555 unk154 -
+#14556 unk158 swellHeight
+#14557 unk15C rippleHeight
+#14558 unk160 rippleSpeed
+#14559 unk164 -
+#14560 unk168 -
+#14561 unk16C swellSpeed
+#14562 unk170 -
+#14563 unk174 swellOffset
+#14564 unk178 -
+#14565 unk17C -
+#14566 unk180 -
+#14567 unk184 -
+#14568 unk188 -
+#14569 unk18C -
+#14570 unk190 -
+#14571 unk194 -
+#14572 unk198 -
+#14573 unk19C -
+#14574 unk1A0 -
+#14575 unk1A4 -
+#14576 unk1A8 -
+#14577 unk1AC -
+#14578 unk1B0 swellPhaseSpread
+#14579 unk1B4 -
+#14580 unk1B8 -
+#14581 unk1BC -
+#14582 unk1C0 -
+#14583 unk1C4 -
+#14584 unk1C8 -
+#14585 unk1D0 -
+#14586 unk1D4 -
+#14587 unk1D8 -
+#14588 unk1DC -
+#14589 unk1E0 eyeSnapX
+#14590 unk1E4 eyeSnapZ
+#14591 unk1E8 -
+#14592 unk1EC -
+#14593 unk1F0 -
+#14594 unk1F4 -
+#14595 unk1F8 -
+#14596 unk1FC -
+#14597 unk200 pixelShaderAsset
+#14598 unk204 vertexShaderAsset
+#14599 unk208 extraTextureAssetCount
+#14600 unk20C extraTextureAssets
+#14601 unk21C turnCount
+#14602 unk220 turns
+#14603 unk244 textureAssets
+#14604 unk264 -
+#14605 unk268 waterKind
+
+== LevelWaterBody
+#14606 unk00 -
+#14607 unk04 layerEnabled
+#14608 unk0C layers
+#14609 unk2C hasCurrent
+#14610 unk30 currentX
+#14611 unk34 currentZ
+#14612 unk38 currentStrength
+#14613 unk3C currentRadius
+#14614 unk40 currentDuration
+#14615 unk44 currentTime
+#14616 unk48 currentEaseTime
+#14617 unk4C world
+#14618 unk50 water
+#14619 unk54 sheet
+
+== LevelWaterBody's layers
+#14620 unk00 flags
+#14621 unk04 targetHeight
+#14622 unk08 height
+#14623 unk0C speed
+
+== LevelWater
+#14624 unk00 skipsBodies
+#14625 unk04 world
+#14626 unk08 bodyCount
+#14627 unk0C bodies
+#14628 unk2C skipsDrawing
+#14629 unk34 sheets
+#14630 unk38 pendingLevels
+#14631 unk3C surfaceSim
+#14632 unk40 simSizeShift
+#14633 unk44 diffusionPasses
+#14634 unk48 simShare
+#14635 unk4C vectorDiffusion
+#14636 unk50 scalarDiffusion
+#14637 unk54 playerPush
+#14638 unk58 pushReach
+#14639 unk5C -
+#14640 unk60 -
+#14641 unk64 -
+#14642 unk68 simFadeTime
+#14643 unk6C simHoldTime
+#14644 unk70 densityDrift
+
+== LevelWater3C
+#14645 unk00 corner
+#14646 unk10 cornerX
+#14647 unk20 cornerZ
+#14648 unk30 cornerXZ
+#14649 unk40 playerPosition
+#14650 unk50 world
+#14651 unk54 water
+#14652 unk58 stateTexture
+#14653 unk5C scratchTexture
+#14654 unk60 normalMap
+#14655 unk64 densityTexture
+#14656 unk68 renderTarget
+// made and released, never drawn into
+#14657 unk6C -
+#14658 unkA0 densityBuffer
+#14659 unkA4 averageDensity
+#14660 unkA8 timeSincePlayer
+#14661 unkAC simX
+#14662 unkB0 simZ
+#14663 unkB4 simU
+#14664 unkB8 simV
+#14665 unkBC simShare
+#14666 unkC0 size
+#14667 unkC4 isCleared
+#14668 unkC8 resetsPosition
+
+== LevelWaterHit
+#14669 unk00 body
+#14670 unk04 waterKind
+
+== params
+#14671 unk20 skipsRopeHeld
+#14672 unk20 skipsRopeHeld

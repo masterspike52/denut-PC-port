@@ -1,0 +1,335 @@
+== Actuator
+#14176 unk20 targetPosition
+#14177 unk30 targetVelocity
+#14178 unk40 lastForce
+#14179 unk50 weight
+#14180 unk60 velocity
+#14181 unk70 forceScale
+#14182 unk80 linearDamping
+#14183 unk84 -
+#14184 unk88 linearPeriod
+#14185 unk8C inverseLinearPeriodSquared
+#14186 unk90 inverseLinearPeriod
+#14187 unkA0 targetRotation
+#14188 unkB0 targetAngularVelocity
+#14189 unkC0 lastTorque
+#14190 unkD0 smoothedTorque
+#14191 unkE0 angularVelocity
+#14192 unkF0 angularDamping
+#14193 unkF4 torqueSmoothing
+#14194 unkF8 angularPeriod
+#14195 unkFC inverseAngularPeriodSquared
+#14196 unk100 inverseAngularPeriod
+#14197 unk104 isActive
+#14198 unk108 matchesTargetVelocity
+#14199 unk10C movesLinear
+#14200 unk110 movesAngular
+#14201 unk114 isHeld
+#14202 unk118 neverHolds
+#14203 unk11C savedFilterInfo
+#14204 unk120 cancelsGravityWhenOff
+#14205 unk130 halfExtents
+#14206 unk140 phantom
+
+== Class82115E60
+#14207 Class82115E60 RigidBodyProbe
+
+== Class82115900
+#14208 Class82115900 HavokActionRigidBodyPhysics
+#14209 unk1C probe
+#14210 unk20 -
+#14211 unk24 isRunning
+#14212 unk28 probeFlags
+
+== avatar_util_822AD410, actuator.h
+#14213 unk -
+#14214 unk2 dragLevel
+
+== avatar_Init_helper_822ACF50
+#14215 unk24 -
+#14216 unk28 -
+
+== SwingSound
+#14217 unk00 swingEmitter
+#14218 unk0C isSwingPlaying
+#14219 unk10 soundEntry
+#14220 unk14 lastAngle
+#14221 unk18 hitDelay
+#14222 unk1C isHitPlaying
+#14223 unk20 hitEmitter
+#14224 unk2C hitForce
+
+== Entity_490
+#14225 unk00 position
+#14226 unk10 relativeSpin
+#14227 unk20 constraint
+#14228 unk24 minAngle
+#14229 unk28 maxAngle
+#14230 unk2C angle
+#14231 unk30 sound
+
+== banjoactor_util_822AC980
+#14232 unk ignoresUnmovable
+
+== TurnOff
+#14233 unk120 cancelsGravity
+
+== TakeProbeWater
+#14234 unk618 submergedVolume
+#14235 unk61C -
+#14236 unk620 -
+#14237 unk624 isInWater
+#14238 unk628 isPartlySubmerged
+
+== CdBodyPairCollector821109CC
+#14239 unk08 hitRoot
+#14240 unk0C hitShapeKey
+#14241 unk10 otherHitRoot
+#14242 unk14 otherHitShapeKey
+#14243 unk18 testedBody
+#14244 unk1C ignoresUnmovable
+
+== DialogPrepareMessage
+#14245 unk04 other
+#14246 unk08 elementId
+#14247 unk0C staysInPlace
+
+== BoltHeadProximityMessage
+#14248 unk04 boltHead
+
+== types of banjoactor.h
+#14249 Struct82261A88 ReplayPlayerStreams
+#14250 Struct82D99B5C MultiplayerSession
+#14251 Class82113C00 ScreenCorruptionEffect
+
+== BanjoactorParams
+#14252 unk1F4 indicatorName
+#14253 unk234 seatKind
+#14254 unk238 isLivePlayer
+#14255 unk23C statsTypeName
+
+== Struct82D9BBC0
+#14256 Struct82D9BBC0 LocalPlayerSphere
+#14257 unk00 middle
+#14258 unk10 velocity
+#14259 unk_82D9BBC0 g_localPlayerSpheres
+
+== banjoactor_util_helper_823D42E8
+#14260 unk23 surface
+
+== Struct823CD070
+#14261 Struct823CD070 ActorHit
+#14262 Struct823CD070_Out ActorHitResult
+
+== banjoactor_util_82541310
+#14263 unk ignoresTilt
+
+== banjoactor_step.cpp|SetEnclosedAreaMessage
+#14264 unk04 area
+
+== Entity_4A4
+#14265 unk00 body
+#14266 unk04 listener
+
+== globals of collision_info.cpp
+#14267 dword_82E18270 g_impactSoundCount
+#14268 dword_82E18274 g_scrapeSoundCount
+
+== CollisionInfo_Init
+#14269 unk damageScale
+
+== entityAvatarBuggy_util_helper_822A5238
+#14270 unk64 -
+
+== actor_util_823A8A30
+#14271 unkB4 damageScale
+
+== CollisionImpactSound
+#14272 unk00 impactEmitter
+#14273 unk0C surfaceEmitter
+#14274 unk18 objectEmitter
+#14275 unk24 soundEntry
+#14276 unk28 impulse
+#14277 unk30 localPoint
+
+== CollisionScrapeSound
+#14278 unk00 scrapeEmitter
+#14279 unk0C surfaceEmitter
+#14280 unk18 soundEntry
+#14281 unk1C holdTime
+#14282 unk20 speed
+#14283 unk24 surface
+#14284 unk28 isCounted
+
+== CollisionRollSound
+#14285 unk00 rollEmitter
+#14286 unk0C surfaceEmitter
+#14287 unk18 surface
+#14288 unk1C holdTime
+#14289 unk20 contactSteps
+#14290 unk24 isPlaying
+#14291 unk28 soundEntry
+#14292 unk30 groundSpin
+#14293 unk40 -
+#14294 unk50 amount
+#14295 unk54 isCreak
+
+== CollisionSoundState
+#14296 unk00 wetness
+#14297 unk04 wasInWater
+#14298 unk08 lastSubmergedVolume
+#14299 unk0C entrySplash
+#14300 unk10 splashSizes
+#14301 unk1C splashEmitters
+#14302 unk40 areSplashesPlaying
+#14303 unk4C growingSplash
+#14304 unk50 splashGrowTime
+#14305 unk54 sprayAmount
+#14306 unk58 sprayEmitter
+#14307 unk64 isSprayPlaying
+#14308 unk68 engineSpeed
+#14309 unk6C wakeEmitter
+#14310 unk78 isWakePlaying
+
+== CollisionSounds
+#14311 unk00 impacts
+#14312 unk04 scrapes
+#14313 unk08 roll
+#14314 unk0C water
+#14315 unk10 constantEmitter
+#14316 unk1C objectImpactEmitter
+#14317 unk28 objectPlayedImpact
+#14318 unk2C slotCount
+#14319 unk30 maySound
+#14320 unk34 soundEntry
+#14321 unk38 secondSoundEntry
+#14322 unk3C objectSlideEmitter
+#14323 unk48 scrapeCount
+#14324 unk4C silenceCount
+#14325 unk50 -
+#14326 unk54 playsWithoutSlots
+#14327 unk58 silentTime
+#14328 unk5C -
+#14329 unk60 timeOutOfWater
+
+== CollisionImpactEffect
+#14330 unk00 localPoint
+#14331 unk10 ownEffect
+#14332 unk14 otherEffect
+
+== CollisionScrapeEffect
+#14333 unk00 localPoint
+#14334 unk10 isUsed
+#14335 unk14 slideTime
+#14336 unk18 ownEffect
+#14337 unk1C otherEffect
+#14338 unk20 ownSurface
+#14339 unk21 otherSurface
+#14340 unk24 isFast
+
+== CollisionRollEffect
+#14341 unk00 localPoint
+#14342 unk10 localAxis
+#14343 unk20 effect
+#14344 unk24 isUsed
+#14345 unk28 timeLeft
+
+== CollisionEffects20
+#14346 unk00 wasInWater
+#14347 unk04 wasUnder
+#14348 unk08 hasSplashed
+#14349 unk0C nextSplashTime
+#14350 unk10 rippleDecals
+#14351 unk14 splashDelay
+
+== CollisionSplashPoint
+#14352 unk02 flags
+#14353 unk04 radius
+#14354 unk10 position
+
+== CollisionEffects
+#14355 unk00 impacts
+#14356 unk04 scrapes
+#14357 unk08 roll
+#14358 unk0C impactSlotCount
+#14359 unk10 scrapeSlotCount
+#14360 unk14 holdCount
+#14361 unk18 settleTime
+#14362 unk1C mayPlay
+#14363 unk20 splashes
+
+== CollisionContact
+#14364 unk00 point
+#14365 unk10 normal
+#14366 unk20 velocity
+#14367 unk30 otherVelocity
+#14368 unk40 triangle
+#14369 unk70 otherLocalPoint
+#14370 unk80 localPoint
+#14371 unk90 body
+#14372 unk94 otherEntity
+#14373 unk98 otherBody
+#14374 unk9C flags
+#14375 unkA0 impulse
+#14376 unkA4 approachSpeed
+#14377 unkA8 otherPart
+#14378 unkAC part
+#14379 unkB0 damageRow
+#14380 unkB4 damageScale
+#14381 unkB8 otherSurface
+#14382 unkBC otherSurfaceFlags
+#14383 unkC0 otherShapeKey
+#14384 unkC4 shapeKey
+#14385 unkC8 otherInfo
+
+== CollisionContactRecord
+#14386 unk00 flags
+#14387 unk04 approachSpeed
+#14388 unk08 otherEntity
+
+== ListenerRecord96
+#14389 unk00 point
+#14390 unk10 normal
+#14391 unk20 otherVelocity
+#14392 unk30 velocity
+#14393 unk40 otherBody
+#14394 unk44 approachSpeed
+#14395 unk48 restitution
+#14396 unk4C shapeKey
+#14397 unk50 otherShapeKey
+
+== ListenerRecord80
+#14398 unk00 point
+#14399 unk10 normal
+#14400 unk20 otherVelocity
+#14401 unk30 velocity
+#14402 unk40 otherBody
+#14403 unk44 shapeKey
+#14404 unk48 otherShapeKey
+
+== Class82110924
+#14405 Class82110924 CollisionInfoListener
+#14406 unk04 workerImpacts
+#14407 unk18 mainImpacts
+#14408 unk2C workerContacts
+#14409 unk40 mainContacts
+#14410 unk60 workerPending
+#14411 unkC0 isWorkerPendingConfirmed
+#14412 unkD0 mainPending
+#14413 unk130 isMainPendingConfirmed
+#14414 unk134 rejected
+#14415 unk138 moreRejected
+#14416 unk150 scalesMass
+#14417 unk154 inverseMassScale
+#14418 unk158 otherInverseMassScale
+#14419 unk15C hasPushedEntity
+#14420 unk160 pushedEntity
+#14421 unk164 lock
+#14422 unk174 minSpeed
+#14423 unk178 pointCount
+#14424 unk17C fixedPointCount
+#14425 unk180 takesEveryContact
+
+== Class82110924::Class82110924
+#14426 unk180 takesEveryContact
+#14427 unk160 pushedEntity

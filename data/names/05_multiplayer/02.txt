@@ -1,0 +1,286 @@
+== globals: the menu's list classes
+#8017 dword_82E1033C g_advancedOptionsMenuClass
+#8018 dword_82E10338 g_advancedOptionsMenuBaseClass
+#8019 dword_82E10344 g_challengeTypeMenuClass
+#8020 dword_82E10340 g_challengeTypeMenuBaseClass
+#8021 dword_82E1034C g_componentOptionsMenuClass
+#8022 dword_82E10348 g_componentOptionsMenuBaseClass
+#8023 dword_82E10354 g_friendsListClass
+#8024 dword_82E10350 g_friendsListBaseClass
+#8025 dword_82E10394 g_mainMenuClass
+#8026 dword_82E10390 g_mainMenuBaseClass
+#8027 dword_82E1039C g_matchListClass
+#8028 dword_82E10398 g_matchListBaseClass
+#8029 dword_82E103A4 g_matchMakingOptionsMenuClass
+#8030 dword_82E103A0 g_matchMakingOptionsMenuBaseClass
+#8031 dword_82E103AC g_matchTypeMenuClass
+#8032 dword_82E103A8 g_matchTypeMenuBaseClass
+#8033 dword_82E103B4 g_networkMenuClass
+#8034 dword_82E103B0 g_networkMenuBaseClass
+#8035 dword_82E103BC g_partyListClass
+#8036 dword_82E103B8 g_partyListBaseClass
+#8037 dword_82E103C4 g_customSeriesOptionsMenuClass
+#8038 dword_82E103C0 g_customSeriesOptionsMenuBaseClass
+#8039 dword_82E103CC g_customSeriesMenuClass
+#8040 dword_82E103C8 g_customSeriesMenuBaseClass
+#8041 dword_82E103F4 g_privateSeriesTypeMenuClass
+#8042 dword_82E103F0 g_privateSeriesTypeMenuBaseClass
+#8043 dword_82E103FC g_seriesChallengeMenuClass
+#8044 dword_82E103F8 g_seriesChallengeMenuBaseClass
+#8045 dword_82E10404 g_specificChallengeMenuClass
+#8046 dword_82E10400 g_specificChallengeMenuBaseClass
+#8047 dword_82E10414 g_teamPlayMenuClass
+#8048 dword_82E10410 g_teamPlayMenuBaseClass
+#8049 dword_82E1041C g_vehicleTypeMenuClass
+#8050 dword_82E10418 g_vehicleTypeMenuBaseClass
+
+== UIManager_B4_List and its lists
+#8051 unk1C menu
+#8052 unk20 itemCount
+#8053 unk24 choice
+#8054 unk24 lastOptions
+#8055 unk38 drawToggles
+#8056 unk24 listedMenus
+#8057 unk28 chosenItem
+#8058 unk24 choice
+#8059 unk24 filledForNetwork
+#8060 unk28 matchType
+#8061 unk2C listedTypes
+#8062 unk30 typeImages
+#8063 unk24 choice
+#8064 unk28 playlistImages
+#8065 unk24 choice
+#8066 unk28 allowsFirstItem
+#8067 unk2C choiceImages
+#8068 unk24 choice
+#8069 unk28 allowsFirstItem
+#8070 unk2C choiceImages
+
+== UIManager_B4_330_F8
+#8071 unk00 sessionState
+#8072 unk04 sessionId
+#8073 unk0C hasVersion
+#8074 unk0E protocolVersion
+#8075 unk10 isFriend
+#8076 unk11 isJoinable
+#8077 unk14 slots
+#8078 unk2C sessionKey
+#8079 unk3C host
+#8080 unk60 matchNumber
+#8081 unk64 constantFlags
+#8082 unk65 variableFlags
+#8083 unk66 hasXuid
+#8084 unk68 xuid
+#8085 unk70 rowType
+#8086 unk74 friendState
+#8087 unk78 names
+#8088 unk90 isFirstOfSession
+#8089 unk94 icon
+#8090 unk98 wasInvited
+
+== UIManager_B4_330
+#8091 unk1C menu
+#8092 unk20 sentInviteIcon
+#8093 unk24 inviteableIcon
+#8094 unk28 joinableIcon
+#8095 unk2C lockedIcon
+#8096 unk30 queryingIcon
+#8097 unk34 unreachableIcon
+#8098 unk38 differentContentIcon
+#8099 unk3C differentVersionIcon
+#8100 unk40 hasRowSize
+#8101 unk44 rowWidth
+#8102 unk48 rowHeight
+#8103 unk4C rowGap
+#8104 unk50 lastTopItem
+#8105 unk58 joiningRow
+#8106 unkF8 rows
+
+== other lists
+#8107 unk24 filledForNetwork
+#8108 unk28 seriesType
+#8109 unk2C listedTypes
+#8110 unk30 typeImages
+#8111 unk00 matchNumber
+#8112 unk04 text
+#8113 unk24 rows
+#8114 unk24 itemIcons
+#8115 unk38 wasGameAdded
+#8116 unk00 height
+#8117 unk04 width
+#8118 unk08 isMeasured
+
+== MultiPlayerMenu_MainMenu_c
+#8119 unk24 itemSizes
+#8120 unk84 firstItemX
+#8121 unk88 firstItemY
+#8122 unk8C hasFirstPosition
+#8123 unk8D itemsEnabled
+#8124 unk8E needsEnableRefresh
+#8125 unk8F wasHost
+#8126 unk90 itemsToReselect
+#8127 unk9C firstKindImage
+
+== a listed challenge
+#8128 unk00 challengeId
+#8129 unk04 category
+#8130 unk08 isRandom
+#8131 unk0C challenge
+#8132 unk -
+
+== UIManager_B4_34C
+#8133 unk04 state
+#8134 unk08 hasFrames
+#8135 unk0C frames
+#8136 unk28 vehicleAdviseLabel
+#8137 unk2C vehicleAdvise
+#8138 unk30 gameNameLabel
+#8139 unk34 gameName
+#8140 unk38 worldNameLabel
+#8141 unk3C worldName
+#8142 unk40 title
+#8143 unk44 gameBlurb
+#8144 unk48 element
+#8145 unk4C image
+#8146 unk50 randomImage
+#8147 unk54 imageAsset
+#8148 unk58 defaultFocusButton
+#8149 unk5C challenge
+#8150 unk6C isWanted
+#8151 unk70 imageTexture
+#8152 unk74 randomRaceImage
+#8153 unk78 randomSportImage
+#8154 unk7C menu
+
+== UIManager_B4_32C_44
+#8155 unk00 name
+#8156 unk20 xuid
+#8157 unk28 isInGame
+#8158 unk2C skillGames
+#8159 unk30 isRanked
+#8160 unk31 isHost
+#8161 unk32 isGuest
+#8162 unk33 isBlueprintLocked
+#8163 unk35 hasGamercard
+#8164 unk38 voiceIcon
+
+== UIManager_B4_32C
+#8165 unk1C menu
+#8166 unk20 blueprintIcon
+#8167 unk24 lockedBlueprintIcon
+#8168 unk28 guestIcon
+#8169 unk2C hostIcon
+#8170 unk30 voiceIcon
+#8171 unk34 voiceSpeakingIcon
+#8172 unk38 muteIcon
+#8173 unk3C inGameIcon
+#8174 unk40 trueSkillIcon
+#8175 unk44 rows
+
+== menu scene
+#8176 off_82D8BD08 g_menuIcons
+#8177 unk keyCode
+#8178 Struct82E181F4_15B0_4A1C MultiplayerSceneStack
+
+== Objective0
+#8179 unk80 region
+#8180 unk84 regionTexture
+#8181 unk88 scorePerObject
+#8182 unk8C targetCount
+#8183 unk90 objectsLeft
+#8184 unk94 secondObjectsLeft
+#8185 unk98 objectIndicator
+#8186 unk9C regionIndicator
+#8187 unkA0 objects
+#8188 unkA4 secondObjects
+
+== Objective1Entry
+#8189 unk00 lastPosition
+#8190 unk10 hasLastPosition
+#8191 unk14 pointsPassed
+#8192 unk18 progress
+#8193 unk1C pointsScored
+#8194 unk20 timeLeft
+#8195 unk24 result
+#8196 unk28 wasUpdated
+#8197 unk29 isTimeUp
+#8198 unk2C holdsLevelTime
+#8199 unk30 -
+
+== Objective1
+#8200 unk80 path
+#8201 unk84 points
+#8202 unk88 margin
+#8203 unk8C testsPreviousPoint
+#8204 unk90 scorePerPoint
+#8205 unk94 pointIndicator
+#8206 unk98 wasStarted
+#8207 unk9C hidesUntilStart
+#8208 unkA0 hidesAllPoints
+#8209 unkA4 timeAfterDone
+#8210 unkA8 laps
+#8211 unkAC resetsPoints
+#8212 unkB0 usesSpeedGates
+#8213 unkB4 pointsToPass
+#8214 unkB8 objects
+#8215 unkBC objectIndicator
+#8216 unkC0 players
+
+== Objective2
+#8217 unk80 targetVehicle
+#8218 unk84 isTargetPrepared
+#8219 unk88 points
+#8220 unk8C region
+#8221 unk90 regionTexture
+#8222 unk94 blocks
+#8223 unk98 blockIndicator
+#8224 unk9C counts
+
+== Objective3Entry
+#8225 unk00 lastPosition
+#8226 unk10 hasLastPosition
+#8227 unk14 object
+#8228 unk18 passedGate
+#8229 unk1C slowTime
+#8230 unk20 scoreTime
+
+== Objective3Player
+#8231 unk00 heldEntity
+#8232 unk04 score
+#8233 unk08 hasLeftRegion
+#8234 unk0C waitTime
+
+== Objective3
+#8235 unk80 region
+#8236 unk84 scoreRegion
+#8237 unk88 marksRegion
+#8238 unk8C showsHolograms
+#8239 unk90 texturesScoreRegions
+#8240 unk94 regionTexture
+#8241 unk98 holograms
+#8242 unk118 hologramCount
+#8243 unk11C scoredRegions
+#8244 unk130 scoreRegionTextures
+#8245 unk144 gate
+#8246 unk148 gateIndicator
+#8247 unk14C objects
+#8248 unk150 scoreWait
+#8249 unk154 targetScore
+#8250 unk15C locksInput
+#8251 unk160 isInputLocked
+#8252 unk164 -
+#8253 unk168 keepsGateShown
+#8254 unk16C slowTimeLimit
+#8255 unk170 fastSpeed
+#8256 unk174 fastSpeedAcross
+#8257 unk178 needsRide
+#8258 unk17C players
+
+== Objective4Entry
+#8259 unk00 object
+#8260 unk04 isCounted
+#8261 unk0C countedForGood
+#8262 unk14 isScored
+#8263 unk1C points
+#8264 unk3C collector
+#8265 unk40 outsideSince

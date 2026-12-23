@@ -1,0 +1,337 @@
+== EntityAvatarWeightSwitchParams
+#18119 unk1C0 requiredWeight
+#18120 unk1C4 switchId
+#18121 unk1C5 modelValueSlot
+#18122 unk1C6 modelValue
+#18123 unk1C7 staysDown
+#18124 unk1C8 -
+#18125 unk1CC -
+#18126 unk1D0 -
+#18127 unk1D4 -
+#18128 unk1D8 minDownTime
+#18129 unk1DC -
+#18130 unk1E0 startHeight
+#18131 unk1E4 travelDown
+#18132 unk1E8 springDamping
+#18133 unk1EC placedAsset
+#18134 unk1F0 badge
+#18135 unk1F4 indicatorName
+
+== WorldMessageCactusHit
+#18136 unk04 impact
+#18137 unk08 hitter
+
+== WorldMessageMansionPieceNotify
+#18138 unk04 joinedCount
+#18139 unk08 isInPlace
+#18140 unk0C sender
+#18141 unk10 senderPiece
+#18142 unk14 hasQueuedDialog
+
+== WorldMessageSwitchActivate
+#18143 unk04 switchId
+#18144 unk08 isOn
+
+== BanjolandPropsParams
+#18145 unk1C0 propsParams
+
+== EntityAvatarBanjolandCactusParams
+#18146 unk1C0 upTime
+#18147 unk1C4 maxImpact
+#18148 unk1CC fastestRiseTime
+#18149 unk1D0 riseCue
+#18150 unk1D4 fallCue
+#18151 unk1D8 topCue
+
+== EntityAvatarBanjolandChristmasTreeLightParams
+#18152 unk2AC startOffset
+#18153 unk2B0 runOnTime
+#18154 unk2B4 minSpeed
+#18155 unk2B8 maxSpeed
+#18156 unk2BC normalSpeed
+
+== EntityAvatarBanjolandLoggoParams
+#18157 unk1C0 openForTypeName
+#18158 unk200 reachLength
+#18159 unk204 reachRadius
+#18160 unk208 doorSpeed
+#18161 unk20C doorTime
+
+== EntityAvatarBanjolandMansionPieceParams
+#18162 unk1C0 piece
+#18163 unk1C4 blockedDialog
+#18164 unk1C8 placePosition
+#18165 unk1D4 placeAngles
+
+== BanjolandTargetzanDust
+#18166 unk00 locator
+#18167 unk10 position
+#18168 unk20 direction
+#18169 unk30 effects
+
+== EntityAvatarBanjolandTargetzanParams
+#18170 unk1C0 riseTime
+#18171 unk1C4 sinkTime
+#18172 unk1C8 aimTime
+#18173 unk1CC spitTime
+#18174 unk1D0 riseHeight
+#18175 unk1D4 spitSpeed
+#18176 unk1D8 spitAsset
+#18177 unk1DC -
+#18178 unk1E0 maxSpitCount
+
+== EntityPropsBanjolandClankerEyeParams
+#18179 unk2AC defeatedDialog
+#18180 unk2B0 targetGoneDialog
+#18181 unk2B4 hitDialog
+#18182 unk2B8 targetSeenDialog
+#18183 unk2BC watchedTypeName
+#18184 unk2FC minQuietTime
+#18185 unk300 maxQuietTime
+#18186 unk304 minHitDamage
+
+== UsesStr_blink_helper_8239DA30
+#18187 unk entity
+
+== EntityPropsBanjolandSecurityCameraParams
+#18188 unk2AC -
+#18189 unk2B0 -
+#18190 unk2B4 -
+#18191 unk2CC -
+#18192 unk2D0 turnOnBlinkTime
+#18193 unk2D4 onBlinkTime
+#18194 unk2D8 -
+#18195 unk2DC -
+#18196 unk2E0 boltHeadWaitTime
+#18197 unk2E4 placedAsset
+
+== ClankerEyes
+#18198 unk00 blinks
+#18199 unk01 hasTarget
+#18200 unk02 hasFirstEye
+#18201 unk03 hasSecondEye
+#18202 unk10 middle
+#18203 unk20 target
+
+== globals of src/game/avatars_banjoland_clanker_eye.cpp
+#18204 byte_82E100C0 s_clankerEyes
+
+== WatchQuery
+#18205 unk10 watcher
+#18206 unk14 objectType
+#18207 unk18 yaw
+#18208 unk1C maxYawOffset
+#18209 unk20 radiusSquared
+#18210 unk24 flags
+#18211 unk28 filter
+#18212 unk2C nearest
+#18213 unk30 nearestDistanceSquared
+#18214 unk34 nearestYaw
+
+== globals of src/game/avatars_cpu.cpp
+#18215 off_82D9EBD0 kLiftHook
+
+== EntityAvatarCPUBrightnessControlUnitParams
+#18216 unk1C0 brightnessChange
+#18217 unk1C4 initialColour
+
+== EntityAvatarCPUBugZapperParams
+#18218 unk1C0 boxSizeX
+#18219 unk1C4 boxSizeY
+#18220 unk1C8 boxSizeZ
+#18221 unk1CC zappedTypeName
+#18222 unk20C zapTime
+#18223 unk210 slotCount
+
+== EntityAvatarCPUConsoleAccessHatchParams
+#18224 unk1C0 challengeBits
+#18225 unk1C4 movedPosition
+
+== EntityAvatarCPULiftParams
+#18226 unk1C0 travel
+#18227 unk1C4 travelTime
+#18228 unk1C8 waitTime
+#18229 unk1CC motorDamping
+#18230 unk1D0 motorStrength
+#18231 unk1D4 -
+#18232 unk1D8 moveCue
+#18233 unk1DC stopCue
+#18234 unk1E0 animation
+
+== EntityAvatarCPUSpinningDiskParams
+#18235 unk1C0 actSpeeds
+#18236 unk1DC cue
+
+== EntityAvatarCPUGamePlayCreatorLocatorParams
+#18237 unk1C0 challengeBits
+#18238 unk1C4 -
+#18239 unk1C8 blueprint
+#18240 unk1CC levelShape
+#18241 unk1D0 holdTime
+
+== WorldMessageEnclosedPoint
+#18242 unk08 enclosedArea
+
+== EntityAvatarCPUFlubberFallParams
+#18243 unk1C0 halfExtents
+#18244 unk1CC boxOffset
+
+== EntityAvatarCPUFlubberSpongeParams
+#18245 unk1C0 ropeLength
+#18246 unk1C4 challengeRopeLength
+#18247 unk1C8 respawnDepth
+#18248 unk1CC calloutRange
+#18249 unk1D0 releaseForce
+#18250 unk1D4 challengeBits
+#18251 unk1D8 -
+#18252 unk1DC ropeAnchorOnMount
+#18253 unk1E8 ropeAnchorOnSponge
+#18254 unk1F4 -
+#18255 unk1F8 ropeAsset
+#18256 unk1FC mountAsset
+#18257 unk200 spongeAsset
+
+== EntityAvatarCPUFlubberSpongeSpongeParams
+#18258 unk1C0 fillTime
+#18259 unk1C4 fullColour
+
+== EntityAvatarCPUFlubberUnitParams
+#18260 unk20C startsWithTablet
+#18261 unk210 tabletAsset
+
+== EntityAvatarAirGate_Slot12
+#18262 unk localPlayers
+
+== WorldMessageGateFadeOut
+#18263 unk04 playerSlot
+
+== AirGateTrail
+#18264 unk00 positions
+#18265 unk20 startOffset
+
+== EntityAvatarAirGateParams
+#18266 unk1C0 trailCount
+#18267 unk1C4 isRectangle
+#18268 unk1C8 radius
+#18269 unk1CC halfHeight
+#18270 unk1D0 trailSize
+#18271 unk1D4 trailSpeed
+#18272 unk1D8 middlePicture
+#18273 unk1DC middleTexture
+#18274 unk1E0 firstTrailTexture
+#18275 unk1E4 secondTrailTexture
+
+== EntityAvatarTimedGateParams
+#18276 unk1C0 levelShape
+#18277 unk1C4 -
+#18278 unk1C8 waterDownTime
+#18279 unk1CC waterId
+#18280 unk1D0 waterDrop
+#18281 unk1D4 waterDropTime
+#18282 unk1D8 gateRise
+#18283 unk1DC openFlagName
+#18284 unk21C startOpenFlagName
+#18285 unk25C openScript
+#18286 unk260 waterDropScript
+#18287 unk264 waterBackScript
+#18288 unk268 shutDialog
+
+== EntityAvatarIncidentalButterfly_Slot12
+#18289 unk localPlayers
+
+== EntityAvatarIncidentalSwarm_Slot12
+#18290 unk localPlayers
+
+== EntityAvatarIncidentalButterflyParams
+#18291 unk1C0 butterflyCount
+#18292 unk1C4 sizeRange
+#18293 unk1CC stepRange
+#18294 unk1D4 turnShare
+#18295 unk1D8 turnSpeedRange
+#18296 unk1E0 retargetInterval
+#18297 unk1E4 retargetVariation
+
+== ButterflyTarget
+#18298 unk00 node
+#18299 unk04 entity
+
+== EntityAvatarIncidentalSwarmParams
+#18300 unk1C0 memberCount
+#18301 unk1C4 sizeRange
+#18302 unk1CC stepRange
+#18303 unk1D4 swarmRadius
+#18304 unk1D8 turnShare
+#18305 unk1DC turnSpeedRange
+#18306 unk1E4 centreMoveInterval
+#18307 unk1E8 centreMoveVariation
+#18308 unk1EC -
+#18309 unk1F0 -
+
+== WorldMessageBeginCollecting
+#18310 unk04 indicatorType
+#18311 unk08 indicators
+
+== Class82113DA4
+#18312 Class82113DA4 WindFunnelEffect
+
+== WorldMessageSuckUpQuery
+#18313 unk04 takesIt
+#18314 unk10 suckPosition
+#18315 unk20 strength
+#18316 unk24 ignoresDistance
+#18317 unk30 -
+#18318 unk40 -
+#18319 unk50 isAccepted
+#18320 unk54 callout
+
+== WorldMessageStandingOnSolidObject
+#18321 unk04 stander
+#18322 unk08 material
+
+== WorldMessageFreeze
+#18323 unk04 duration
+
+== WorldMessageTimerExpired
+#18324 unk04 isSuccess
+
+== EntityAvatarNuttyAcresBombParams
+#18325 unk1C0 tickCue
+#18326 unk1C4 explosionStartRadius
+#18327 unk1C8 explosionEndRadius
+#18328 unk1CC explosionTime
+#18329 unk1D0 explosionEndStrength
+#18330 unk1D4 explosionStartStrength
+#18331 unk1D8 damageRowName
+#18332 unk218 tickSpeedUpTime
+
+== EntityAvatarNuttyAcresBomb
+#18333 unkAC0 explosion
+#18334 unkB60 tickCue
+#18335 unkB64 tickSound
+#18336 unkB70 isTicking
+#18337 unkB74 isExploding
+#18338 unkB78 tickSpeedUpTime
+#18339 unkB7C tickTime
+
+== EntityAvatarNuttyAcresCoconutCocoonParams
+#18340 unk1C0 -
+#18341 unk1C4 -
+#18342 unk1C8 reachRadius
+#18343 unk1CC reachLength
+#18344 unk1D0 suckTime
+#18345 unk1D4 -
+#18346 unk1D8 coneCosine
+#18347 unk1DC knockLooseImpact
+#18348 unk1E0 knockLooseCue
+#18349 unk1E4 suckedTypeNames
+#18350 unk324 needsClearPath
+#18351 unk325 spinsTargets
+#18352 unk326 isFixed
+#18353 unk327 startsOn
+
+== CoconutCocoonTarget
+#18354 unk00 entity
+#18355 unk04 state
+#18356 unk08 effects
+#18357 unk70 startPosition
+#18358 unk80 timeLeft

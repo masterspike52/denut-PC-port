@@ -1,0 +1,65 @@
+# The PC port's repo: all the code, none of the game.
+
+# The game's own files, which everyone brings from their own copy
+/assets/
+/update/
+/dlc/
+/shaders/
+*.xex
+*.xexp
+*.xdbf
+*.iso
+
+# What denut_install makes out of them
+/content/
+
+# IDA databases, which hold the game's executable
+/other references/
+*.i64
+*.idb
+*.id0
+*.id1
+*.id2
+*.nam
+*.til
+
+# RenderDoc captures, which hold the game's textures and models
+/render captures/
+*.rdc
+
+# Saves and settings
+/user/
+
+# Builds
+/out/
+/build/
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.obj
+*.lib
+*.exp
+*.res
+*.cso
+
+# Crash dumps, logs and profiles
+*.dmp
+*.log
+*.etl
+*.diagsession
+
+# Tools and editors
+__pycache__/
+*.pyc
+.vs/
+.vscode/
+.idea/
+.claude/
+CLAUDE.local.md
+CMakeUserPresets.json
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+desktop.ini

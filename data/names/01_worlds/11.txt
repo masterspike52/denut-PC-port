@@ -1,0 +1,3 @@
+== XMediaPlayerStatus
+#2421 unk00 state
+#2422 unk04 time

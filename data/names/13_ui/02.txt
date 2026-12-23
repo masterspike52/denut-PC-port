@@ -1,0 +1,320 @@
+== Group825563A0
+#26395 unk containerBack
+#26396 unk2 containerFront
+#26397 unk3 fluidColour
+#26398 unk4 fluidSurface
+#26399 unk5 bubble
+
+== Struct82E181F4_15B0_4AC0_20
+#26400 Struct82E181F4_15B0_4AC0_20 InfoPointView
+#26401 unk00 position
+#26402 unk10 rotation
+#26403 unk20 hasCamera
+#26404 unk24 cameraAdded
+#26405 unk30 camera
+
+== Struct82E181F4_15B0_4AC0_04_Entry
+#26406 Struct82E181F4_15B0_4AC0_04_Entry ObjectHealthBadge
+#26407 unk00 object
+#26408 unk04 texture
+#26409 unk08 viewport
+#26410 unk0C gaugeTextures
+#26411 unk20 gaugeSize
+#26412 unk24 pulses
+#26413 unk28 distanceScale
+#26414 unk2C alpha
+#26415 unk30 screenX
+#26416 unk34 screenY
+#26417 unk38 health
+#26418 unk3C isOnScreen
+#26419 unk40 isGauge
+#26420 unk44 scale
+#26421 unk48 fade
+#26422 unk4C targetFade
+#26423 unk50 fadeSpeed
+
+== Struct82E181F4_15B0_4AC0_04
+#26424 unk00 world
+#26425 unk04 badges
+#26426 unk18 isShown
+
+== Struct82E181F4_15B0_4AC0_230
+#26427 Struct82E181F4_15B0_4AC0_230 CrosshairCursor
+#26428 unk00 x
+#26429 unk04 y
+#26430 unk08 velocityX
+#26431 unk0C velocityY
+#26432 unk10 isShown
+#26433 unk14 player
+
+== Struct82E181F4_15B0_4AC0
+#26434 Struct82E181F4_15B0_4AC0 LevelDisplay
+#26435 unk00 world
+#26436 unk04 healthBadges
+#26437 unk08 unlockedBlocks
+#26438 unk0C awardedVehicles
+#26439 unk20 infoPointViews
+#26440 unk220 crosshairTexture
+#26441 unk224 crosshairHalfWidth
+#26442 unk228 crosshairHalfHeight
+#26443 unk22C cursorWorld
+#26444 unk230 cursors
+
+== InfoPointRecord
+#26445 unk00 id
+#26446 unk04 model
+#26447 unk08 locText
+#26448 unk0C titleKey
+#26449 unk2C descriptionKey
+
+== InfoPointDisplay
+#26450 unkC0 titleText
+#26451 unkC4 descriptionText
+#26452 unkC8 currentPointText
+#26453 unkCC pointCountText
+#26454 unkD0 slash
+#26455 unkD4 backButton
+#26456 unkD8 continueButton
+#26457 unkDC preview
+#26458 unkE0 modelAngles
+#26459 unkEC model
+#26460 unkF0 modelView
+#26461 unkF4 infoPoint
+
+== globals of src/game/ingame_scenes.cpp
+#26462 dword_82E105B0 g_ingameAllClass
+#26463 dword_82E105AC g_ingameAllBaseClass
+#26464 dword_82E10660 g_faceButtonMenuClass
+#26465 dword_82E1065C g_faceButtonMenuBaseClass
+#26466 dword_82E107D0 g_rewindDialClass
+#26467 dword_82E107CC g_rewindDialBaseClass
+#26468 dword_82E10758 g_ingameLoadingClass
+#26469 dword_82E10754 g_ingameLoadingBaseClass
+#26470 dword_82E10788 g_mapClass
+#26471 dword_82E10784 g_mapBaseClass
+#26472 dword_82E10790 g_mpPlayerTextClass
+#26473 dword_82E1078C g_mpPlayerTextBaseClass
+#26474 dword_82E10658 g_editorDisplayClass
+#26475 dword_82E10654 g_editorDisplayBaseClass
+#26476 dword_82E106C8 g_healthIndicatorClass
+#26477 dword_82E106C4 g_healthIndicatorBaseClass
+#26478 dword_82E105B8 g_banjoHealthIndicatorClass
+#26479 dword_82E105B4 g_banjoHealthIndicatorBaseClass
+#26480 dword_82E106D0 g_infoPointDisplayClass
+#26481 dword_82E106CC g_infoPointDisplayBaseClass
+#26482 dword_82E10798 g_mpTimerClass
+#26483 dword_82E10794 g_mpTimerBaseClass
+#26484 dword_82E105F8 g_comboLockClass
+#26485 dword_82E105F4 g_comboLockBaseClass
+#26486 dword_82E107B8 g_notesDisplayClass
+#26487 dword_82E107B4 g_notesDisplayBaseClass
+#26488 dword_82E10668 g_finishPositionsClass
+#26489 dword_82E10664 g_finishPositionsBaseClass
+#26490 dword_82E107C0 g_portalInfoClass
+#26491 dword_82E107BC g_portalInfoBaseClass
+#26492 dword_82E107C8 g_returnUIClass
+#26493 dword_82E107C4 g_returnUIBaseClass
+#26494 dword_82E107E0 g_boggysGymClass
+#26495 dword_82E107DC g_boggysGymBaseClass
+#26496 dword_82E107F8 g_humbaShopClass
+#26497 dword_82E107F4 g_humbaShopBaseClass
+#26498 dword_82E10838 g_arcadeSplashScreenClass
+#26499 dword_82E10834 g_arcadeSplashScreenBaseClass
+#26500 dword_82E10830 g_arcadeMainMenuClass
+#26501 dword_82E1082C g_arcadeMainMenuBaseClass
+#26502 dword_82E10820 g_arcadeLevelMenuClass
+#26503 dword_82E1081C g_arcadeLevelMenuBaseClass
+#26504 dword_82E10810 g_arcadeCreditsClass
+#26505 dword_82E1080C g_arcadeCreditsBaseClass
+#26506 dword_82E10828 g_arcadeLevelWonClass
+#26507 dword_82E10824 g_arcadeLevelWonBaseClass
+#26508 dword_82E10818 g_arcadeGamePausedClass
+#26509 dword_82E10814 g_arcadeGamePausedBaseClass
+#26510 dword_82E10740 g_klungosDlcSplashScreenClass
+#26511 dword_82E1073C g_klungosDlcSplashScreenBaseClass
+#26512 dword_82E10738 g_klungosDlcMainMenuClass
+#26513 dword_82E10734 g_klungosDlcMainMenuBaseClass
+#26514 dword_82E10728 g_klungosDlcLevelMenuClass
+#26515 dword_82E10724 g_klungosDlcLevelMenuBaseClass
+#26516 dword_82E10718 g_klungosDlcCreditsClass
+#26517 dword_82E10714 g_klungosDlcCreditsBaseClass
+#26518 dword_82E10730 g_klungosDlcLevelWonClass
+#26519 dword_82E1072C g_klungosDlcLevelWonBaseClass
+#26520 dword_82E10720 g_klungosDlcGamePausedClass
+#26521 dword_82E1071C g_klungosDlcGamePausedBaseClass
+#26522 dword_82E105C8 g_challengeInfoClass
+#26523 dword_82E105C4 g_challengeInfoBaseClass
+#26524 dword_82E105D0 g_challengeInfoDlcClass
+#26525 dword_82E105CC g_challengeInfoDlcBaseClass
+#26526 dword_82E105E8 g_challengeStartDisplayClass
+#26527 dword_82E105E4 g_challengeStartDisplayBaseClass
+#26528 dword_82E105F0 g_chalScoreTimeClass
+#26529 dword_82E105EC g_chalScoreTimeBaseClass
+#26530 dword_82E107D8 g_scoreTimeAwardClass
+#26531 dword_82E107D4 g_scoreTimeAwardBaseClass
+#26532 dword_82E105C0 g_challengeCountdownClass
+#26533 dword_82E105BC g_challengeCountdownBaseClass
+#26534 dword_82E107B0 g_mpCollectPointsClass
+#26535 dword_82E107AC g_mpCollectPointsBaseClass
+#26536 dword_82E106C0 g_garagePreviewerClass
+#26537 dword_82E106BC g_garagePreviewerBaseClass
+#26538 dword_82E10680 g_garageBlueprintsClass
+#26539 dword_82E1067C g_garageBlueprintsBaseClass
+#26540 dword_82E10688 g_garageGuidesClass
+#26541 dword_82E10684 g_garageGuidesBaseClass
+#26542 dword_82E10690 g_garageModeDisplayClass
+#26543 dword_82E1068C g_garageModeDisplayBaseClass
+#26544 dword_82E10620 g_ingameContainerClass
+#26545 dword_82E1061C g_ingameContainerBaseClass
+#26546 dword_82E10638 g_ingameContainerSpClass
+#26547 dword_82E10634 g_ingameContainerSpBaseClass
+#26548 dword_82E10628 g_ingameContainerMpHorzClass
+#26549 dword_82E10624 g_ingameContainerMpHorzBaseClass
+#26550 dword_82E10630 g_ingameContainerMpVertClass
+#26551 dword_82E1062C g_ingameContainerMpVertBaseClass
+
+== IngameLoading
+#26552 unkC0 extraText
+#26553 unkC4 loadingText
+
+== RewindDial
+#26554 unkC0 rewindDial
+
+== PortalInfoParams
+#26555 unk00 actAsset
+#26556 unk04 -
+#26557 unk08 -
+
+== PortalInfo
+#26558 unkC0 infoBox
+#26559 unkC4 worldName
+#26560 unkC8 jiggiesWonIcon
+#26561 unkCC trophiesWonIcon
+#26562 unkD0 jinjosWonIcon
+#26563 unkD4 notesCollectedIcon
+#26564 unkD8 timeInLevelIcon
+#26565 unkDC jiggiesWonText
+#26566 unkE0 trophiesWonText
+#26567 unkE4 jinjosWonText
+#26568 unkE8 notesCollectedText
+#26569 unkEC timeInLevelText
+#26570 unkF0 -
+#26571 unkF4 -
+#26572 unkF8 boxHalfWidth
+#26573 unkFC boxHalfHeight
+
+== MPTimer
+#26574 unkC0 labelText
+#26575 unkC4 clockDial
+#26576 unkC8 timeLeft
+#26577 unkCC onTimeUp
+#26578 unkD0 callbackData
+#26579 unkD4 isRunning
+
+== MultiPlayerCollectPointsParams
+#26580 unk00 position
+#26581 unk10 points
+#26582 unk14 viewport
+
+== MultiPlayerCollectPoints
+#26583 unkC0 params
+#26584 unkE0 pointImage
+#26585 unkE8 openedTime
+#26586 unkF0 halfWidth
+#26587 unkF4 halfHeight
+
+== TextDisplay
+#26588 unkC0 text
+
+== TextDisplayState
+#26589 unk00 sceneIndex
+#26590 unk04 text
+
+== globals of src/game/ingame_view.cpp
+#26591 dword_82D8BED4 g_loadVehicleScene
+#26592 dword_82D8BED8 g_shownButtonMenus
+#26593 dword_82E19ED8 g_buttonMenuShowCounts
+#26594 dword_82E10890 g_ingameViewSpClass
+#26595 dword_82E1088C g_ingameViewSpBaseClass
+#26596 dword_82E10880 g_ingameViewMpHorzClass
+#26597 dword_82E1087C g_ingameViewMpHorzBaseClass
+#26598 dword_82E10888 g_ingameViewMpVertClass
+#26599 dword_82E10884 g_ingameViewMpVertBaseClass
+#26600 dword_82E1063C g_menuTipsDialogBaseClass
+#26601 dword_82E10640 g_menuTipsDialogClass
+#26602 dword_82E10644 g_frontendDialogBaseClass
+#26603 dword_82E10648 g_frontendDialogClass
+#26604 dword_82E1064C g_ingameDialogBaseClass
+#26605 dword_82E10650 g_ingameDialogClass
+#26606 dword_82E1086C g_crossHairBaseClass
+#26607 dword_82E10870 g_crossHairClass
+#26608 dword_82E10874 g_vehicleDialsBaseClass
+#26609 dword_82E10878 g_vehicleDialsClass
+#26610 dword_82E0BC2C g_faceButtonControlClass
+#26611 dword_82E0BC28 g_faceButtonControlBaseClass
+
+== IngameView_ShowScoreTimeAward
+#26612 unk00 showsTime
+#26613 unk04 showsScore
+#26614 unk08 showsRanking
+#26615 unk0C scoreIsPosition
+#26616 unk10 showsHealth
+#26617 unk14 scoreIcon
+#26618 unk24 rankMode
+#26619 unk18 score
+#26620 unk20 -
+#26621 unk2C barValues
+#26622 unk28 -
+
+== IngameView_ShowDialog
+#26623 unk joinsSceneStack
+#26624 unk2 showsContinue
+#26625 unk3 growsToText
+
+== WorldHook4_util_82554EB0
+#26626 unk growsToText
+
+== IngameView_ShowFullViewport
+#26627 unk sceneData
+
+== ScriptCommand_FrontendB_helper
+#26628 unk sceneData
+
+== IngameView_ShowChallengeStart
+#26629 unk queuesDialog
+
+== IngameView_HideChallengeStart
+#26630 unk queuesDialog
+
+== IngameView_ShowLoadVehicle
+#26631 unk callback
+#26632 unk2 callbackData
+#26633 unk3 firstVehicle
+#26634 unk4 saveSize
+
+== IngameView_ShowNotesDisplay
+#26635 unk itemIcon
+#26636 unk2 worldIcon
+#26637 unk3 tokenIcon
+#26638 unk4 cycleStep
+#26639 unk5 cycleLength
+#26640 unk6 total
+#26641 unk7 startDelay
+#26642 unk8 stayTime
+#26643 unk9 stepInterval
+#26644 unk10 closesItself
+
+== Common_util_8255A9D8
+#26645 unk onB
+
+== Class82159A48_util_825527F8
+#26646 unk rightTrigger
+#26647 unk2 leftTrigger
+#26648 unk3 rightBumper
+#26649 unk4 leftBumper
+#26650 unk5 dPad
+#26651 unk6 back
+
+== Struct82228A88
+#26652 Struct82228A88 IngameViewLayout
+#26653 unkC0 containerScenes

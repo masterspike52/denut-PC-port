@@ -1,0 +1,292 @@
+== Entity_AC0Props
+#19575 unk00 wakesOnInsert
+#19576 unk04 hasTargetBox
+#19577 unk08 targetBoxFlags
+#19578 unk0C -
+#19579 unk10 canBeSuckedUp
+#19580 unk14 takesDamage
+#19581 unk18 -
+#19582 unk1C staysWhenDestroyed
+#19583 unk20 reddensWhenDamaged
+#19584 unk24 destroyingRow
+#19585 unk28 damageColumn
+#19586 unk2C startsAttached
+#19587 unk30 holdsTargetBox
+#19588 unk34 isAttached
+#19589 unk38 wantsAttached
+#19590 unk3C impulseDetaches
+#19591 unk40 detachImpulse
+#19592 unk44 damageDetaches
+#19593 unk48 detachDamage
+#19594 unk4C totalDamageDetaches
+#19595 unk50 detachTotalDamage
+#19596 unk54 totalDamageDecay
+#19597 unk58 totalDamage
+#19598 unk5C strength
+#19599 unk60 minDamage
+#19600 unk64 lastDamage
+#19601 unk68 health
+#19602 unk6C attachedPlaceId
+#19603 unk70 usedPlaceId
+#19604 unk74 -
+#19605 unk78 -
+#19606 unk7C destroyedStayTime
+#19607 unk80 dropsBody
+#19608 unk84 leftObjectCount
+#19609 unk88 madeObjectCount
+#19610 unk8C leftObjectKinds
+#19611 unk90 leftObjectAsset
+#19612 unk94 leftObjectExtraAsset
+#19613 unkA0 ownPointTag
+#19614 unkA4 attachTag
+#19615 unkA8 attachDistance
+#19616 unkB0 attachedPosition
+#19617 unkC0 attachedRotation
+#19618 unkD0 drag
+#19619 unkDC setsModelValues
+#19620 unkE0 modelValues
+#19621 unkE8 locatorChallengeBits
+#19622 unkEC isBeingSuckedUp
+#19623 unkF0 -
+#19624 unkF8 lifetime
+#19625 unkFC calloutDelay
+// unk80: the first byte is set as it's destroyed, and has its body taken away.
+// unk8C: the first byte is the kind of object it leaves, the second the group of loose blocks.
+// unkE0: two pairs of a model value's slot and value, then the challenge kind that shows its locator.
+
+== Entity_AC0Ball
+#19626 unk00 makesNoBody
+#19627 unk04 usesModelRadius
+#19628 unk08 radius
+#19629 unk0C angularDamping
+#19630 unk10 isInObjectGrid
+#19631 unk14 isBodyCentred
+#19632 unk18 hoversUntilTouched
+#19633 unk1C wasTouched
+#19634 unk20 isHoverActionInWorld
+#19635 unk24 restLinearDamping
+#19636 unk28 dampedSpeed
+#19637 unk2C waterDrag
+#19638 unk30 slowTime
+#19639 unk40 startPosition
+#19640 unk50 startRotation
+#19641 unk60 hoverAction
+#19642 unk64 floatsAtHeight
+#19643 unk68 floatHeight
+#19644 unk6C floatDistance
+#19645 unk70 floatSpeed
+#19646 unk74 floatTime
+#19647 unk78 floatAction
+
+== Entity_AC0WorldOfSportBallCover
+#19648 unk00 bounceCue
+#19649 unk04 bounceInterval
+#19650 unk08 bounceDelayLeft
+#19651 unk0C -
+#19652 unk10 ownScale
+#19653 unk14 currentScale
+#19654 unk18 wobbleFactor
+#19655 unk1C wobbleAngle
+#19656 unk20 wobbleTimeLeft
+#19657 unk24 bouncedEntities
+
+== Entity_AC0WorldOfSportDartboardPlatform
+#19658 unk00 moveTime
+#19659 unk04 fullMoveTime
+#19660 unk08 moveTimeLeft
+#19661 unk10 platformRise
+#19662 unk20 wreathRise
+#19663 unk30 fullRise
+#19664 unk40 bottomRise
+#19665 unk50 middleRise
+#19666 unk60 platformPart
+#19667 unk64 -
+#19668 unk68 parts
+#19669 unk80 platformRotation
+#19670 unk90 standersPhantom
+#19671 unk160 standInAsset
+#19672 unk164 raisedAsset
+#19673 unk168 raisedAvatar
+#19674 unk16C isAvatarRaised
+#19675 unk170 state
+#19676 unk174 wantedState
+#19677 unk178 nextState
+#19678 unk17C platformChallengeGroups
+#19679 unk180 wreathChallengeGroups
+#19680 unk184 fullChallengeGroups
+#19681 unk190 upAxis
+#19682 unk1A0 platformTurn
+#19683 unk1E0 maxTip
+#19684 unk1E4 staysStill
+#19685 unk1E8 sways
+#19686 unk1EC hasParts
+#19687 unk1F0 regionTexture
+#19688 unk1F4 regionWalls
+
+== Entity_AC0WorldOfSportDomino
+#19689 unk00 state
+#19690 unk10 startPosition
+#19691 unk20 startAngles
+
+== Entity_AC0WorldOfSportHoop
+#19692 unk00 score
+#19693 unk04 state
+#19694 unk08 stateTime
+#19695 unk0C maxRise
+#19696 unk10 risePerPoint
+#19697 unk14 riseDelay
+#19698 unk18 riseDelayLeft
+#19699 unk1C moveTime
+#19700 unk20 moveDownTime
+#19701 unk30 moveStart
+#19702 unk40 moveTarget
+#19703 unk50 moveTimeLeft
+#19704 unk54 moveDuration
+#19705 unk58 -
+#19706 unk60 startPosition
+#19707 unk70 startRotation
+#19708 unk80 restPosition
+#19709 unk90 -
+#19710 unkA0 wantsNextState
+#19711 unkB0 scorePhantom
+#19712 unk180 -
+#19713 unk184 scoreRadius
+#19714 unk188 scoreLength
+#19715 unk18C scoredBalls
+#19716 unk1A0 ballType
+#19717 unk1A4 hoverAction
+#19718 unk1A8 hoverSounds
+#19719 unk1BC hoverCue
+#19720 unk1C0 riseCue
+
+== Entity_AC0WorldOfSportHurdle
+#19721 unk00 state
+#19722 unk04 stateTime
+#19723 unk08 riseHeight
+#19724 unk0C riseTime
+#19725 unk10 sinkTime
+#19726 unk20 moveStart
+#19727 unk30 moveTarget
+#19728 unk40 moveTimeLeft
+#19729 unk44 moveDuration
+#19730 unk50 downPosition
+#19731 unk60 startRotation
+#19732 unk70 upPosition
+#19733 unk80 wantsChange
+#19734 unk84 dusts
+
+== Entity_AC0WorldOfSportPizzaStall
+#19735 unk04 pizzaAsset
+#19736 unk08 maxPizzas
+#19737 unk0C pizzas
+#19738 unk20 startPosition
+#19739 unk30 startAngles
+#19740 unk3C wasBoltHeadTurnable
+#19741 unk40 -
+#19742 unk44 spawnLocator
+#19743 unk48 pizzaSpeed
+#19744 unk4C timeSincePizza
+
+== Entity_AC0WorldOfSportRostrum
+#19745 unk00 standersPhantom
+#19746 unkD0 placedCount
+#19747 unkD4 standerType
+#19748 unkE0 placeOffsets
+#19749 unk110 arePlacesTaken
+#19750 unk11C indicators
+#19751 unk120 standers
+#19752 unk12C havePlaceIndicators
+#19753 unk138 haveStanderIndicators
+#19754 unk144 maxStandSpeed
+#19755 unk148 placeRange
+#19756 unk14C placeHeightRange
+#19757 unk150 placeHeight
+#19758 unk160 boxSize
+
+== Entity_AC0WorldOfSportSumoBlock
+#19759 unk00 impactCue
+#19760 unk04 impactInterval
+#19761 unk08 impactDelayLeft
+#19762 unk0C minImpulse
+
+== Entity_AC0TestTrackHurdle
+#19763 unk00 isBroken
+
+== Entity_AC0BanjolandCactus
+#19764 unk00 state
+#19765 unk04 lastHitter
+#19766 unk08 upTime
+#19767 unk0C upTimeLeft
+#19768 unk10 maxImpact
+#19769 unk18 minImpact
+#19770 unk1C speed
+#19771 unk20 height
+#19772 unk24 maxSpeed
+#19773 unk28 acceleration
+#19774 unk2C fallCue
+#19775 unk30 riseCue
+#19776 unk34 topCue
+#19777 unk38 cueEmitter
+#19778 unk44 modelEffects
+
+== Entity_AC0BanjolandCactusPlatform
+#19779 unk00 hasToldCactus
+#19780 unk04 hardestImpact
+#19781 unk08 impactTimeLeft
+#19782 unk0C isMeasuring
+#19783 unk10 hardestHitter
+
+== Entity_AC0BanjolandChristmasTreeLight
+#19784 unk100 modelEffects
+#19785 unk104 startOffset
+#19786 unk108 needsStartOffset
+#19787 unk10C runOnTime
+#19788 unk110 needsNewSpeed
+#19789 unk118 currentSpeed
+#19790 unk11C minSpeed
+#19791 unk120 maxSpeed
+#19792 unk124 normalSpeed
+
+== Entity_AC0BanjolandInfoPoint
+#19793 unk100 wantsFlash
+
+== Entity_AC0BanjolandLoggo
+#19794 unk00 reachPhantom
+#19795 unk1A0 reachLength
+#19796 unk1A4 reachRadius
+#19797 unk1A8 openForType
+#19798 unk1AC state
+#19799 unk1B0 doorTime
+#19800 unk1B4 doorTimeLeft
+#19801 unk1B8 doorSpeed
+#19802 unk1BC doorBodies
+
+== BanjolandMansionFrame
+#19803 unk00 entity
+#19804 unk10 position
+#19805 unk20 direction
+#19806 unk30 rotation
+
+== BanjolandMansionJoin
+#19807 unk00 ownFrame
+#19808 unk40 otherFrame
+#19809 unk80 otherPiece
+#19810 unk84 isJoined
+
+== Entity_AC0BanjolandMansionPiece
+#19811 unk00 piece
+#19812 unk10 joins
+#19813 unk130 placeFrame
+#19814 unk170 joinedCount
+#19815 unk174 isNearPlace
+#19816 unk180 nearMiddle
+#19817 unk190 nearRotation
+#19818 unk1A0 placingTime
+#19819 unk1A4 isInPlace
+#19820 unk1A8 hasQueuedDialog
+#19821 unk1AC blockingPiece
+#19822 unk1B0 placePhantom
+#19823 unk280 placeMiddle
+#19824 unk290 placeAngles
+#19825 unk29C blockedDialog
+// unk1A0: 0 as it comes near its place, -1 once it has been put there.

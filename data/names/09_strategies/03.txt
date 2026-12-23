@@ -1,0 +1,263 @@
+== GruntbotStrategyParams
+#16381 unk278 attackRange
+#16382 unk27C attackLimit
+#16383 unk280 attackDuration
+#16384 unk284 targetDelay
+#16385 unk288 retreatRange
+#16386 unk28C knockOutTime
+#16387 unk290 phaseInterval
+#16388 unk294 takeOffDelay
+#16389 unk298 lookBelowDistance
+#16390 unk29C keepsAttacking
+#16391 unk2A0 fixedPhase
+#16392 unk2A4 guardsSetup
+#16393 unk2A8 maxDistance
+#16394 unk2AC returnLimit
+#16395 unk2B0 pushSettings
+#16396 unk2EC minAlertDelay
+#16397 unk2F0 maxAlertDelay
+#16398 unk2F4 alertRange
+#16399 unk2F8 alertStrategyName
+#16400 unk338 attackStrategyName
+#16401 unk378 pulseCue
+#16402 unk37C healthBadge
+#16403 unk380 flyRange
+#16404 unk384 flyHeight
+#16405 unk388 fliesAfterFliers
+#16406 unk04 finder
+#16407 unk08 target
+
+== GruntbotRuster
+#16408 unk260 explodeDelay
+#16409 unk264 explodeDelayLeft
+#16410 unk38C explodeDelay
+
+== GruntbotScoffer
+#16411 unk264 pullTimeLeft
+#16412 unk268 pullTime
+#16413 unk26C pullImpulse
+#16414 unk270 funnelLength
+#16415 unk274 funnelRadius
+#16416 unk278 mouthHeight
+#16417 unk27C mouthForward
+#16418 unk280 funnels
+#16419 unk38C pullTime
+#16420 unk390 pullImpulse
+#16421 unk394 funnelLength
+#16422 unk398 funnelRadius
+#16423 unk39C mouthHeight
+#16424 unk3A0 mouthForward
+
+== GruntbotStealer
+#16425 unk260 tearTime
+#16426 unk264 stayTime
+#16427 unk268 tearTimeLeft
+#16428 unk26C stayTimeLeft
+#16429 unk270 emptyTimeLeft
+#16430 unk274 partingSpeed
+#16431 unk280 partingImpulse
+#16432 unk290 hasParted
+#16433 unk294 heldBlock
+#16434 unk298 tearSound
+#16435 unk29C holdCue
+#16436 unk2A0 holdSound
+#16437 unk38C tearTime
+#16438 unk3A0 stayTime
+#16439 unk3A4 partingSpeed
+#16440 unk3A8 holdCue
+#16441 unk3AC tearSound
+
+== GruntbotWeightModifier
+#16442 unk260 startWeightScale
+#16443 unk264 middleWeightScale
+#16444 unk268 swingTime
+#16445 unk26C holdTime
+#16446 unk270 holdTimeLeft
+#16447 unk274 airborneHoldTime
+#16448 unk278 airborneTimeLeft
+#16449 unk27C addsWeight
+#16450 unk280 liftsVehicle
+#16451 unk284 liftStartHeight
+#16452 unk288 liftHeight
+#16453 unk28C -
+#16454 unk290 holdCue
+#16455 unk00 startWeightScale
+#16456 unk04 middleWeightScale
+#16457 unk08 swingTime
+#16458 unk0C holdTime
+#16459 unk10 airborneHoldTime
+#16460 unk14 liftHeight
+#16461 unk38C kinds
+#16462 unk404 holdCue
+
+== GruntbotExploder
+#16463 unk260 -
+#16464 unk264 emergeTime
+#16465 unk268 hasEmerged
+#16466 unk26C isArmed
+#16467 unk270 armedCue
+#16468 unk274 armedSound
+#16469 unk284 explodesOutsideShape
+#16470 unk288 -
+#16471 unk38C emergeTime
+#16472 unk390 armedCue
+#16473 unk394 explodesOutsideShape
+#16474 unk398 -
+
+== GruntbotGoalkeeper
+#16475 unk260 -
+#16476 unk264 retargetDelay
+#16477 unk268 goalShape
+#16478 unk38C retargetDelay
+
+== GruntbotJinjoCombat
+#16479 unk260 arenaCentre
+#16480 unk270 arenaRadius
+#16481 unk274 firstEdgePercent
+#16482 unk278 secondEdgePercent
+#16483 unk27C backOffAngle
+#16484 unk280 arenaZone
+#16485 unk284 edgeDistance
+#16486 unk288 secondEdgeRadius
+#16487 unk28C firstEdgeRadius
+#16488 unk38C firstEdgePercent
+#16489 unk390 secondEdgePercent
+#16490 unk394 backOffAngle
+
+== GruntbotMine
+#16491 unk260 heldFuseTime
+#16492 unk264 detachedFuseTime
+#16493 unk268 fuseTimeLeft
+#16494 unk270 tickCount
+#16495 unk274 tickTotal
+#16496 unk278 tickCue
+#16497 unk27C lightTime
+#16498 unk280 lightTimeLeft
+#16499 unk390 tickTotal
+#16500 unk394 tickCue
+#16501 unk398 heldFuseTime
+#16502 unk39C detachedFuseTime
+
+== GruntbotNudger
+#16503 unk260 buggyRange
+#16504 unk264 buggySearchDelay
+#16505 unk268 leaveWheelDelay
+#16506 unk26C vehicleAttackDelay
+#16507 unk270 fireAngle
+#16508 unk274 approachPhase
+#16509 unk278 ownBuggyAsset
+#16510 unk27C ownBuggy
+#16511 unk280 takesBuggyAlong
+#16512 unk284 leaveWheelStrategy
+#16513 unk38C buggyRange
+#16514 unk390 fireAngle
+#16515 unk394 ownBuggyAsset
+#16516 unk398 takesBuggyAlong
+#16517 unk39C leaveWheelStrategyName
+#16518 unk288 approachSound
+#16519 unk28C -
+#16520 unk290 playsApproachSound
+#16521 unk294 nextAttackDelay
+#16522 unk3DC approachSound
+#16523 unk04 bringsBuggy
+#16524 unk00 nearestTaken
+#16525 unk04 nearestFree
+#16526 unk08 takenDistance
+#16527 unk0C freeDistance
+#16528 unk10 origin
+
+== Grunty
+#16529 unk00 progressFlag
+#16530 unk04 dialog
+#16531 unk08 marksAsSaid
+#16532 unkA0 comments
+#16533 unkA4 commentCount
+#16534 unkA8 maxCommentDelay
+#16535 unkAC minCommentDelay
+#16536 unkB0 commentDelay
+#16537 unkB4 playerRange
+#16538 unk278 maxCommentDelay
+#16539 unk27C minCommentDelay
+#16540 unk280 playerRange
+#16541 unk284 commentsAsset
+
+== Gunner
+#16542 unkA0 -
+#16543 unkA4 targets
+#16544 unkA8 weapon
+#16545 unkCC ownSideBits
+#16546 unk278 -
+#16547 unk27C weaponTimes
+
+== Jinjo
+#16548 unkA0 freeingType
+#16549 unkA4 lockupType
+#16550 unkA8 status
+#16551 unkAC looseDialog
+#16552 unkB0 lockedUpDialog
+#16553 unkB4 freedDialog
+#16554 unkB8 waitingDialog
+#16555 unkC0 indicatorPosition
+#16556 unkD0 freeRange
+#16557 unkD4 -
+#16558 unkD8 waitingDialogDelay
+#16559 unkDC waitingDialogRange
+#16560 unkE0 waitingDialogInterval
+#16561 unkE4 hasFainted
+#16562 unkE8 freeingObject
+#16563 unkEC lockup
+#16564 unkF0 jinjoIndicator
+#16565 unkF4 goalIndicator
+#16566 unkF8 showsGoalIndicator
+#16567 unk278 freeingTypeName
+#16568 unk2B8 lockupTypeName
+#16569 unk2F8 freeRange
+#16570 unk2FC -
+#16571 unk300 looseDialog
+#16572 unk304 lockedUpDialog
+#16573 unk308 freedDialog
+#16574 unk30C waitingDialog
+#16575 unk310 waitingDialogInterval
+#16576 unk314 waitingDialogRange
+#16577 unk31C jinjoIndicatorName
+#16578 unk35C goalIndicatorName
+#16579 unk04 isQuiet
+#16580 unk08 status
+#16581 unk04 status
+#16582 unk08 hasAnswered
+#16583 unk04 isQuiet
+
+== Minjo
+#16584 unkA0 status
+#16585 unkA4 lockupRange
+#16586 unkAC alertDuration
+#16587 unkB0 alertTimeLeft
+#16588 unkB4 alertSightRange
+#16589 unkB8 sightRange
+#16590 unkBC vehicleSightRange
+#16591 unkC0 drownTimeLeft
+#16592 unkC8 -
+#16593 unkCC nearestLockup
+#16594 unkD0 indicatedLockup
+#16595 unkD4 wandersLockedUp
+#16596 unkD8 lockupType
+#16597 unkDC lockupIndicator
+#16598 unk278 lockupRange
+#16599 unk27C alertSightRange
+#16600 unk280 sightRange
+#16601 unk284 vehicleSightRange
+#16602 unk28C alertDuration
+#16603 unk290 wandersLockedUp
+#16604 unk294 lockupIndicatorName
+#16605 unk04 hasRoom
+#16606 unk04 status
+#16607 unk08 lockupType
+#16608 unk0C hasAnswered
+#16609 unk04 isLockedUp
+#16610 unk08 isForced
+#16611 unk04 isQuiet
+#16612 unk08 status
+#16613 unk0C lockupType
+#16614 unk10 world
+#16615 unk00 position
+#16616 unk10 nearest

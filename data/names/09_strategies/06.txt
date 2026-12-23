@@ -1,0 +1,317 @@
+== EntitySceneControlBaddieAttack
+#17125 unk70 baddieTypes
+#17126 unk84 waitsForGroupIdle
+#17127 unk88 firstWaveCount
+#17128 unk8C maxWaveCount
+#17129 unk90 waveCountStep
+#17130 unk94 releaseThreshold
+#17131 unk98 waveInterval
+#17132 unk9C startWaveInterval
+#17133 unkA0 minWaveInterval
+#17134 unkA4 waveIntervalStep
+#17135 unkA8 -
+#17136 unkAC heldBaddies
+#17137 unkC0 nextWaveDelay
+#17138 unkC4 waveCount
+#17139 unkC8 releaseCount
+
+== EntitySceneControlBaddieAttackParams
+#17140 unkA4 baddieTypeNames
+#17141 unk1E4 waitsForGroupIdle
+#17142 unk1E8 firstWaveCount
+#17143 unk1EC waveCountStep
+#17144 unk1F0 maxWaveCount
+#17145 unk1F4 firstWaveDelay
+#17146 unk1F8 waveInterval
+#17147 unk1FC minWaveInterval
+#17148 unk200 waveIntervalStep
+#17149 unk204 -
+#17150 unk208 releaseThreshold
+
+== EntitySceneControlE3Demo
+#17151 unk70 -
+#17152 unk74 -
+#17153 unk7C demoState
+#17154 unk80 hasHeldPadAgain
+#17155 unk84 idleTime
+#17156 unk88 nextLevel
+#17157 unk8C levels
+#17158 unkB4 levelCount
+#17159 unkB8 mergedPad
+
+== EntitySceneControlE3DemoParams
+#17160 unkA4 -
+#17161 unkA8 -
+#17162 unkAC levels
+
+== EntitySceneControlFx::Entry
+#17163 unk00 position
+#17164 unk10 angles
+#17165 unk1C isPlaying
+#17166 unk20 changeDelay
+#17167 unk24 emitterHandle
+
+== EntitySceneControlFx
+#17168 unk70 emitterScale
+#17169 unk74 spreadRadius
+#17170 unk78 emitterCount
+#17171 unk7C particleAsset
+#17172 unk80 minPlayTime
+#17173 unk84 maxPlayTime
+#17174 unk88 minRestTime
+#17175 unk8C maxRestTime
+#17176 unk90 minSpawnRate
+#17177 unk94 maxSpawnRate
+#17178 unk98 runAheadTime
+#17179 unkA0 emitters
+#17180 unk220 centre
+#17181 unk230 angles
+
+== EntitySceneControlFxParams
+#17182 unkA4 centre
+#17183 unkBC emitterScale
+#17184 unkC0 spreadRadius
+#17185 unkC4 emitterCount
+#17186 unkC8 particleAsset
+#17187 unkCC minPlayTime
+#17188 unkDC minSpawnRate
+#17189 unkB0 angles
+#17190 unkD0 maxPlayTime
+#17191 unkD4 minRestTime
+#17192 unkD8 maxRestTime
+#17193 unkE0 maxSpawnRate
+#17194 unkE4 runAheadTime
+
+== EntitySceneControlPropGenerator::Entry
+#17195 unk00 entity
+#17196 unk10 throwDirection
+#17197 unk20 age
+
+== EntitySceneControlPropGenerator
+#17198 unk70 waitsForGroupIdle
+#17199 unk74 isRunning
+#17200 unk78 remainingCount
+#17201 unk7C maxPropsOut
+#17202 unk80 throwInterval
+#17203 unk84 throwDelay
+#17204 unk88 minThrowSpeed
+#17205 unk8C maxThrowSpeed
+#17206 unk90 minSpread
+#17207 unk94 maxSpread
+#17208 unk98 throwCallout
+#17209 unk9C propAssetCount
+#17210 unkA0 propAssets
+#17211 unkA4 challengeGroups
+#17212 unkA8 props
+#17213 unkBC sourceType
+#17214 unkC0 sourceEntities
+#17215 unkD4 sourceElements
+#17216 unkE8 removesOldProps
+#17217 unkEC throwsNearPlayer
+#17218 unkF0 propLifetime
+#17219 unkF4 -
+#17220 unkF8 showsAppearing
+#17221 unkFC usesElements
+#17222 unk100 throwScript
+#17223 unk104 minScriptInterval
+#17224 unk108 maxScriptInterval
+#17225 unk10C scriptDelay
+
+== EntitySceneControlPropGeneratorParams
+#17226 unkA4 sourceTypeName
+#17227 unkE4 propAssetList
+#17228 unkE8 challengeGroups
+#17229 unkEC waitsForGroupIdle
+#17230 unkF0 propCount
+#17231 unkF4 maxPropsOut
+#17232 unkF8 throwInterval
+#17233 unkFC minThrowSpeed
+#17234 unk100 maxThrowSpeed
+#17235 unk104 minSpread
+#17236 unk108 maxSpread
+#17237 unk10C throwsNearPlayer
+#17238 unk110 removesOldProps
+#17239 unk114 propLifetime
+#17240 unk118 showsAppearing
+#17241 unk11C usesElements
+#17242 unk120 -
+#17243 unk124 throwScript
+#17244 unk128 minScriptInterval
+#17245 unk12C maxScriptInterval
+#17246 unk130 throwCalloutName
+
+== EntitySceneControlPropRespawner
+#17247 unk70 propType
+#17248 unk74 respawnCount
+#17249 unk78 usesSecondPlace
+#17250 unk7C collectedCount
+#17251 unk80 collectedProps
+#17252 unkA0 waitsForGroupIdle
+#17253 unkA4 respawnInterval
+#17254 unkA8 respawnDelay
+#17255 unkAC firstElementId
+#17256 unkB0 secondElementId
+#17257 unkC0 firstPosition
+#17258 unkD0 firstAngles
+#17259 unkE0 secondPosition
+#17260 unkF0 secondAngles
+#17261 unkFC propAsset
+#17262 unk100 challengeBits
+#17263 unk104 -
+
+== EntitySceneControlPropRespawnerParams
+#17264 unkA4 firstElementId
+#17265 unkA8 secondElementId
+#17266 unkAC propTypeName
+#17267 unkEC propAsset
+#17268 unkF0 challengeBits
+#17269 unkF4 calloutName
+#17270 unk134 waitsForGroupIdle
+#17271 unk138 respawnInterval
+
+== EntitySceneControlRegionalLightsAnims
+#17272 unk70 firstRegionId
+#17273 unk74 lastRegionId
+#17274 unk78 litRegionId
+#17275 unk7C clockModelAsset
+#17276 unk80 clockModel
+
+== EntitySceneControlRegionalLightsAnimsParams
+#17277 unkA4 firstRegionId
+#17278 unkA8 lastRegionId
+#17279 unkAC clockModelAsset
+
+== EntitySceneControlUI
+#17280 unk70 uiCamera
+#17281 unk140 isCameraAdded
+#17282 unk144 holdsGameplayStart
+#17283 unk148 hasCamera
+#17284 unk14C opensForPlayer
+
+== EntitySceneControlUIParams
+#17285 unkA4 uiListAsset
+#17286 unkA8 hasCamera
+#17287 unkAC opensForPlayer
+
+== EntitySceneControlBanjoXCredits::Line
+#17288 unk00 kind
+#17289 unk04 texts
+#17290 unk604 textX
+#17291 unk610 y
+#17292 unk614 scale
+#17293 unk618 colour
+#17294 unk61C alpha
+#17295 unk620 scrollSpeed
+#17296 unk624 textCount
+#17297 unk628 isUsed
+#17298 unk62C dialog
+
+== EntitySceneControlBanjoXCredits
+#17299 unk70 cutsceneAsset
+#17300 unk74 records
+#17301 unk78 lineCount
+#17302 unk7C lines
+#17303 unk80 font
+#17304 unk84 displayWidth
+#17305 unk88 displayHeight
+#17306 unk8C bottomY
+#17307 unk90 topY
+#17308 unk94 scrollSpeed
+#17309 unk98 wantedScrollSpeed
+#17310 unk9C creditsPart
+#17311 unkA0 tributePhase
+#17312 unkA4 backdropAlpha
+#17313 unkA8 tributeAlpha
+#17314 unkAC tributeTimeLeft
+#17315 unkB0 stillCamera
+#17316 unk180 cutscene
+#17317 unk184 tributeLines
+#17318 unk784 isOver
+#17319 unk788 showsSkipPrompt
+
+== EntitySceneControlBanjoXCreditsParams
+#17320 unkA4 textAsset
+#17321 unkA8 recordsAsset
+#17322 unkAC -
+#17323 unkB0 cutsceneAsset
+
+== globals of scene_control_frontend.cpp
+#17324 dword_82D8F554 g_startScreenPad
+#17325 dword_82D8F558 g_allowsStartScreen
+#17326 byte_82E19AEC g_isNoProfileBoxUp
+
+== NoProfileContext
+#17327 unk00 buttonHandler
+#17328 unk04 padIndex
+
+== EntitySceneControlBanjoXStartScreen
+#17329 unk70 screenState
+#17330 unk74 leaveDelay
+#17331 unk78 hasLeftFirstPart
+#17332 unk7C isInFirstPart
+#17333 unk80 hasPlayedCutscene
+#17334 unk84 lastPartDelay
+#17335 unk88 firstPartTimeLeft
+#17336 unk8C -
+#17337 unk90 leaveTime
+#17338 unk94 lastPartTime
+#17339 unk98 firstPartTime
+#17340 unk9C levels
+#17341 unkA8 cutscene
+
+== EntitySceneControlBanjoXStartScreenParams
+#17342 unkA4 -
+#17343 unkA8 -
+#17344 unkAC levels
+#17345 unkB8 leaveTime
+#17346 unkBC lastPartTime
+#17347 unkC0 firstPartTime
+#17348 unkC4 cutscene
+
+== EntitySceneControlBanjoXStartScreenButtonHandler
+#17349 unk70 nextScene
+#17350 unk74 isBootedBoxUp
+
+== EntitySceneControlBanjoXStartScreenButtonHandlerParams
+#17351 unkA4 nextScene
+
+== EntitySceneControlEditVehicle
+#17352 unk70 -
+#17353 unk80 editor
+#17354 unk84 ownedEntity
+#17355 unk8C -
+#17356 unk94 -
+#17357 unk98 -
+#17358 unkA0 -
+#17359 unkA4 -
+#17360 unkAC -
+#17361 unkB0 -
+
+== EntitySceneControlEditVehicleParams
+#17362 unkA4 -
+#17363 unkA8 editorParams
+
+== EntitySceneControlFrontend
+#17364 unk70 -
+
+== EntitySceneControlFrontendParams
+#17365 unkA4 -
+
+== EntitySceneControlSpiralMountFatBanjo
+#17366 unk70 firstScript
+#17367 unk74 secondScript
+#17368 unk78 playerEntity
+#17369 unk7C scriptDelay
+#17370 unk80 startScriptDelay
+#17371 unk84 minScriptDelay
+#17372 unk88 maxScriptDelay
+
+== EntitySceneControlSpiralMountFatBanjoParams
+#17373 unkA4 firstScript
+#17374 unkA8 secondScript
+#17375 unkAC -
+#17376 unkB4 minScriptDelay
+#17377 unkB8 maxScriptDelay
+
+== globals of scene_control_klungo.cpp
+#17378 off_82D8F6D8 kScoreDigits

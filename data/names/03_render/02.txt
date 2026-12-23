@@ -1,0 +1,301 @@
+== CameraModeGameMisc
+#4812 unk00 boxViewShare
+#4813 unk04 blendsFromStandIn
+#4814 unk08 isObstructed
+#4815 unk0C targetHeightAtHold
+#4816 unk10 holdsHeight
+#4817 unk14 lastStickX
+#4818 unk18 lastStickY
+#4819 unk1C stickYaw
+#4820 unk20 viewYawTarget
+#4821 unk24 snapsViewYawTarget
+#4822 unk2C stickAngleLeft
+#4823 unk30 tracksStickAngle
+#4824 unk34 turnRate
+#4825 unk38 uprightTime
+#4826 unk3C standInPitch
+#4827 unk40 limitedYaw
+#4828 unk44 timeSinceShortened
+#4829 unk48 hadForcedDistance
+#4830 unk4C turnTimeLeft
+#4831 unk50 turnDuration
+#4832 unk54 turnStartYaw
+#4833 unk58 isFreeView
+#4834 unk5C isFrontView
+#4835 unk60 buttonWasDown
+#4836 unk64 freeYaw
+#4837 unk68 freePitch
+#4838 unk6C pressIsHandled
+#4839 unk70 timeSinceFreeChange
+#4840 unk78 shortestHoldTime
+#4841 unk7C stickXAtShortest
+#4842 unk80 settingsBlend
+#4843 unk84 followState
+
+== CameraModeGameContext
+#4844 unk00 target
+#4845 unk04 pose
+#4846 unk08 wantedDistance
+#4847 unk0C distance
+#4848 unk10 lastTarget
+#4849 unk14 lastPose
+#4850 unk18 previousDistance
+#4851 unk1C blendFromDistance
+#4852 unk20 settings
+#4853 unk24 wantedSettings
+#4854 unk28 previousSettings
+#4855 unk2C blendFromPose
+#4856 unk30 values
+#4857 unk34 limits
+#4858 unk38 lastPoseToo
+#4859 unk3C flags
+#4860 unk40 state
+#4861 unk44 cameraRadius
+#4862 unk48 probe
+
+== CameraModeGame
+#4863 unk40 lastPose
+#4864 unk90 blendFromPose
+#4865 unkE0 pose
+#4866 unk130 previousSettings
+#4867 unk204 wantedSettings
+#4868 unk2D8 settings
+#4869 unk3B0 blendFromTarget
+#4870 unk490 lastTarget
+#4871 unk570 target
+#4872 unk650 previousDistance
+#4873 unk660 blendFromDistance
+#4874 unk670 lastDistanceIndex
+#4875 unk674 lastCameraMode
+#4876 unk678 wantedDistanceId
+#4877 unk67C wantedDistance
+#4878 unk68C distance
+#4879 unk69C distanceIndex
+#4880 unk6A0 cameraMode
+#4881 unk6B0 limits
+#4882 unk9C0 values
+#4883 unkC90 context
+#4884 unkCDC flags
+#4885 unkD04 state
+
+== CameraModeSpecialisedDistance
+#4886 unk00 height
+#4887 unk04 distance
+
+== CameraModeSpecialisedParams
+#4888 unk9C movingTurnShare
+#4889 unkA0 standingTurnShare
+#4890 unkA4 -
+#4891 unkA8 tiltsWithTarget
+#4892 unkAC staysBehind
+#4893 unkB0 lookHeightShare
+#4894 unkB4 distances
+#4895 unkCC usesHeldView
+#4896 unkD0 heldViewOffset
+#4897 unkDC restPitch
+#4898 unkE0 seatViewOffset
+#4899 unkEC seatPitch
+#4900 unkF0 pitchCloseShare
+#4901 unkF4 yawCloseShare
+#4902 unkF8 stickTurnSpeed
+
+== CameraModeSpecialised
+#4903 unk34 movingTurnShare
+#4904 unk38 standingTurnShare
+#4905 unk3C -
+#4906 unk40 takesYaw
+#4907 unk44 isTurning
+#4908 unk48 turnSpeed
+#4909 unk50 turnedYaw
+#4910 unk54 turnTargetYaw
+#4911 unk58 distance
+#4912 unk5C turnTimeLeft
+#4913 unk74 distanceIndex
+#4914 unk78 -
+#4915 unk7C distances
+#4916 unk94 tiltsWithTarget
+#4917 unk98 staysBehind
+#4918 unk9C lookHeightShare
+#4919 unkA0 followRotation
+#4920 unkB0 armAngle
+#4921 unkB4 armAngleSpeed
+#4922 unkB8 viewYawOffset
+#4923 unkBC lookAngles
+#4924 unkC8 lastTargetAngles
+#4925 unkD4 rollHoldTime
+#4926 unkD8 blendsBack
+#4927 unkDC blendTime
+#4928 unkE0 looksOtherWay
+#4929 unkF0 usesHeldView
+#4930 unk100 heldViewOffset
+#4931 unk110 heldPitch
+#4932 unk114 heldYaw
+#4933 unk118 restPitch
+#4934 unk120 seatViewOffset
+#4935 unk130 seatPitch
+#4936 unk134 stickAngles
+#4937 unk140 swayAngles
+#4938 unk150 swaySpeed
+#4939 unk160 sway
+#4940 unk170 lastTargetVelocity
+#4941 unk180 pitchCloseShare
+#4942 unk184 yawCloseShare
+#4943 unk188 stickTurnSpeed
+
+== CameraModeStringSettings
+#4944 unk00 distance
+#4945 unk04 pitch
+#4946 unk08 lookHeightShare
+
+== CameraModeStringParams
+#4947 unk9C movingTurnShare
+#4948 unkA0 distances
+#4949 unkC4 pitchCloseShare
+#4950 unkC8 stickTilts
+
+== CameraModeString
+#4951 unk34 movingTurnShare
+#4952 unk38 distances
+#4953 unk5C takesYaw
+#4954 unk60 isTurning
+#4955 unk64 turnSpeed
+#4956 unk6C turnedYaw
+#4957 unk70 turnTargetYaw
+#4958 unk74 distance
+#4959 unk78 turnTimeLeft
+#4960 unk94 pitchCloseShare
+#4961 unk98 stickTilts
+#4962 unk9C lookHeightShare
+#4963 unkA0 stickTilt
+#4964 unkA4 -
+
+== CameraModeVehicleCurve
+#4965 unk00 lowSpeed
+#4966 unk04 atLowSpeed
+#4967 unk08 highSpeed
+#4968 unk0C atHighSpeed
+
+== CameraModeVehiclePreset
+#4969 unk00 behind
+#4970 unk10 height
+#4971 unk20 pitch
+#4972 unk30 framedPitch
+
+== CameraModeVehicleSettings
+#4973 unk00 presets
+#4974 unk9C pitchLagInRange
+#4975 unkA0 pitchLagOutOfRange
+#4976 unkA4 yawLag
+#4977 unkA8 rollPerYawGap
+#4978 unkAC maxRoll
+#4979 unkB0 rollCloseShare
+#4980 unkB4 leadTurnLimit
+#4981 unkB8 slidePerTurn
+#4982 unkBC maxSlide
+#4983 unkC0 targetSizeShare
+#4984 unkC4 staysOverGround
+#4985 unkCC invertsPitchLag
+#4986 unkD0 pullBackShare
+#4987 unkD4 slideLag
+#4988 unkD8 leadPerTurn
+
+== CameraModeVehicleParams
+#4989 unk9C settings
+
+== CameraModeVehicleState
+#4990 unk00 lookAt
+#4991 unk10 position
+#4992 unk20 lastTargetPosition
+#4993 unk30 rotation
+#4994 unk40 angles
+#4995 unk4C lastTargetAngles
+#4996 unk58 behind
+#4997 unk5C height
+#4998 unk60 sideways
+#4999 unk64 -
+#5000 unk68 leadYaw
+#5001 unk6C stickYaw
+#5002 unk70 leadShare
+#5003 unk74 leadShareSpeed
+#5004 unk78 -
+#5005 unk7C lookBehindTime
+#5006 unk80 pullAwayShare
+#5007 unk88 targetDepth
+#5008 unk8C targetHeight
+#5009 unk90 snapsToGoal
+#5010 unk94 keepsTargetInView
+#5011 unk98 looksFromFront
+#5012 unk9C wantsFrontView
+#5013 unkA0 wantedFrontView
+#5014 unkA4 reverseTime
+#5015 unkA8 returnDistance
+#5016 unkAC time
+#5017 unkB0 settings
+
+== CameraModeVehicle
+#5018 unk40 state
+
+== CameraModeVehicleTarget
+#5019 unk00 middle
+#5020 unk10 rotation
+#5021 unk20 angles
+#5022 unk30 velocity
+#5023 unk40 horizontalSpeed
+#5024 unk44 -
+#5025 unk48 hasHeightLimit
+#5026 unk4C staysBelowLimit
+#5027 unk50 heightLimit
+#5028 unk54 turnRate
+#5029 unk58 -
+#5030 unk5C isSeenFromFurther
+#5031 unk60 height
+#5032 unk64 depth
+#5033 unk68 top
+#5034 unk6C base
+#5035 unk70 body
+
+== Struct82107CF0
+#5036 Struct82107CF0 VehicleCameraFixedSettings
+#5037 unk30 -
+#5038 unk34 -
+#5039 unk64 dropsPitch
+#5040 unk88 closeSizeShare
+#5041 unk_82107CF0 kVehicleCameraFixedSettings
+
+== globals of camera_modes.cpp
+#5042 off_82D9CF18 kStickDistanceControls
+#5043 off_82D9CF30 kTwoDistanceControls
+#5044 off_82D9CF48 kThreeDistanceControls
+
+== CameraModeValue
+#5045 unk00 target
+#5046 unk04 current
+#5047 unk08 fallRate
+#5048 unk0C riseRate
+#5049 unk10 fallDelay
+#5050 unk14 riseDelay
+#5051 unk18 change
+#5052 unk1C minimum
+#5053 unk20 maximum
+#5054 unk24 isAngle
+
+== CameraDistanceStep
+#5055 unk00 fromDistances
+#5056 unk04 previousDistances
+#5057 unk08 control
+#5058 unk0C trigger
+#5059 unk10 toDistance
+
+== Struct82D9CF18
+#5060 Struct82D9CF18 CameraDistanceControls
+#5061 unk00 steps
+#5062 unk04 stepCount
+#5063 unk08 control
+#5064 unk0C trigger
+#5065 unk10 buttons
+#5066 unk14 extraButtons
+
+== CharacterInfoMapping
+#5067 unk00 characterName
+#5068 unk40 objectTypeName
+#5069 unk80 dialogActor

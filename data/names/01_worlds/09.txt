@@ -1,0 +1,310 @@
+== WorldPad
+#1904 unk00 previous
+#1905 unk04 next
+#1906 unk08 kind
+#1907 unk0C flags
+#1908 unk10 state
+#1909 unk170 profile
+#1910 unk174 mask
+#1911 unk178 destroy
+#1912 unk17C reset
+#1913 unk180 sample
+#1914 unk184 getProfile
+#1915 unk188 bindProfile
+#1916 unk18C setMask
+#1917 unk190 isConnected
+#1918 unk194 releasedBy
+#1919 unk198 pressedBy
+
+== Struct82E181F4_04_7F4
+#1920 Struct82E181F4_04_7F4 MultiplayerPads
+#1921 unk00 scenePad
+#1922 unk04 name
+#1923 unk24 addedCount
+
+== WorldPadList
+#1924 unk00 pad
+#1925 unk04 name
+#1926 unk24 isCurrent
+#1927 unk28 lastFrame
+#1928 unk2C priority
+#1929 unk30 worksUnderMenus
+
+== Struct82E181F4_04_1168
+#1930 Struct82E181F4_04_1168_1C_04 EnclosedAreaOccupant
+#1931 unk00 overlapState
+#1932 unk04 entity
+#1933 Struct82E181F4_04_1168_1C EnclosedAreaBox
+#1934 unk00 areaId
+#1935 unk04 occupants
+#1936 unk18 phantom
+#1937 unk20 lowCorner
+#1938 unk30 highCorner
+#1939 unk40 facing
+#1940 unk50 position
+#1941 unk60 surfaceKind
+#1942 unk64 planeDistance
+#1943 unk68 gameRef
+#1944 unk6C isRemoved
+#1945 unk00 members
+#1946 unk14 areaId
+#1947 unk18 -
+#1948 unk1C boxes
+#1949 unk30 surfaceKind
+
+== Struct82E181F4_04_117C
+#1950 Struct82E181F4_04_117C_Body EnclosedAreaBody
+#1951 unk0C entity
+#1952 Struct82E181F4_04_117C EnclosedAreaSurface
+#1953 unk00 surfaceKind
+#1954 unk04 waterCallback
+#1955 unk08 airCallback
+#1956 unk0C hasWater
+
+== Struct82E181F4_04_1190
+#1957 Struct82E181F4_04_1190 EnclosedAreaSegment
+#1958 unk00 owner
+#1959 unk10 end
+#1960 unk20 start
+#1961 unk30 area
+#1962 unk34 box
+
+== Struct82E181F4_04_AA8
+#1963 Struct82E181F4_04_AA8_1C WorldScriptRequest
+#1964 unk00 kind
+#1965 unk04 priority
+#1966 unk08 assetId
+#1967 Struct82E181F4_04_AA8 WorldScriptRequests
+#1968 unk00 world
+#1969 unk04 cutCam
+#1970 unk08 startedScripts
+#1971 unk1C requests
+#1972 unk30 foundObjects
+#1973 unk34 movieSkipPad
+#1974 unk38 waitsOnScene
+#1975 unk3C holdCount
+#1976 unk40 waitedDialogId
+#1977 unk44 waitsOnCutscene
+
+== Struct82E181F4_04_60
+#1978 unk00 world
+#1979 unk04 holdCounts
+#1980 unk14 releaseTimers
+
+== Struct82E181F4_04_90_170
+#1981 unk00 position
+#1982 unk10 angles
+#1983 unk1C hasPosition
+#1984 unk20 npcType
+#1985 unk24 challengeFlag
+#1986 unk28 secondChallengeFlag
+#1987 unk2C challengeId
+#1988 unk30 secondChallengeId
+#1989 unk34 goalsId
+#1990 unk38 runningGoalsId
+#1991 unk3C doneGoalsId
+
+== Struct82E181F4_04_90
+#1992 unk00 searchRangeCount
+#1993 unk04 searchRanges
+#1994 unk64 noAttackTimeCount
+#1995 unk68 noAttackTimes
+#1996 unkC8 stallTimeCount
+#1997 unkCC stallTimes
+#1998 unk160 npcChallengeCount
+#1999 unk170 npcChallenges
+// a search range
+#2000 unk00 objectType
+#2001 unk04 range
+// a no-attack time
+#2002 unk00 objectType
+#2003 unk04 time
+// a stall time
+#2004 unk00 objectType
+#2005 unk04 shortestTime
+#2006 unk08 longestTime
+
+== Struct82E181F4_04_7E0
+#2007 Struct82E181F4_04_7E0 QueuedWorldMessage
+#2008 unk00 message
+#2009 unk60 stepsLeft
+
+== Struct82E181F4_04_1050
+#2010 Struct82E181F4_04_1050_Entry TurningPart
+#2011 unk00 boneModel
+#2012 unk04 frameModel
+#2013 unk08 attachedModel
+#2014 unk0C frame
+#2015 unk10 bone
+#2016 unk14 turnRate
+#2017 unk18 axis
+#2018 unk1C afterTurn
+#2019 Struct82E181F4_04_1050 TurningParts
+#2020 unk00 world
+#2021 unk04 parts
+#2022 unk18 queuedMotions
+#2023 Struct82E181F4_04_1050_18 QueuedPartMotion
+#2024 unk00 kind
+#2025 unk04 assetId
+#2026 unk08 speed
+#2027 unk0C -
+#2028 unk0CF motorForce
+#2029 unk10 -
+#2030 unk14 constraintName
+
+== Struct82E181F4_04_638
+#2031 unk00 world
+#2032 unk04 groups
+#2033 unk18 avoidedEntities
+
+== Struct82E181F4_04_664
+#2034 unk00 world
+#2035 unk04 cylinders
+
+== VolumeClouds_C0
+#2036 unk00 -
+#2037 unk04 -
+#2038 unk14 -
+#2039 unk98 memory
+#2040 unk9C memorySize
+
+== VolumeClouds_12C
+#2041 unk00 textureId
+#2042 unk04 texture
+#2043 unk08 next
+
+== VolumeClouds
+#2044 unk00 color
+#2045 unk10 hullVertexShader
+#2046 unk14 tessellatedHullVertexShader
+#2047 unk18 initVertexShader
+#2048 unk1C initPixelShader
+#2049 unk20 renderVertexShader
+#2050 unk24 renderPixelShader
+#2051 unk28 dilatePixelShader
+#2052 unk2C blurPixelShader
+#2053 unk30 blendPixelShader
+#2054 unk34 shadowVertexShader
+#2055 unk38 shadowPixelShader
+#2056 unk3C shadowBlendVertexShader
+#2057 unk40 shadowBlendPixelShader
+#2058 unk44 cubeVertices
+#2059 unk48 colorSurface
+#2060 unk4C depthSurface
+#2061 unk50 colorTexture
+#2062 unk84 depthTexture
+#2063 unkB8 shadowSurface
+#2064 unkBC shadowTexture
+#2065 unkC0 commandBuffers
+#2066 unkD8 currentCommands
+#2067 unkE0 viewport
+#2068 unkF8 blendSurface
+#2069 unkFC blendDepthSurface
+#2070 unk100 -
+#2071 unk104 -
+#2072 unk108 -
+#2073 unk10C nextShadowBuffer
+#2074 unk110 shadowFrames
+#2075 unk11C isLocked
+#2076 unk11D isReady
+#2077 unk120 frameCount
+#2078 unk124 clouds
+#2079 unk128 scriptClouds
+#2080 unk12C cloudTextures
+#2081 unk130 secondCloudTextures
+#2082 unk134 textureAssets
+#2083 unk138 shapeNormalMap
+#2084 unk13C shadowRange
+#2085 unk140 hasShadowSettings
+#2086 unk144 -
+#2087 unk148 -
+
+== WorldLightningSegment, a stretch of a droplet's trail
+#2088 unk00 startX
+#2089 unk04 startY
+#2090 unk08 endX
+#2091 unk0C endY
+#2092 unk10 speedX
+#2093 unk14 speedY
+#2094 unk18 next
+
+== WorldLightningBolt, a droplet's trail
+#2095 unk00 viewport
+#2096 unk04 age
+#2097 unk08 lifetime
+#2098 unk0C showAge
+#2099 unk10 growDelay
+#2100 unk14 size
+#2101 unk18 color
+#2102 unk1C segments
+#2103 unk20 next
+
+== WorldLightningFlash, a splat
+#2104 unk00 viewport
+#2105 unk04 age
+#2106 unk08 lifetime
+#2107 unk0C showAge
+#2108 unk10 centerX
+#2109 unk14 centerY
+#2110 unk18 width
+#2111 unk1C height
+#2112 unk20 angle
+#2113 unk24 color
+#2114 unk28 next
+
+== WorldLightningFlashList
+#2115 unk00 aspectRatio
+#2116 unk04 splatCount
+#2117 unk08 splats
+
+== LightProbesParams
+#2118 unk08 -
+#2119 unk10 -
+#2120 unk14 -
+#2121 unk18 -
+#2122 unk1C -
+#2123 unk20 -
+#2124 unk24 -
+#2125 unk28 -
+#2126 unk2C -
+#2127 unk30 -
+
+== Struct82E181F4_04_E70
+#2128 unk00 baseRed
+#2129 unk24 baseGreen
+#2130 unk48 baseBlue
+#2131 unk70 upperBaseLight
+#2132 unk150 world
+#2133 unk154 isOn
+#2134 unk158 probeCount
+#2135 unk15C isLoaded
+#2136 unk160 gridPointCount
+#2137 unk164 probes
+#2138 unk168 usesWorldLight
+#2139 unk16C probeIndices
+#2140 unk170 heights
+#2141 unk180 regions
+#2142 unk1180 regionCount
+#2143 unk1184 strengths
+#2144 unk1190 asset
+#2145 unk1194 settings
+
+== LightProbesAsset
+#2146 unk00 version
+#2147 unk04 settings
+#2148 unk38 probeCount
+#2149 unk3C gridPointCount
+#2150 unk40 strengths
+#2151 unk4C regionCount
+#2152 unk50 regions
+#2153 unk1050 baseLight
+#2154 unk10C0 upperBaseLight
+#2155 unk1140 probes
+
+== WorldPartF60
+#2156 unk00 vertexShader
+#2157 unk04 pixelShaders
+#2158 unk18 colorSurface
+#2159 unk1C colorTexture
+#2160 unk50 secondSurface
+#2161 unk54 secondTexture

@@ -1,0 +1,275 @@
+== Struct82E181F4_15B0
+#894 unk00 vehicles
+#895 unk14 vehicleBlocks
+#896 unk28 fliers
+#897 unk40 photoMode
+#898 unk1D0 script
+#899 unk1AD0 poleWorld
+#900 unk1AD4 poles
+#901 unk1AE8 vehicleParams
+#902 unk1B34 pusherWorld
+#903 unk1B38 keptPushers
+#904 unk1B4C pushers
+#905 unk1B60 world
+#906 unk1B64 gameRecords
+#907 unk1B68 netGame
+#908 unk1B6C gameId
+#909 unk1B70 nextGameId
+#910 unk1B74 gameState
+#911 unk1B78 gameRef
+#912 unk1B7C gameEndlessResources
+#913 unk1B80 playerEndlessResources
+#914 unk1B88 endlessResources
+#915 unk1B89 playerFlightBlocked
+#916 unk1B91 flightBlocked
+#917 unk1B94 blockLimits
+#918 unk1B98 challengeCues
+#919 unk1D48 playedCue
+#920 unk1D4C playerCount
+#921 unk1D50 sessionPlayerCount
+#922 unk1D54 playerSides
+#923 unk1D74 playersInRound
+#924 unk1DB4 objectParamsId
+#925 unk1DB8 secondObjectParamsId
+#926 unk1DBC gameVehicleId
+#927 unk1DC0 -
+#928 unk1DC4 playerEntities
+#929 unk1DC8 objectiveGroups
+#930 unk1DCC objectiveGroupCount
+#931 unk1DD0 groupLinks
+#932 unk1DD4 groupLinkCount
+#933 unk1DD8 currentGroupId
+#934 unk1DDC defaultResult
+#935 unk1DE0 showsMedals
+#936 unk1DE4 -
+#937 unk1DE8 showsStartDisplay
+#938 unk1DEC isRestarting
+#939 unk1DF0 medalMarks
+#940 unk1E00 gameIndicators
+#941 unk1E04 isRanked
+#942 unk1E08 groupTypesOut
+#943 unk1E0C hasTransitionHold
+#944 unk1E10 holdsWorldGroups
+#945 unk1E14 needsGroupReset
+#946 unk1E18 respawnsVehicles
+#947 unk1E20 playsResultDialog
+#948 unk1E24 clockStopped
+#949 unk1E28 givesPrize
+#950 unk1E2C gameCleared
+#951 unk1E30 movieStarted
+#952 unk1E34 playsMovieAfterDialog
+#953 unk1E38 queuesEndDialog
+#954 unk1E3C recordingEndTime
+#955 unk1E40 resultDialogId
+#956 unk1E44 rankMode
+#957 unk1E48 timeLimit
+#958 unk1E4C gameTime
+#959 unk1E50 finishTimeLeft
+#960 unk1E54 finishCountdownRunning
+#961 unk1E58 addedTime
+#962 unk1E5C leaveDelay
+#963 unk1E60 placedPlayers
+#964 unk1E80 playersDone
+#965 unk1EA0 playersPlaced
+#966 unk1EB0 stillCameras
+#967 unk2070 playerSlotReady
+#968 unk2074 roundIndex
+#969 unk2078 lastStartedRound
+#970 unk2080 roundStartTime
+#971 unk2088 scoreRefreshTime
+#972 unk2090 roundEndTime
+#973 unk2098 onlinePlayerCount
+#974 unk209C fastestPlayer
+#975 unk20A0 -
+#976 unk20A1 playedTimeRunningOutCue
+#977 unk20A2 queuedTimeRunningOutDialog
+#978 unk20A3 queuedFinishDialog
+#979 unk20A4 playersReady
+#980 unk20A8 nextState
+#981 unk20AC resumeState
+#982 unk20B0 -
+#983 unk20D0 shownRankMode
+#984 unk20D4 shownLowerIsBetter
+#985 unk20D8 playerSlotCount
+#986 unk20DC removedObjectCount
+#987 unk20E0 removedObjectIds
+#988 unk20F0 playerScores
+#989 unk23F0 players
+#990 unk26F0 sides
+#991 unk2738 hasRounds
+#992 unk273C shownRound
+#993 unk2740 roundCount
+#994 unk2744 clockHolds
+#995 unk2750 indicators
+#996 unk4700 places
+#997 unk4714 nextPlaceId
+#998 unk4718 eventWorld
+#999 unk471C dialogEvents
+#1000 unk4730 townsfolkSpots
+#1001 unk4780 fillers
+#1002 unk47D4 boundsFound
+#1003 unk47E0 boundsLow
+#1004 unk47F0 boundsHigh
+#1005 unk4800 fillPosition
+#1006 unk4810 fillRequested
+#1007 unk4820 previousHint
+#1008 unk4868 hint
+#1009 unk48B0 hintTimer
+#1010 unk48B4 hintPlayer
+#1011 unk48C0 warpPads
+#1012 unk4A1C menuStack
+#1013 unk4A68 waitedDialogId
+#1014 unk4A6C dialogAnswer
+#1015 unk4A70 frontendStartedGame
+#1016 unk4A74 viewportSceneShown
+#1017 unk4A78 -
+#1018 unk4A7C -
+#1019 unk4A80 statSheetId
+#1020 unk4A88 statSheet
+#1021 unk4A8C statSheetCount
+#1022 unk4A90 -
+#1023 unk4A94 timeOfDay
+#1024 unk4AB8 dialogQueue
+#1025 unk4ABC challenges
+#1026 unk4AC0 display
+#1027 unk4AC4 looseBlocks
+#1028 unk4AC8 queuedCollectables
+#1029 unk4ACC timeOfDayIndex
+#1030 unk4AD0 policeTarget
+
+== Struct82E181F4_15B0, the still cameras
+#1031 unk00 camera
+#1032 unkD0 isSet
+#1033 unkD1 isAdded
+
+== Struct82E181F4_15B0, the sides
+#1034 unk00 score
+#1035 unk04 finishedScore
+#1036 unk08 hasNoPlayers
+#1037 unk0C place
+#1038 unk10 targetScore
+#1039 unk14 playerCount
+#1040 unk18 finishedCount
+#1041 unk1C slowestTime
+#1042 unk20 allFinished
+
+== WorldAudioPath
+#1043 unk08 path
+#1044 unk0C emitter
+#1045 unk10 variableName
+
+== WorldObject
+#1046 unk10 link
+#1047 unk18 radius
+#1048 unk1C drawDistance
+#1049 unk20 center
+#1050 unk30 isShown
+#1051 unk34 isShownSecond
+#1052 unk38 bucket
+#1053 unk3C world
+#1054 unk40 flags
+#1055 unk44 framesUntilDelete
+#1056 unk48 isStepped
+#1057 Class821139A8 LinkedWorldObject
+
+== WorldObjects
+#1058 unk00 buckets
+#1059 unk118 pending
+#1060 unk120 retired
+
+== Struct82E181F4_04_540
+#1061 Struct82E181F4_04_540_Object WorldPathPart
+#1062 unk00 previous
+#1063 unk04 next
+#1064 unk08 world
+#1065 unk0C segments
+#1066 unk20 points
+#1067 unk34 followers
+#1068 unk48 length
+#1069 unk4C followerCount
+#1070 unk50 isLoop
+#1071 unk54 lapCount
+#1072 unk58 groupMask
+#1073 unk5C group
+
+== Struct82E181F4_04_544
+#1074 unk00 world
+#1075 unk04 objects
+#1076 unk08 assetHolds
+#1077 unk1C boltCue
+#1078 unk20 prizeCue
+#1079 unk24 -
+#1080 unk28 hidesAmbientEffects
+#1081 unk2C iceOverlay
+#1082 unk30 iceNormalMap
+#1083 unk34 rustOverlay
+#1084 unk38 rustNormalMap
+#1085 unk3C empBolt
+#1086 unk40 digitModels
+#1087 unk68 -
+
+== Struct82E181F4_04_680
+#1088 Struct82E181F4_04_680 WorldDepthOfField
+#1089 unk00 ranges
+#1090 unk14 overrideRanges
+#1091 unk28 fadeEnd
+#1092 unk2C fadeStart
+#1093 unk30 usesOverride
+#1094 unk34 keepsValues
+
+== RenderFrameMessage
+#1095 unk00 drawContext
+#1096 unk04 drawMode
+#1097 unk08 boneSlot
+#1098 unk0C viewport
+#1099 unk10 color
+#1100 unk20 skipsAttachments
+#1101 unk24 -
+#1102 unk28 drawFlags
+
+== ScenePassMessage
+#1103 unk04 viewport
+
+== Struct82E181F4_04_50C
+#1104 unk04 type
+#1105 unk10 typeBits
+#1106 unk30 world
+#1107 unk34 age
+#1108 unk38 sceneLink
+#1109 unk40 updateLink
+#1110 unk48 remoteLink
+#1111 unk50 destroyLink
+
+== SceneControlObj
+#1112 unk30 world
+#1113 unk34 age
+#1114 unk38 sceneLink
+#1115 unk48 remoteLink
+#1116 unk50 destroyLink
+#1117 unk58 -
+#1118 unk5C -
+#1119 unk60 -
+
+== Struct82E181F4_04_AF0_Entry
+#1120 Struct82E181F4_04_AF0_Entry SkyModel
+#1121 unk00 model
+#1122 unk04 scale
+#1123 unk08 angles
+#1124 unk14 spinRates
+#1125 unk20 isSpinning
+#1126 unk24 staysAtOrigin
+#1127 unk28 -
+#1128 unk2C marksStencil
+
+== Struct82E181F4_04_1080_View
+#1129 Struct82E181F4_04_1080_View ScatterPatchView
+#1130 unk00 levelCounts
+#1131 unk20 isFar
+
+== Struct82E181F4_04_1080_Item
+#1132 Struct82E181F4_04_1080_Item ScatterItem
+#1133 unk00 transform
+#1134 unk40 lowCorner
+#1135 unk50 highCorner
+#1136 unk60 levels
+#1137 unk68 flags

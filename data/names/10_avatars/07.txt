@@ -1,0 +1,284 @@
+== EntityPropsCPUChipParams
+#19116 unk2AC glitchImpulse
+#19117 unk2B0 garblesSound
+#19118 unk2B4 playsFirstEffect
+#19119 unk2B8 playsSecondEffect
+#19120 unk2BC glitchTime
+#19121 unk2C0 secondEffectCue
+#19122 unk2C4 firstEffectCue
+
+== EntityPropsCPUFanUnitParams
+#19123 unk1C0 blowDirection
+#19124 unk1CC windRadius
+#19125 unk1D0 windLength
+#19126 unk1D4 glowColour
+#19127 unk1D8 coolTime
+#19128 unk1DC heatTime
+#19129 unk1E0 bladeRunUpTime
+#19130 unk1E4 bladeAnimation
+#19131 unk1E8 windStrength
+#19132 unk1EC indicatorName
+#19133 unk22C hotChallengeBits
+#19134 unk230 offChallengeBits
+
+== src/game/props_misc.cpp|MessageIndicatorOverride
+#19135 unk04 showsHologram
+#19136 unk08 shownObject
+#19137 unk0C shownAsset
+#19138 unk10 showDistance
+
+== MessageContainerVehicle
+#19139 unk08 vehicle
+
+== EntityPropsCollectableParams
+#19140 unk2AC collectDistance
+#19141 unk2B0 collectorTypeName
+
+== EntityPropsHoverParams
+#19142 unk2AC fallImpulse
+#19143 unk2B0 rockForce
+#19144 unk2B4 rockOffset
+#19145 unk2BC hovers
+
+== EntityPropsJiggyParams
+#19146 unk2AC timesOut
+#19147 unk2B0 maker
+
+== EntityPropsTargetParams
+#19148 unk2B0 spin
+#19149 unk2BC showDistance
+#19150 unk2C0 -
+#19151 unk2C4 startsHidden
+
+== EntityPropsTerroriumGermParams
+#19152 unk2AC floats
+#19153 unk2B0 floatParams
+#19154 unk2C0 hitStrength
+
+== globals of src/game/trophy_thomas.cpp
+#19155 dword_82D8BEE8 g_trophySummaryButtonMenus
+#19156 dword_82E10848 g_ttChallengeListClass
+#19157 dword_82E10844 g_ttChallengeXuiListClass
+#19158 dword_82E10840 g_ttToolBarListClass
+#19159 dword_82E1083C g_ttToolBarXuiListClass
+#19160 dword_82E10850 g_trophyThomasClass
+#19161 dword_82E1084C g_trophyThomasSceneClass
+
+== TrophyThomas
+#19162 unkC0 titleText
+#19163 unkC4 challengeList
+#19164 unkC8 toolBarList
+#19165 unkCC backButton
+#19166 unkD0 leftButton
+#19167 unkD4 rightButton
+#19168 unkD8 challengeScore
+#19169 unkDC jiggyCounterScore
+#19170 unkE0 jiggyIcons
+#19171 unkF0 headIcon
+#19172 unkF4 texts
+#19173 unk1F0 -
+#19174 unk1F4 buttonMenus
+#19175 unk1F8 challengeListControl
+#19176 unk1FC toolBarListControl
+#19177 unk200 view
+#19178 unk204 summaryTitle
+#19179 unk2A4 refocusesChallenges
+#19180 unk2A8 settings
+
+== TrophyThomas_ListToolBar
+#19181 unk1C itemCount
+
+== TrophyThomasRow
+#19182 unk00 isHeader
+#19183 unk04 isPlayable
+#19184 unk0C act
+#19185 unk10 challenge
+
+== TrophyThomas_ListChallenges
+#19186 unk1C world
+#19187 unk20 rows
+#19188 unk7A0 rowCount
+#19189 unk7A4 blueJinjoIcon
+#19190 unk7A8 greenJinjoIcon
+#19191 unk7AC orangeJinjoIcon
+#19192 unk7B0 pinkJinjoIcon
+#19193 unk7B4 redJinjoIcon
+#19194 unk7B8 whiteJinjoIcon
+#19195 unk7BC yellowJinjoIcon
+#19196 unk7C0 noteIcon
+#19197 unk7C4 jiggyIcon
+#19198 unk7C8 ttIcon
+#19199 unk7CC replayIcon
+#19200 unk7D0 actNames
+
+== WarpPadParams
+#19201 unk1C0 padId
+#19202 unk1C8 phantomHeight
+#19203 unk1CC phantomHalfWidth
+#19204 unk1D0 dialogs
+
+== Class82124D0C
+#19205 Class82124D0C WarpPadEffect
+#19206 unk50 entries
+#19207 unk650 entryCount
+#19208 unk654 pad
+#19209 unk660 targetPoint
+#19210 unk670 duration
+#19211 unk674 time
+#19212 unk678 slotTimes
+#19213 unk680 isReversed
+#19214 unk684 pullsToTarget
+#19215 unk685 isEndHandled
+#19216 unk688 leadEntry
+#19217 unk68C onEnd
+#19218 unk690 blur
+#19219 unk6A0 slotValues
+
+== Class82124D0C::Entry
+#19220 unk00 entity
+#19221 unk04 isDrivenByActor
+#19222 unk10 slotCentres
+
+== Class82124D0C::Values
+#19223 unk0000 models
+#19224 unk6000 modelCount
+
+== globals of src/game/warp_pad_menu.cpp
+#19225 dword_82E10860 g_warpPadMenuClass
+#19226 dword_82E1085C g_warpPadMenuSceneClass
+#19227 dword_82E10858 g_warpPadListClass
+#19228 dword_82E10854 g_warpPadXuiListClass
+
+== WarpPadMenu
+#19229 unkC0 warpPadList
+#19230 unkC4 backButton
+#19231 unkC8 title
+#19232 unkCC isLeaving
+#19233 unkD0 warpPad
+
+== WarpPadMenu_ListWarpPads
+#19234 unk1C itemCount
+#19235 unk20 texts
+#19236 unk44 pads
+#19237 unk58 openedFromPad
+
+== Class8214B728
+#19238 Class8214B728 WingContactListener
+#19239 unk04 vehicle
+#19240 unk08 touchedBody
+#19241 unk0C isTouching
+#19242 unk10 touchPoint
+#19243 unk20 pendingBody
+#19244 unk30 pendingPoint
+#19245 unk40 toRoot
+#19246 unk80 foldMargin
+#19247 unk84 foldLength
+#19248 unk88 minContactSpeed
+
+== WingHingeParams
+#19249 unk00 bodyRadius
+#19250 unk04 bodyLength
+#19251 unk08 foldedAngle
+#19252 unk0C unfoldedAngle
+#19253 unk10 bodyMass
+#19254 unk14 motorForce
+#19255 unk18 maxBlockedTime
+#19256 unk1C hingeTimes
+
+== WingHinges
+#19257 unk00 params
+#19258 unk2C vehicleBody
+#19259 unk30 rootPosition
+#19260 unk40 rootRotation
+#19261 unk50 isInWorld
+#19262 unk54 hingeTimeLeft
+#19263 unk58 hinge
+#19264 unk5C isDone
+#19265 unk60 blockedTime
+#19266 unk64 bodies
+#19267 unk70 hinges
+#19268 unk7C listeners
+#19269 unk90 startPositions
+#19270 unkC0 startRotations
+#19271 unkF0 -
+
+== Struct821B6020
+#19272 Struct821B6020 CalloutEffects
+#19273 unk00 attachedFxCount
+#19274 unk04 attachedFxIds
+#19275 unk24 effectCount
+#19276 unk28 effects
+
+== Struct821B6020::pending.h@120482
+#19277 unk00 effect
+#19278 unk04 point
+
+== Struct82548C60
+#19279 Struct82548C60 HeatState
+#19280 unk00 owner
+#19281 unk04 isHot
+#19282 unk08 changeProgress
+#19283 unk0C isChanging
+#19284 unk10 isInFlames
+#19285 unk14 touchesLiquid
+#19286 unk18 breathHitTimeLeft
+#19287 unk1C freezeTimeLeft
+#19288 unk20 liquidHitTimeLeft
+#19289 unk24 probeRadius
+#19290 unk28 depthShare
+#19291 unk2C startsHot
+#19292 unk30 breathChangeTime
+#19293 unk34 flamesChangeTime
+#19294 unk38 selfHeatTime
+#19295 unk3C liquidHitChangeTime
+#19296 unk40 waterChangeTime
+#19297 unk44 freezeChangeTime
+#19298 unk48 burnOutTime
+#19299 unk4C recoverTime
+#19300 unk50 wasHitByLiquid
+#19301 unk54 hasChangedOver
+#19302 unk58 breathDamageRow
+#19303 unk5C liquidDamageRow
+
+== Entity_AC0WarpPad_48
+#19304 unk64 isWarping
+
+== Entity_AC0WarpPad
+#19305 unk00 state
+#19306 unk04 warpMode
+#19307 unk08 padId
+#19308 unk0C targetPad
+#19309 unk0D holdsGroupsLowered
+#19310 unk0E rebuildsPhantom
+#19311 unk0F isPhantomEnlarged
+#19312 unk10 player
+#19313 unk14 entitiesOnPad
+#19314 unk28 warpedEntities
+#19315 unk3C phantom
+#19316 unk40 phantomHeight
+#19317 unk44 phantomHalfWidth
+#19318 unk48 -
+#19319 unk4C dialogs
+#19320 unk58 dialogWait
+#19321 unk5C unlockDialogId
+#19322 unk60 hasLeavePlace
+#19323 unk64 mindHoldsLeavePlace
+#19324 unk70 leavePosition
+#19325 unk80 leaveRotation
+#19326 unk90 rampValues
+
+== Entity_AC0Collectable
+#19327 unk00 items
+#19328 unk14 usesItems
+#19329 unk15 kind
+#19330 unk16 index
+#19331 unk18 noteCount
+#19332 unk1C levelCount
+#19333 unk20 levelModels
+#19334 unk38 levelDistances
+#19335 unk50 spinAngle
+#19336 unk54 wantsDialog
+#19337 unk58 firstDialog
+#19338 unk5C dialogFlag
+#19339 unk60 nearEffect
+#19340 unk64 collectedEffect

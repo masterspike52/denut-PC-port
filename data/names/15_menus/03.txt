@@ -1,0 +1,270 @@
+== KlungosArcadeLevelWon
+#29631 unkC0 arcadeGame
+#29632 unkC4 hasReportedWin
+#29633 unkC8 congratulationsText
+
+== KlungosArcadeGamePaused
+#29634 unkC0 arcadeGame
+#29635 unkC4 -
+#29636 unkC5 canUnpause
+#29637 unkC8 pausedText1
+#29638 unkCC pausedText2
+
+== KlungosDLCSplashScreen
+#29639 unkC0 dlcGame
+#29640 unkC4 nextScreen
+#29641 unkC8 titleText
+#29642 unkCC copyrightText
+#29643 unkD0 pressStartText
+
+== KlungosDLCMainMenu
+#29644 unk -
+#29645 unkC0 dlcGame
+#29646 unkC4 nextScreen
+#29647 unkC8 titleText
+#29648 unkCC acceptText
+#29649 unkD0 levelsButton
+#29650 unkD4 creditsButton
+#29651 unkD8 quitButton
+#29652 unkDC isClosing
+
+== KlungosDLCLevelMenu
+#29653 unkC0 dlcGame
+#29654 unkC4 nextScreen
+#29655 unkC8 titleText
+#29656 unkCC acceptText
+#29657 unkD0 backText
+#29658 unkD4 levelButtons
+#29659 unkF4 statusTexts
+#29660 unk114 skipsSelectionCue
+#29661 unk118 isClosing
+
+== KlungosDLCCredits
+#29662 unkC0 dlcGame
+#29663 unkC4 nextScreen
+#29664 unkC8 scrollSpeed
+#29665 unkCC creditsWindow
+#29666 unkD0 creditsScroll
+#29667 unkD4 crashOverlay
+#29668 unkD8 assertionOverlay
+#29669 unkDC theEndText
+#29670 unkE0 titleText
+#29671 unkE4 creditsTexts
+#29672 unk124 theEndWindow
+#29673 unk128 stepFrames
+#29674 unk130 overlayFrames
+#29675 unk134 fadeDelayFrames
+#29676 unk138 closeDelayFrames
+#29677 unk13C creditsStep
+
+== KlungosDLCLevelWon
+#29678 unkC0 dlcGame
+#29679 unkC4 hasReportedWin
+#29680 unkC8 congratulationsText
+
+== KlungosDLCGamePaused
+#29681 unkC0 dlcGame
+#29682 unkC4 -
+#29683 unkC5 canUnpause
+#29684 unkC8 pausedText1
+#29685 unkCC pausedText2
+
+== constants
+#29686 unk_82DA3170 kArcadeSpriteRects
+#29687 off_82D8F55C kArcadeLevelLayouts
+#29688 unk_82DA29E0 kDlcSpriteRects
+
+== the DLC machine's pads
+#29689 Class821214C0_PadSample KlungosDLCPadSample
+#29690 unk00 isConnected
+#29691 unk02 buttons
+#29692 unk04 leftTrigger
+#29693 unk05 rightTrigger
+#29694 unk06 leftStickX
+#29695 unk08 leftStickY
+#29696 unk0A rightStickX
+#29697 unk0C rightStickY
+#29698 Class821214C0_Pad KlungosDLCPad
+#29699 unk00 padIndex
+#29700 unk04 currentSample
+#29701 unk12 previousSample
+#29702 Class821214C0 KlungosDLCBase
+#29703 unk04 pads
+
+== the DLC machine's sprite
+#29704 Class821214D8_Vertex KlungosDLCSpriteVertex
+#29705 Class821214D8 KlungosDLCSprite
+#29706 unk04 transform
+#29707 unk44 transformChanged
+#29708 unk48 texture
+#29709 unk4C vertices
+#29710 unkAC textureRect
+#29711 unkBC isVisible
+#29712 unkBD -
+#29713 unkC0 rotationAngle
+#29714 unkC4 scaleX
+#29715 unkC8 scaleY
+#29716 unkCC x
+#29717 unkD0 y
+#29718 unkD4 pivotX
+#29719 unkD8 pivotY
+#29720 unkDC colour
+#29721 unkEC parent
+#29722 unkF0 children
+
+== the DLC machine's renderer
+#29723 Class82121B48 KlungosDLCRenderer
+#29724 unk04 projection
+#29725 unk44 renderDevice
+#29726 unk48 vertexShader
+#29727 unk4C pixelShader
+#29728 unk50 vertexDeclaration
+#29729 unk54 savedBlendEnable
+#29730 unk58 savedSrcBlend
+#29731 unk5C savedDestBlend
+#29732 unk60 savedCullMode
+#29733 unk64 savedHalfPixelOffset
+#29734 unk68 savedMagFilter
+#29735 unk6C savedVertexShader
+#29736 unk70 savedPixelShader
+#29737 unk74 savedDeclaration
+
+== an enemy blob
+#29738 Class82121B4C KlungosDLCBlob
+#29739 unk108 isShotproof
+#29740 unk10C hitFramesLeft
+#29741 unk110 dlcGame
+#29742 unk114 -
+#29743 unk118 fallSpeed
+#29744 unk11C growSpeed
+#29745 unk120 gravity
+#29746 unk124 fallDirection
+#29747 unk128 hitRects
+#29748 unk158 frameRects
+#29749 unk188 frameSequence
+#29750 unk1A0 sequenceStep
+#29751 unk1A4 sequenceLength
+#29752 unk1A8 stepTicks
+#29753 unk1AC ticksPerStep
+#29754 unk1B0 isFromBoss
+#29755 unk1B4 halfWidth
+#29756 unk1B8 halfHeight
+#29757 unk1BC isUpsideDown
+
+== the boss's health bar
+#29758 Class82121B58 KlungosDLCHealthBar
+#29759 unk108 fillSprite
+#29760 unk10C fillRect
+#29761 unk11C fillFraction
+
+== the boss
+#29762 Class82121B64 KlungosDLCBoss
+#29763 unk108 defeatState
+#29764 unk10C fallSpeed
+#29765 unk110 gravity
+#29766 unk114 spinAngle // counts frames while it holds
+#29767 unk118 spinSpeed
+#29768 unk124 opacity
+#29769 unk128 fadeInSpeed
+#29770 unk12C dlcGame
+#29771 unk130 hitsTaken
+#29772 unk134 hitsToDefeat
+#29773 unk138 bobLimits
+#29774 unk140 bobPhase
+#29775 unk144 bobPhaseSpeed
+#29776 unk148 bobLimitSpeed
+#29777 unk14C dropDirection
+#29778 unk150 dropKind
+#29779 unk154 dropTiming
+#29780 unk158 targetBobLimits
+#29781 unk160 framesSinceDrop
+#29782 unk164 framesToNextDrop
+#29783 unk168 fewestDropFrames
+#29784 unk16C mostDropFrames
+#29785 unk170 dropCount
+#29786 unk174 frameRects
+#29787 unk1A4 frameIndex
+#29788 unk1A8 frameCount
+#29789 unk1AC frameTicks
+#29790 unk1B0 ticksPerFrame
+#29791 unk1B4 hitHalfWidth
+#29792 unk1B8 hitHalfHeight
+
+== a shot
+#29793 Class82121B70 KlungosDLCShot
+#29794 unk108 dlcGame
+#29795 unk10C speed
+
+== a blob's burst
+#29796 Class82121B7C KlungosDLCBurst
+#29797 unk108 dlcGame
+#29798 unk10C framesLeft
+#29799 unk110 pieceCount
+#29800 unk114 pieceSpeed
+
+== a pickup
+#29801 Class82121BA4 KlungosDLCPickup
+#29802 unk108 averageSize
+#29803 unk10C pickupKind
+
+== the player's ship
+#29804 Class82121B98 KlungosDLCShip
+#29805 unk108 dlcGame
+#29806 unk10C flySpeed
+#29807 unk110 firstFrame
+#29808 unk114 animationFrame
+#29809 unk118 frameTicks
+#29810 unk11C ticksPerFrame
+#29811 unk120 halfFrameWidth
+#29812 unk124 state
+#29813 unk128 mode
+#29814 unk12C halfWidth
+#29815 unk130 halfHeight
+#29816 unk134 speedX
+#29817 unk138 speedY
+#29818 unk13C gravity
+#29819 unk140 deathSpeedY
+#29820 unk144 jumpSpeed
+#29821 unk148 stickSpeed
+#29822 unk14C -
+#29823 unk150 canJump
+#29824 unk154 loopIndex
+#29825 unk158 loopBossHits
+#29826 unk15C walkFrame
+#29827 unk160 walkFrameTicks
+#29828 unk164 walkDelayTicks
+#29829 unk168 walkDelay
+#29830 unk16C ticksPerWalkFrame
+#29831 unk170 walkFrameCount
+#29832 unk174 walkSpeed
+#29833 unk178 gravityDirection
+#29834 unk17C pilot
+#29835 unk180 pilotRectIndex
+
+== KlungosDLCLevel_Loop
+#29836 unk00 startX
+#29837 unk04 endX
+#29838 unk08 bossHitsToLeave
+
+== KlungosDLCLevel_Event
+#29839 unk00 x
+#29840 unk04 eventKind
+#29841 unk08 setting
+
+== KlungosDLCLevel
+#29842 unk00 dlcGame
+#29843 unk04 loops
+#29844 unk1C bossEvents
+#29845 unk34 decorations
+#29846 unk4C startColumn
+#29847 unk50 startRow
+#29848 unk54 width
+#29849 unk58 height
+#29850 unk5C columnCount
+#29851 unk60 rowCount
+#29852 unk64 tileWidth
+#29853 unk68 tileHeight
+#29854 unk6C tiles
+#29855 unk70 pickups
+#29856 unk88 blobs
+#29857 unkA0 bursts

@@ -1,0 +1,293 @@
+== multiplayer.cpp parameters
+#9045 unk place
+#9046 unk2 score
+#9047 unk isGone
+#9048 unk2 isHidden
+#9049 unk3 vanishes
+#9050 unk4 showsScore
+#9051 unk00 name
+#9052 unk40 dialog
+#9053 unk isTotals
+
+== NetObjectClass
+#9054 Struct82D99B5C_12E8_10C NetObjectClass
+#9055 unk00 name
+#9056 unk1C classId
+#9057 unk1E maxObjects
+#9058 unk20 idBits
+#9059 unk24 makeFields
+#9060 unk28 makeRemote
+#9061 unk2C destroy
+#9062 unk30 fieldDescs
+#9063 unk34 handsOverObjects
+#9064 Class82165130 PartyMessage
+
+== Small structures
+#9065 unk04 key
+#9066 unk08 kind
+#9067 unk00 isAllowed
+#9068 unk04 refusal
+#9069 unk00 handoverPriority
+#9070 unk00 duration
+#9071 unk04 refreezeDelay
+#9072 unk00 isSet
+#9073 unk04 blockIndex
+#9074 unk08 duration
+#9075 unk0C refreezeDelay
+#9076 Struct821639B0 RemoteObjectParams
+#9077 unk04 key
+#9078 unk0C machine
+#9079 unk10 fieldStates
+
+== MultiplayerObject
+#9080 unk08 party
+#9081 unk0C key
+#9082 unk14 keepsId
+#9083 unk18 fieldScope
+#9084 unk24 fields
+#9085 unk28 objectClass
+#9086 unk2C createAcked
+#9087 unk50 ownership
+#9088 unk54 askTime
+#9089 unk58 handedTime
+#9090 unk5C syncNumber
+// 1 once its create went out or came in, never read
+#9091 unk5D -
+#9092 unk5E tellsLinks
+#9093 unk60 createTime
+#9094 unk68 profile
+#9095 unk6C isLevelReady
+#9096 unk6D areObjectsSent
+#9097 unk6E hasSentResults
+#9098 unk6F ownerChanged
+#9099 unk70 playerValue
+#9100 unk74 aiNumber
+#9101 unk78 linkedObject
+#9102 unk7C sawLobby
+#9103 unk80 entityObject
+#9104 unk84 level
+#9105 unk88 colour
+#9106 unk8C side
+// a player's: its vehicle is a custom one; a level game's: its stats are being sent
+#9107 unk90 -
+#9108 unk91 goesBackwards
+#9109 unk92 hasNoRide
+#9110 unkB4 wasTimeoutChecked
+#9111 unkF8 isResetting
+#9112 unkF9 hasSignalledWarp
+#9113 unk108 lastTouchTime
+#9114 unk180 pendingState
+#9115 unk1AC player
+#9116 unk1B0 actorFlags
+#9117 unk1B4 isFrozen
+#9118 unk1B8 freeze
+#9119 unk1C8 escapedBackground
+#9120 unk1C9 hasBlocks
+#9121 unk1CC blocks
+#9122 unk1E4 vehicleFlags
+#9123 unk1E6 creditsKiller
+#9124 unk1E8 lastDamageTime
+#9125 unk1F0 lastAttacker
+#9126 unk1F4 keptInRegion
+#9127 unk1F8 region
+#9128 unk1FC outsideDamage
+#9129 unk200 damageInterval
+#9130 unk208 outsideTime
+#9131 unk210 wasInRegion
+#9132 unk211 isOutOrWrecked
+#9133 unk212 wrecksDestroyed
+#9134 unk213 mustWreck
+#9135 unk214 wasWrecked
+#9136 unk215 countsLives
+#9137 unk218 startLives
+#9138 unk21C livesLeft
+#9139 unk220 hasLivesBadge
+#9140 unk00 playerFreeze
+#9141 unk01 vehicleFreeze
+
+== NetFieldValue
+#9142 unk04 kind
+#9143 unk08 contents
+#9144 unk0C byteCount
+#9145 unk asHtml
+
+== NetFieldDesc
+#9146 unk04 defaultValue
+#9147 unk14 scopeKind
+#9148 unk18 index
+#9149 unk1C ownerKind
+#9150 unk20 bypassesDirtyList
+#9151 unk24 parent
+#9152 unk28 next
+#9153 unk2C blockDescs
+#9154 unk30 hasFixedPeriod
+#9155 unk34 period
+#9156 unk38 name
+#9157 unk54 -
+#9158 unk55 leftOutOfCreate
+#9159 unk56 isAdded
+#9160 unk58 minByte
+#9161 unk59 maxByte
+#9162 unk5C minWord
+#9163 unk60 maxWord
+
+== NetFieldPeerValues
+#9164 unk04 kind
+#9165 unk08 contents
+#9166 unk48 byteCount
+
+== Owner sides
+#9167 Class821633C4 NetFieldPeersSource
+#9168 unk04 machine
+#9169 unk08 lastSync
+#9170 Class8216343C NetFieldOwnerValuesSource
+#9171 unk04 machine
+#9172 unk08 lastSync
+#9173 unk04 pendingPeers
+#9174 unk06 syncNumbers
+#9175 unk18 updateCounts
+#9176 Class82163568 NetFieldPeersWithValues
+#9177 unk58 peerValues
+#9178 unk04 syncNumbers
+#9179 unk14 peerValues
+#9180 unk party
+#9181 unk party
+#9182 unk04 referenceCount
+
+== NetFieldState
+#9183 Class821634D8 NetFieldState
+#9184 unk04 party
+#9185 unk08 sourceField
+#9186 unk0C fieldValue
+#9187 unk1C desc
+#9188 unk20 peer
+
+== NetVarMsg_c
+#9189 unk asHtml
+#9190 unk50 desc
+#9191 unk54 netField
+#9192 unk58 fieldValue
+#9193 unk68 scope
+#9194 unk74 syncNumber
+#9195 unk78 targetPeer
+
+== FWNetObjSpamMessage
+#9196 unk00 key
+#9197 unk08 fieldIndex
+#9198 unk0C fieldValue
+#9199 unk1C bitCount
+#9200 unk asHtml
+#9201 unk50 updates
+#9202 unk450 objectCount
+#9203 unk454 lastClass
+#9204 unk458 lastMachine
+#9205 unk45C link
+#9206 unk460 hasUpdates
+#9207 unk464 stream
+#9208 unk47C byteCount
+#9209 unk00 peerId
+#9210 unk04 message
+#9211 unk2 includesAll
+
+== NetFieldOwnerValues, NetFieldDirect
+#9212 unk04 pendingPeers
+#9213 unk06 syncNumbers
+#9214 unk18 peerValues
+#9215 unk64 sentValues
+#9216 unk04 machine
+#9217 unk08 isPending
+#9218 unk09 syncNumber
+#9219 unk0C sentValue
+
+== NetFieldBlockDesc
+#9220 unk04 scopeKind
+#9221 unk08 fieldCount
+#9222 unk0C capacity
+#9223 unk10 fields
+#9224 unk14 clearsPeerStates
+#9225 unk18 name
+
+== NetFieldBlock
+#9226 unk04 scope
+#9227 unk08 fields
+#9228 unk0C party
+#9229 unk10 descs
+#9230 unk14 updateWaits
+#9231 unk54 skippedUpdates
+#9232 unk94 peersGetUpdates
+#9233 unkA4 owner
+#9234 unkA8 ownerPeer
+#9235 unkAC ownerKey
+#9236 Class82116634 NetObjectFields
+#9237 unkB0 object
+
+== NetField
+#9238 unk04 current
+#9239 unk14 scope
+#9240 unk18 desc
+#9241 unk1C block
+#9242 unk20 owner
+#9243 unk24 checksDefaultOnly
+#9244 unk25 -
+#9245 unk28 party
+#9246 unk2C skipsDirtyPass
+#9247 unk2D -
+#9248 unk30 nextDirty
+#9249 unk34 previousDirty
+#9250 unk3C watcher
+#9251 Struct82357230_Side PackedNetField
+#9252 unk3C watcher
+#9253 unk3C watcher
+#9254 unk40 watchedField
+#9255 unk3C watcher
+#9256 unk40 watchedField
+#9257 unk3C watcher
+#9258 unk40 watchedField
+
+== LevelGameObject, LobbyNetObject
+#9259 Struct823D4E10 StatsUpload
+#9260 Class82122170 LevelGameObject
+#9261 unk68 gameLevel
+#9262 unk78 deferTime
+#9263 unk80 lastUpsellTime
+#9264 unk88 isHostReady
+#9265 unk94 statsUploads
+#9266 Class82116168 LobbyNetObject
+#9267 unk68 -
+#9268 unk6C lastState
+
+== PlayerNetFields
+#9269 Class82116D80 PlayerNetFields
+#9270 unkB4 xuid
+#9271 unkEC gamerTag
+#9272 unk124 userIndex
+#9273 unk15C hasHeadset
+#9274 unk194 isPrivateSlot
+#9275 unk1CC isAi
+#9276 unk204 hasGamercard
+#9277 unk23C isGuest
+#9278 unkB4_ xuidField
+#9279 unkEC_ gamerTagField
+#9280 unk124_ userIndexField
+#9281 unk15C_ headsetField
+#9282 unk194_ privateSlotField
+#9283 unk1CC_ aiField
+#9284 unk204_ gamercardField
+#9285 unk23C_ guestField
+
+== PartyNetObjects
+#9286 Class821647C8 PlayerNetObject
+#9287 Struct82D99B5C_12E8 PartyNetObjects
+#9288 unk04 objects
+#9289 unk24 objectsByClass
+#9290 unk3C localObjects
+#9291 unk5C localObjectsByClass
+#9292 unk74 objectList
+#9293 unk90 settlingObjects
+#9294 unkAC objectsToDestroy
+#9295 unkCC stateSenders
+#9296 unkEC freeIds
+#9297 unk104 objectCount
+#9298 unk108 isDroppingMachine
+#9299 unk10C classes
+#9300 unk124 party

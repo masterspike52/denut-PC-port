@@ -1,0 +1,337 @@
+== Objective4
+#8266 unk80 countsInside
+#8267 unk84 region
+#8268 unk88 regionTexture
+#8269 unk8C entries
+#8270 unkA0 totals
+#8271 unkE0 pointsBySide
+#8272 unk120 targetCount
+#8273 unk124 pointlessCount
+#8274 unk128 failCount
+#8275 unk12C pointsEach
+#8276 unk130 needsSlow
+#8277 unk134 slowSpeed
+#8278 unk138 countsOnce
+#8279 unk13C objectsVanish
+#8280 unk140 objectIndicator
+#8281 unk144 regionIndicator
+#8282 unk148 glowsWhenCounted
+#8283 unk14C glowColour
+#8284 unk150 marksRegion
+#8285 unk154 countedEffect
+#8286 unk174 dialogDistance
+#8287 unk178 dialog
+#8288 unk17C wasDialogPlayed
+#8289 unk180 side
+#8290 unk184 tintsAvatar
+#8291 unk185 tintsObjects
+#8292 unk186 sideOnly
+#8293 unk187 creatorOnly
+#8294 unk188 usesSideState
+#8295 unk189 objectsReturn
+#8296 unk00 count
+#8297 unk04 points
+
+== Objective5
+#8298 unk80 targetCount
+#8299 unk84 countedFlag
+#8300 unk88 pointsPerCount
+#8301 unk8C counts
+
+== Objective6
+#8302 unk80 objects
+#8303 unk84 pointsEach
+#8304 unk88 targetCount
+#8305 unk8C objectIndicator
+#8306 unk90 goneCount
+#8307 unk94 score
+#8308 unk98 showsPoints
+
+== Objective7
+#8309 unk00 object
+#8310 unk04 startHeight
+#8311 unk80 firstObjects
+#8312 unk94 secondObjects
+#8313 unkA8 targetHeight
+#8314 unkAC highest
+#8315 unkB0 objectIndicator
+
+== Objective8
+#8316 unk80 blocks
+#8317 unk84 vehicleAsset
+#8318 unk88 pointsEach
+#8319 unk8C blockIndicator
+#8320 unk90 attachedCount
+#8321 unk94 blockCount
+
+== Objective9
+#8322 unk80 objects
+#8323 unk84 pointsEach
+#8324 unk88 objectIndicator
+#8325 unk8C stateCount
+#8326 unk90 targetCount
+#8327 unk94 score
+#8328 unk98 countsStateZero
+#8329 unk9C passesWhenDone
+#8330 unkA0 keepsObjects
+
+== Objective10
+#8331 unk80 blockAsset
+#8332 unk84 blockCount
+#8333 unk88 targetCount
+#8334 unk8C pointsPerBlock
+
+== Objective11
+#8335 unk00 object
+#8336 unk04 isMarked
+#8337 unk80 objects
+#8338 unk84 secondObjects
+#8339 unk88 downHealth
+#8340 unk8C passesWhenDone
+#8341 unk90 objectIndicator
+#8342 unk94 badgeTexture
+#8343 unk98 -
+#8344 unk9C healthLeft
+
+== Objective12
+#8345 unk80 needsFast
+#8346 unk84 passesWhenDone
+#8347 unk88 endsAtOnce
+#8348 unk8C speedLimit
+#8349 unk90 players
+#8350 unk00 metFirstHalf
+#8351 unk04 followsRide
+#8352 unk08 timeAtSpeed
+#8353 unk10 ridePosition
+
+== Objective13
+#8354 unk80 exemptsPlayers
+#8355 unk84 exemptsOthers
+#8356 unk88 wasInRide
+
+== Objective14
+#8357 unk80 objects
+
+== Objective15
+#8358 unk80 dialogId
+#8359 unk84 dialog
+#8360 unk88 endResult
+#8361 unk8C delay
+#8362 unk90 isOver
+#8363 unk94 result
+
+== Objective16
+#8364 unk80 elementGroups
+#8365 unk84 addsGroups
+#8366 unk88 isPass
+#8367 unk8C undoesAtEnd
+
+== Objective17
+#8368 unk80 wasOutOfRide
+
+== Objective18
+#8369 unk80 -
+#8370 unk84 -
+#8371 unk88 -
+#8372 unk8C -
+#8373 unk90 objectType
+#8374 unk94 -
+#8375 unk98 isPass
+
+== Objective19
+#8376 unk80 targetTime
+#8377 unk84 targetDistance
+#8378 unk88 passesWhenDone
+#8379 unk8C timesAndDistances
+
+== Objective20
+#8380 unk80 condition
+#8381 unk9C objectIndicator
+#8382 unk98 queuedCondition
+
+== Objective21
+#8383 unk80 elementGroups
+#8384 unk84 resetsGroups
+#8385 unk88 holdsWorldGroups
+#8386 unk90 holdsTransition
+#8387 unk94 wasGameSetUp
+#8388 unk98 isCountdownDone
+#8389 unk9C wasCountdownShown
+#8390 unkA0 wasDialogQueued
+#8391 unkA4 dialogId
+#8392 unkA8 dialog
+
+== Objective22
+#8393 unk80 region
+#8394 unk84 regionIndicator
+#8395 unk88 targetTotal
+#8396 unk8C regionTexture
+#8397 unk90 totals
+
+== Objective23
+#8398 unk00 vehicle
+#8399 unk04 isInRegion
+#8400 unk80 region
+#8401 unk84 regionTexture
+#8402 unk88 vehicles
+
+== Objective24Point
+#8403 unk00 position
+#8404 unk10 secondsToNext
+#8405 unk14 radiusScale
+#8406 unk18 nextPoint
+
+== Objective24Player
+#8407 unk00 effectSize
+#8408 unk10 lastScoreTime
+#8409 unk18 score
+#8410 unk1C isRideInRegion
+#8411 unk1D isInRegion
+#8412 unk20 effect
+#8413 unk24 secondsInRegion
+
+== Objective24
+#8414 unk80 region
+#8415 unk84 avatarRaise
+#8416 unk88 avatar
+#8417 unk8C regionIndicator
+#8418 unk90 avatarWidth
+#8419 unk94 regionRadius
+#8420 unk98 avatarHeight
+#8421 unk9C path
+#8422 unkB0 isPathFreed
+#8423 unkB1 isPathLooped
+#8424 unkB4 tickScores
+#8425 unkD4 tickSeconds
+#8426 unkD8 showsEffect
+#8427 unkDC targetScore
+#8428 unkE0 players
+#8429 unk260 hasDigitModels
+#8430 unk264 digitModels
+#8431 unk28C digitHeight
+#8432 unk290 digitScale
+#8433 unk294 digitSpacing
+#8434 unk298 pointLeftTime
+#8435 unk2A0 lastPoint
+
+== Objective25
+#8436 unk80 needsAtLeast
+#8437 unk84 targetScore
+#8438 unk88 isPass
+#8439 unk8C waitsWhileUnmet
+
+== Objective26
+#8440 unk80 objects
+#8441 unk84 endsOnCount
+#8442 unk88 endsAboveLimit
+#8443 unk8C countLimit
+#8444 unk90 pointsPerCount
+#8445 unk94 isPass
+#8446 unk98 onlyForcedInWait
+#8447 unk9C -
+#8448 unkA0 waitAfterCount
+#8449 unkA4 target
+#8450 unkAC followsTarget
+#8451 unkB0 waitsLeft
+#8452 unkB8 targetStopSpeed
+#8453 unkBC counts
+#8454 unkC4 lockedEntities
+
+== Objective27
+#8455 unk80 stopsTime
+
+== Objective28Lives
+#8456 unk00 count
+#8457 unk04 wasDestroyed
+
+== Objective28
+#8458 unk80 region
+#8459 unk84 avatar
+#8460 unk88 outsideDamage
+#8461 unk8C damageInterval
+#8462 unk90 startLives
+#8463 unk94 addsLives
+#8464 unk98 livesStep
+#8465 unk9C countsLives
+#8466 unk9D failsWithoutLives
+#8467 unk9E wrecksDestroyed
+#8468 unkA0 objects
+#8469 unkB4 healthIndicator
+#8470 unkB8 destroyedIndicator
+#8471 unkBC playerLives
+
+== Objective29
+#8472 unk80 pointsPerPenalty
+#8473 unk84 objects
+
+== Objective30
+#8474 unk80 objects
+#8475 unk84 targetCount
+#8476 unk88 holdsPlayer
+#8477 unk8C pointsEach
+#8478 unk90 score
+#8479 unk94 waitAfterFall
+#8480 unk98 waitLeft
+#8481 unk9C wasHit
+#8482 unkA0 downCount
+#8483 unkA4 lockedEntities
+
+== Objective31
+#8484 unk80 -
+
+== Objective32
+#8485 unk80 isSettled
+#8486 unk88 wasVehicleReset
+#8487 unk90 settledCount
+#8488 unk94 tookTransitionHold
+#8489 unk95 releasedHold
+#8490 unk98 gameLevel
+
+== Objective33
+#8491 unk00 object
+#8492 unk04 wasResetSent
+#8493 unk05 hasReset
+#8494 unk80 gameLevel
+#8495 unk84 objects
+#8496 unk98 startTime
+
+== Objective34
+#8497 unk00 entity
+#8498 unk10 position
+#8499 unk20 rotation
+#8500 unk80 gameLevel
+#8501 unk84 skipsDialogs
+#8502 unk88 freezesWorld
+#8503 unk90 startTime
+#8504 unk98 holdTime
+#8505 unkA0 objects
+
+== Objective35
+#8506 unk80 gameLevel
+#8507 unk84 score
+#8508 unk88 onlyForWinner
+#8509 unk8C givenScores
+
+== Objective36
+#8510 unk80 gravity
+#8511 unk84 savedGravity
+
+== Objective37
+#8512 unk80 objects
+#8513 unk84 -
+#8514 unk88 objectIndicator
+#8515 unk8C objectCount
+#8516 unk90 score
+
+== Objective38
+#8517 unk80 region
+#8518 unk84 stillTime
+#8519 unk88 wantsAvatar
+#8520 unk8C timesStill
+#8521 unkAC avatar
+
+== Objective39
+#8522 unk80 viewportAsset
+#8523 unk84 viewportCount
+#8524 unk88 timePerCount
+#8525 unk8C wasViewportShown

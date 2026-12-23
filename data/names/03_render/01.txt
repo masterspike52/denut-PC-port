@@ -1,0 +1,290 @@
+== BackgroundKindMessage
+#4571 unk04 replayKind
+
+== globals of background.cpp
+#4572 dword_82DC6354 g_magentaTexture
+#4573 dword_82DC6358 g_blackTexture
+#4574 dword_82DC635C g_whiteTexture
+
+#4575 Struct82E181F4_04_1140 WorldReverb
+#4576 Struct82E181F4_15B0_4730 TownsfolkSpots
+
+== BackgroundParams
+#4577 unk1C0 modelList
+#4578 unk1C4 boundsBelow
+#4579 unk1C8 boundsAbove
+#4580 unk1CC tint
+
+== BackgroundLinePoint
+#4581 unk00 position
+#4582 unk0C angles
+#4583 unk18 yaw
+#4584 unk1C length
+#4585 unk24 poleKind
+#4586 unk28 -
+#4587 unk2C radius
+
+== BackgroundLine
+#4588 unk00 pointCount
+#4589 unk04 pointsAddress
+
+== BackgroundLines
+#4590 unk00 lineCount
+#4591 unk04 linesAddress
+
+== BackgroundPatch
+#4592 unk00 itemModel
+#4593 unk08 low
+#4594 unk14 high
+#4595 unk20 itemSpacing
+#4596 unk28 -
+#4597 unk2C animationSpeed
+#4598 unk30 -
+#4599 unk34 jitter
+#4600 unk38 heightTexture
+#4601 unk3C minHeightScale
+#4602 unk40 maxHeightScale
+#4603 unk44 placementTextureName
+
+== globals of camera.cpp
+#4604 qword_82E1B450 g_viewMatrix
+#4605 qword_82E1B490 g_projectionMatrix
+#4606 qword_82E1B4D0 g_inverseViewMatrix
+#4607 unk_82E1B510 g_cameraForward
+#4608 dword_82E1B5F0 g_currentCamera
+#4609 unk_82E1B5F4 g_cameraFrustum
+#4610 unk_82E182B0 g_viewportFrustums
+#4611 dword_82E1B69C g_currentViewport
+#4612 flt_82E1B6B4 g_cameraFov
+#4613 flt_82E1B75C g_viewportLodScales
+#4614 unk_82E1B770 g_viewportEyes
+#4615 dword_82E1B6B8 g_displayAspectMode
+#4616 dword_82E1B6BC g_hasPixelProjection
+#4617 dword_82E1B6C0 g_viewIsStale
+#4618 dword_82E1B6C4 g_projectionIsStale
+#4619 dword_82E1B6C8 -
+#4620 dword_82E1B6CC g_viewportIsStale
+#4621 dword_82E1B6D0 -
+#4622 unk_82E1B7A0 g_viewportViews
+#4623 flt_82D99BF8 kAspectModeLenses
+#4624 dword_82DE97D4 s_ignoresCameraEffects
+
+== CameraEffectAsset
+#4625 unk00 kind
+#4626 unk04 offset
+#4627 unk08 decay
+#4628 unk0C nearDistance
+#4629 unk10 farDistance
+
+== Camera
+#4630 unk00 previous
+#4631 unk04 next
+#4632 unk08 priority
+#4633 unk0C -
+#4634 unk10 position
+#4635 unk20 velocity
+#4636 unk30 lookAt
+#4637 unk40 rotation
+#4638 unk50 pitch
+#4639 unk54 yaw
+#4640 unk58 roll
+#4641 unk60 focalLength
+#4642 unk64 nearPlane
+#4643 unk68 farPlane
+#4644 unk6C aspectMode
+#4645 unk70 depthOfField
+#4646 unkAC viewportAspect
+#4647 unkB0 projectionScale
+#4648 unkB4 viewportX
+#4649 unkB8 viewportY
+#4650 unkC4 minZ
+#4651 unkC8 maxZ
+
+== App_50_Entry
+#4652 unk04 layout
+#4653 unk08 viewportCount
+#4654 unk0C playerSlots
+#4655 unk14 appliedHold
+#4656 unk18 wantedHold
+#4657 unk1C showsSecondButtonMenu
+#4658 unk20 heldMenus
+#4659 unk30 sceneCloseTimers
+#4660 unk38 closesMessageBox
+#4661 unk48 world
+
+== App_50
+#4662 unk00 app
+#4663 unk04 entries
+
+== ViewportView
+#4664 unk00 projection
+#4665 unk40 view
+#4666 unk80 eye
+#4667 unk90 forward
+#4668 unkA0 isActive
+
+== Struct82E1B5F4
+#4669 unk00 points
+#4670 unk48 planes
+
+== CameraEffectLink
+#4671 unk00 previous
+#4672 unk04 next
+
+== CameraEffect
+#4673 unk08 nearDistance
+#4674 unk0C farDistance
+#4675 unk10 position
+#4676 unk20 minFalloff
+#4677 unk24 duration
+#4678 unk28 decay
+#4679 unk2C amplitude
+#4680 unk30 startOffset
+#4681 unk34 offset
+#4682 unk38 offsetSign
+#4683 unk3C time
+#4684 unk40 curve
+#4685 unk80 curveKeyCount
+#4686 unk84 state
+#4687 unk85 kind
+#4688 unk86 hasPosition
+#4689 unk87 changesThisStep
+
+== CameraModeEditor
+#4690 unk34 pitch
+#4691 unk38 yaw
+#4692 unk3C distance
+#4693 unk40 quarterIndex
+#4694 unk44 pitchIndex
+#4695 unk48 distanceIndex
+#4696 unk4C upAxis
+#4697 unk50 lastStickX
+#4698 unk54 lastStickY
+
+== CameraModeGamePose
+#4699 unk00 velocity
+#4700 unk10 wantedVelocity
+#4701 unk20 lookAt
+#4702 unk30 pitch
+#4703 unk34 yaw
+#4704 unk38 distance
+#4705 unk3C viewPitch
+#4706 unk40 viewYaw
+
+== CameraModeGameSettings
+#4707 unk00 distanceIds
+#4708 unk0C keepsBoxInView
+#4709 unk0D allowsFrontView
+#4710 unk0E allowsFreeView
+#4711 unk10 lookHeightShare
+#4712 unk14 looksAtBody
+#4713 unk18 followMode
+#4714 unk1C maxSpeed
+#4715 unk20 fullSpeedDistance
+#4716 unk24 followRate
+#4717 unk28 maxAcceleration
+#4718 unk2C verticalDamping
+#4719 unk30 turnRate
+#4720 unk34 wideGapTurnShare
+#4721 unk38 wideGap
+#4722 unk3C followYawRate
+#4723 unk40 viewYawRate
+#4724 unk44 viewYawTargetRate
+#4725 unk48 stickYawSpeed
+#4726 unk4C maxTurnRate
+#4727 unk50 faceTargetRate
+#4728 unk54 turnSpeedLow
+#4729 unk58 turnSpeedHigh
+#4730 unk5C turnShareLow
+#4731 unk60 turnShareHigh
+#4732 unk64 minBehindGap
+#4733 unk68 followsEitherEnd
+#4734 unk69 alwaysFollowsYaw
+#4735 unk6B turnsToStickAngle
+#4736 unk6C movePitchSpeedLow
+#4737 unk70 movePitchSpeedHigh
+#4738 unk74 movePitchShareLow
+#4739 unk78 movePitchShareHigh
+#4740 unk7C pitchShareSpeedLow
+#4741 unk80 pitchShareSpeedHigh
+#4742 unk84 pitchShareLow
+#4743 unk88 pitchShareHigh
+#4744 unk8C pitchRateSpeedLow
+#4745 unk90 pitchRateSpeedHigh
+#4746 unk94 pitchRateLow
+#4747 unk98 pitchRateHigh
+#4748 unk9C targetPitchShare
+#4749 unkA0 pitchHoldRate
+#4750 unkA4 upPitchShare
+#4751 unkA8 minViewPitchRate
+#4752 unkAC groundSlopeShare
+#4753 unkB0 addsStickPitch
+#4754 unkB4 heldViewAhead
+#4755 unkB8 oncomingViewShare
+#4756 unkBC oncomingPitch
+#4757 unkC4 oncomingDistance
+#4758 unkC8 turnDuration
+#4759 unkCC startsTurn
+#4760 unkD0 turnYaw
+
+== CameraModeGameParams
+#4761 unk9C settings
+
+== CameraModeGameTarget
+#4762 unk00 lookAt
+#4763 unk10 velocity
+#4764 unk20 angles
+#4765 unk30 turnRate
+#4766 unk40 unraisedLookAt
+#4767 unk50 middle
+#4768 unk60 lookAtRise
+#4769 unk64 radius
+#4770 unk68 height
+#4771 unk6C followYaw
+#4772 unk70 moveAngles
+#4773 unk7C speed
+#4774 unk80 horizontalSpeed
+#4775 unk90 aheadPoint
+#4776 unkA0 minDistance
+#4777 unkB0 framedPoint
+#4778 unkC0 groundEdge
+#4779 unkD4 overWaterPitch
+#4780 unkD8 entity
+
+== CameraModeGameSample
+#4781 unk00 hasGround
+#4782 unk04 height
+#4783 unk08 pitch
+#4784 unk10 position
+#4785 unk20 depth
+
+== CameraModeGameLimits
+#4786 unk00 maxPitch
+#4787 unk28 minPitch
+// true when the probe touches something at the point (util_822BEE50), although the comments say clear
+#4788 unk50 lookAtBlocked
+#4789 unk54 allPitchesBlocked
+#4790 unk58 bestReach
+#4791 unk5C bestPitch
+#4792 unk70 samples
+#4793 unk2B0 nextSample
+#4794 unk2B4 slopePitch
+#4795 unk2DC hasAllSamples
+#4796 unk2E0 lastLookHeight
+#4797 unk2E4 lastSampleHeight
+#4798 unk2E8 rowSpacing
+#4799 unk2F0 samplesMiddle
+#4800 unk300 atMaxPitch
+#4801 unk304 atMinPitch
+
+== CameraModeGameFlags
+#4802 unk00 distanceChanged
+#4803 unk04 modeChanged
+#4804 unk08 targetChanged
+#4805 unk0C frontViewChanged
+#4806 unk10 frontViewEnded
+#4807 unk14 wasReset
+#4808 unk18 wasHeld
+#4809 unk1C isResetting
+#4810 unk20 looksBehind
+#4811 unk24 keepsFollowYaw

@@ -1,0 +1,332 @@
+== entityMindPlayer_util_helper_824FB688
+#20831 unk giveBack
+#20832 unk2 forCheck
+
+== entityMindPlayer_util_824FAF08
+#20833 unk giveBack
+#20834 unk2 forCheck
+
+// the same bytes as VehicleBlockParams (sheet 04), so the same names
+== Struct824FA620_Asset
+#20835 unk88 ownId
+#20836 unk8C -
+#20837 unk98 kind
+#20838 unkA0 textKey
+#20839 unk120 hintDialog
+#20840 unk124 modelAsset
+#20841 unk12C cellsAsset
+#20842 unk130 paintColourName
+#20843 unk150 unlockFlagName
+#20844 unk19C propertyLevels
+#20845 unk228 className
+#20846 unk268 sub1Name
+#20847 unk2A8 sub2Name
+#20848 unk3AC firstButton
+#20849 unk3B0 secondButton
+
+== Struct82E19E4C_Count
+#20850 Struct82E19E4C_Count GarageBlockCounts
+#20851 unk00 total
+#20852 unk04 remaining
+#20853 unk08 checkRemaining
+
+== Struct82E19E4C_Entry
+#20854 Struct82E19E4C_Entry GarageBlock
+#20855 unk00 id
+#20856 unk04 asset
+#20857 unk08 model
+#20858 unk0C modelRadius
+#20859 unk10 modelCentre
+#20860 unk20 colour
+#20861 unk24 counts
+
+== GarageClassGrouping
+#20862 unk00 name
+#20863 unk40 textKey
+#20864 unk80 subGroupings
+#20865 unk84 hint
+
+== Struct82E19E60_Entry
+#20866 Struct82E19E60_Entry GarageBlockGroup
+#20867 unk00 grouping
+#20868 unk04 lockedCount
+
+== Struct82554410_Entry
+#20869 Struct82554410_Entry UnlockableBlockSet
+#20870 unk00 blockList
+#20871 unk04 flagName
+
+== ComponentInfoSetting
+#20872 unk00 textKey
+#20873 unk20 setting
+
+== Struct82554288_Entry
+#20874 unk00 block
+#20875 unk04 setting
+#20876 unk08 settings
+#20877 unk0C settingCount
+#20878 unk10 count
+#20879 unk14 price
+#20880 unk18 gameFlag
+#20881 unk1C hint
+
+== SponsorAnswer
+#20882 unk00 garage
+#20883 unk04 guestPad
+
+== globals of garage_paints_display.cpp
+#20884 dword_82E10694 g_garagePaintsListBaseClass
+#20885 dword_82E10698 g_garagePaintsListClass
+#20886 dword_82E1069C g_garagePaintsDisplayBaseClass
+#20887 dword_82E106A0 g_garagePaintsDisplayClass
+
+== GaragePaintsDisplay
+#20888 unkC0 coloursListTitle
+#20889 unkC4 coloursList
+#20890 unkC8 backButton
+#20891 unkCC displayState
+#20892 unkD0 nextStartFrame
+#20893 unkD4 nextEndFrame
+#20894 unkD8 nextGoesOut
+#20895 unkDC pickState
+#20896 unkE0 buttonDelay
+#20897 unkE4 garage
+#20898 unkE8 player
+#20899 unkEC focusedColour
+#20900 unkF0 foundFrames
+#20901 unkF4 frames
+
+== GaragePaintsDisplay_ListColours
+#20902 unk1C garage
+#20903 unk20 itemCount
+
+== GaragePaint
+#20904 unk00 textKey
+#20905 unk20 swatchImage
+#20906 unk24 colour
+
+== globals of garage_parts_display.cpp
+#20907 dword_82E106B4 g_garagePartsDisplayBaseClass
+#20908 dword_82E106B8 g_garagePartsDisplayClass
+
+== Queue
+#20909 unk3 -
+#20910 unk8 -
+
+== globals of garage_ui.cpp
+#20911 dword_82E106A4 g_garagePartsListEntriesBaseClass
+#20912 dword_82E106A8 g_garagePartsListEntriesClass
+#20913 dword_82E106AC g_garagePartsListClassesBaseClass
+#20914 dword_82E106B0 g_garagePartsListClassesClass
+#20915 dword_82E1A900 g_openBlueprintsDisplay
+
+== EditorDisplay_c_SetStatusDials
+#20916 unk power
+#20917 unk2 fuel
+#20918 unk3 ammo
+#20919 unk4 weight
+#20920 unk5 blockCount
+#20921 unk6 strength
+
+// XuiClassList_c is the class its handles are cast to
+#20922 Class821209F0 XuiClassList
+
+== GarageModeDisplay
+#20923 unkC0 modeText
+#20924 unkC4 leftIcon
+#20925 unkC8 rightIcon
+#20926 unkCC leftArrow
+#20927 unkD0 rightArrow
+#20928 unkD4 disconnectedWarningIcon
+#20929 unkD8 mode
+#20930 unkDC garage
+#20931 unkE0 iconAssets
+#20932 unk10C iconTextures
+
+== GarageModeDisplayState
+#20933 unk00 sceneIndex
+#20934 unk04 mode
+#20935 unk08 garage
+
+== GaragePreviewer
+#20936 unkC0 partNameText
+#20937 unkC4 partSizeText
+#20938 unkC8 partSettingText
+#20939 unkCC numLeftText
+#20940 unkD0 paintColourName
+#20941 unkD4 preview
+#20942 unkD8 assignIcon
+#20943 unkDC noneRemainingIcon
+#20944 unkE0 paintColourBack
+#20945 unkE4 modelAngles
+#20946 unkF0 modelCentre
+#20947 unk100 modelView
+#20948 unk104 block
+#20949 unk108 blockIndex
+
+== GaragePartsDisplay
+#20950 unkC0 classListTitle
+#20951 unkC4 sub1ListTitle
+#20952 unkC8 sub2ListTitle
+#20953 unkCC classList
+#20954 unkD0 sub1List
+#20955 unkD4 sub2List
+#20956 unkD8 backButton
+#20957 unkDC infoButton
+#20958 unkE0 leftButton
+#20959 unkE4 rightButton
+#20960 unkE8 leftButtonDPad
+#20961 unkEC rightButtonDPad
+#20962 unkF0 mainState
+#20963 unkF4 mainStartFrame
+#20964 unkF8 mainEndFrame
+#20965 unkFC mainGoesOut
+#20966 unk100 sub1State
+#20967 unk104 sub1StartFrame
+#20968 unk108 sub1EndFrame
+#20969 unk10C sub1GoesOut
+#20970 unk110 sub2State
+#20971 unk114 sub2StartFrame
+#20972 unk118 sub2EndFrame
+#20973 unk11C sub2GoesOut
+#20974 unk120 pageState
+#20975 unk124 pageStartFrame
+#20976 unk128 pageEndFrame
+#20977 unk12C pageGoesOut
+#20978 unk130 page
+#20979 unk134 buttonDelay
+#20980 unk138 garage
+#20981 unk13C player
+#20982 unk140 pickedBlock
+#20983 unk144 foundFrames
+#20984 unk148 frames
+#20985 unk1DC className
+#20986 unk21C sub1Name
+#20987 unk25C previewerFollows
+
+== GaragePartsDisplay_ListClasses
+#20988 unk1C garage
+#20989 unk20 player
+#20990 unk24 itemCount
+#20991 unk28 className
+#20992 unk2C sub1Name
+
+== GaragePartsDisplay_ListEntries
+#20993 unk1C garage
+#20994 unk20 player
+#20995 unk24 itemCount
+#20996 unk28 level
+#20997 unk2C className
+#20998 unk30 sub1Name
+
+== EditorDisplay
+#20999 unkC0 vehicleNameText
+#21000 unkC4 dialTitles
+#21001 unkDC dials
+
+== GarageDisplayParams
+#21002 unk00 garage
+#21003 unk04 player
+
+== GarageGuidesDisplay
+#21004 unkC0 backButton
+#21005 unkC4 guideButtons
+#21006 unkD8 optionsTitle
+#21007 unkDC buttonDelay
+#21008 unkE0 garage
+#21009 unkE4 player
+
+== GarageBlueprintsDisplay
+#21010 unkC0 optionsTitle
+#21011 unkC4 optionButtons
+#21012 unkD8 guidesTitle
+#21013 unkDC guideButtons
+#21014 unkF4 sharingTitle
+#21015 unkF8 outboxButton
+#21016 unkFC inboxButton
+#21017 unk100 backButton
+#21018 unk104 workshopButton
+#21019 unk108 buttonDelay
+#21020 unk10C garage
+#21021 unk110 player
+#21022 unk114 pickedBlueprint
+#21023 unk118 pickMode
+#21024 unk11C canSkipToWorkshop
+#21025 unk120 guidesEnabled
+#21026 unk124 isSearchingInbox
+#21027 unk126 saveName
+#21028 unk1CC friendNames
+#21029 unk1D0 friendXuids
+#21030 unk1D4 friendCount
+#21031 unk1D8 outboxCounted
+#21032 unk1D9 outboxCountSucceeded
+#21033 unk1DC pickedFriend
+#21034 unk1E0 isSending
+#21035 unk1E4 replacedOutboxEntry
+#21036 unk1E8 pickedInboxEntry
+#21037 unk1EC firstInboxEntry
+#21038 unk1F0 sendNameLength
+#21039 unk1F2 sendNameText
+#21040 unk1F8 verifyResponse
+#21041 unk1FC verifyResponseSize
+#21042 unk200 verifyOverlapped
+#21043 unk21C isVerifying
+#21044 unk220 sendName
+#21045 unk2A0 namePassed
+#21046 unk2A4 sentBlueprint
+#21047 unk2A8 sendState
+#21048 unk2AC sponsorWaitSceneId
+#21049 unk2B0 sponsorPromptSceneId
+#21050 unk2B4 saveCallbackDisplay
+#21051 unk2B8 saveFinished
+#21052 unk2BC saveSucceeded
+#21053 unk2C0 saveProgressSceneId
+
+== GarageModeName
+#21054 unk00 textKey
+#21055 unk28 leftIcon
+#21056 unk40 rightIcon
+
+== ListMoveData
+#21057 unk00 to
+#21058 unk04 from
+
+== globals of garage_update.cpp
+#21059 dword_82E101FC s_savedLightProbeSetting
+
+== GroupPair
+#21060 unk00 first
+#21061 unk04 second
+
+#21062 Struct8262D128_Params VehicleEditorParams
+
+== ChallengesParams
+#21063 unk00 fallbackBlueprints
+#21064 unk08 locText
+// its records go to the garage's 0xEC list, which GaragePaintsDisplay shows as GaragePaint
+#21065 unk10 paintSets
+#21066 unk14 blockSpawnEffect
+#21067 unk18 takeBackEffect
+#21068 unk1C showsBlockGoal
+#21069 unk20 blueprintSpawnEffect
+#21070 unk24 - // packed into slots' unk1DC, which nothing reads
+#21071 unk30 hints
+#21072 unk34 firstVisitDialog
+#21073 unk38 secondVisitDialog
+#21074 unk3C tutorials
+#21075 unk40 firstPageCutscenes
+#21076 unk54 secondPageCutscenes
+#21077 unk68 cues
+#21078 unk78 cueVolume
+
+== globals of load_vehicle_display.cpp
+#21079 dword_82E2929C g_sns2Blueprints
+#21080 dword_82E10764 g_ingameLoadVehicleDisplayBaseClass
+#21081 dword_82E10768 g_ingameLoadVehicleDisplayClass
+#21082 dword_82E1076C g_loadVehicleListCategoriesBaseClass
+#21083 dword_82E10770 g_loadVehicleListCategoriesClass
+#21084 dword_82E10774 g_loadVehicleListComponentsBaseClass
+#21085 dword_82E10778 g_loadVehicleListComponentsClass
+#21086 dword_82E1077C g_loadVehicleListVehiclesBaseClass
+#21087 dword_82E10780 g_loadVehicleListVehiclesClass
+#21088 dword_82E1A90C g_loadSaveFrame

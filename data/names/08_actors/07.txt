@@ -1,0 +1,294 @@
+== HavokWorldCinfo
+#15380 unk10 gravity
+#15381 unk28 -
+#15382 unk30 boxMin
+#15383 unk40 boxMax
+#15384 unk50 collisionTolerance
+#15385 unk5C maxLinearVelocity
+#15386 unk64 minStepTime
+#15387 unk94 castTolerance
+#15388 unk98 castMaxIterations
+#15389 unkA7 -
+#15390 unkAC -
+#15391 unkBC enableDeactivation
+#15392 unkBD simulationType
+#15393 unkBE enableSimulationIslands
+#15394 unkC0 -
+#15395 unkC4 -
+
+== HavokToiResources
+#15396 unk00 -
+#15397 unk04 -
+#15398 unk08 -
+#15399 unk0C -
+#15400 unk10 -
+#15401 unk14 -
+#15402 unk18 scratch
+#15403 unk1C scratchSize
+
+== HavokBroadPhaseBorder
+#15404 unk10 watchedWorld
+
+== HavokContactPoint, HavokContactPointProperties
+#15405 unk00 position
+#15406 unk10 normal
+#15407 unk00 solverData
+#15408 unk0C friction
+#15409 unk0D restitution
+#15410 unk0E maxImpulse
+
+== HavokContactPointAddedEvent
+#15411 unk00 bodyA
+#15412 unk04 bodyB
+#15413 unk08 type
+#15414 unk0C callbackBody
+#15415 unk10 contactPoint
+#15416 unk18 properties
+#15417 unk1C separatingSpeed
+#15418 unk20 isRejected
+#15419 unk24 constraint
+#15420 unk2C collisionOutput
+
+== HavokContactPointConfirmedEvent
+#15421 unk00 bodyA
+#15422 unk04 bodyB
+#15423 unk08 callbackBody
+#15424 unk0C contactPoint
+#15425 unk10 properties
+#15426 unk18 separatingSpeed
+#15427 unk1C type
+
+== HavokClosestCdPointCollector
+#15428 unk10 position
+#15429 unk20 normal
+#15430 unk30 castRoot
+#15431 unk34 castShapeKey
+#15432 unk38 hitRoot
+#15433 unk3C hitShapeKey
+
+== HavokVelocityAccumulator
+#15434 unk00 type
+#15435 unk01 isIdentity
+#15436 unk04 deactivationClass
+#15437 unk10 linearVelocity
+#15438 unk20 angularVelocity
+#15439 unk30 inverseInertiaAndMass
+#15440 unk40 centreOfMass
+#15441 unk50 rotation
+#15442 unk motionOffset
+
+== EntityAC8_118: a byte of flags each, named by the first flag in it
+#15443 unk00 flags0
+#15444 unk01 flags8
+#15445 unk02 flags16
+#15446 unk03 flags24
+#15447 unk04 flags32
+#15448 unk05 flags40
+#15449 unk06 flags48
+#15450 unk07 flags56
+#15451 unk08 flags64
+#15452 unk09 flags72
+#15453 unk0B flags88
+#15454 unk0C flags96
+
+== EntityAC8_4D0
+#15455 unk00 nextIndex
+#15456 unk04 isFull
+#15457 unk08 velocities
+
+== EntityAC8_States
+#15458 unk00 count
+#15459 unk04 states
+
+== GruntbotConstraint
+#15460 unk00 heldEntity
+#15461 unk04 holder
+#15462 unk08 target
+#15463 unk0C targetBlock
+#15464 unk10 isBreakable
+#15465 unk14 breakThreshold
+#15466 unk18 endBreakThreshold
+#15467 unk1C currentThreshold
+#15468 unk20 thresholdTime
+#15469 unk24 thresholdTimeLeft
+#15470 unk30 localPoint
+#15471 unk44 constraint
+#15472 unk48 breakableData
+#15473 unk4C isDone
+#15474 unk50 needsRemake
+#15475 unk54 unbreakableTime
+#15476 unk58 beam
+#15477 unk5C -
+
+== EntityAC8_460
+#15478 unk00 activeCount
+#15479 unk04 pointCount
+#15480 unk08 points
+#15481 unk0C hits
+#15482 unk20 defersRemovals
+#15483 unk24 deferredRemovals
+#15484 unk00 position
+#15485 unk0C isActive
+#15486 unk0E flags
+#15487 unk10 radiusScale
+#15488 unk14 modelEntry
+
+== EntityAC8_704
+#15489 unk04 isAtRest
+#15490 unk08 deathState
+#15491 unk10 constraint
+#15492 unk70 followedEntity
+#15493 unk80 followPoint
+#15494 unk90 action
+#15495 unk94 actionHoldCount
+#15496 unk98 deletesAction
+#15497 unkA0 positionSpring
+#15498 unkA4 springStrength
+#15499 unkB0 goalPosition
+#15500 unkC0 hasGoalPosition
+#15501 unkD0 rotationDashpot
+#15502 unkD4 turnStrength
+#15503 unkD8 turnDamping
+#15504 unkE0 goalRotation
+#15505 unkF0 hasGoalRotation
+#15506 unk100 throttle
+#15507 unk104 pitch
+#15508 unk108 yaw
+#15509 unk10C roll
+#15510 unk110 lift
+#15511 unk114 specospyParams
+#15512 unk324 specospyAction
+#15513 unk328 isPowered
+#15514 unk330 avoidsObstacles
+#15515 unk340 avoidPush
+#15516 unk350 avoidLift
+#15517 unk354 avoidPitch
+#15518 unk358 avoidTurn
+#15519 unk35C avoidStepsLeft
+#15520 unk360 hasSphere
+#15521 unk364 usesSphere
+#15522 unk368 sphereUseChanged
+#15523 unk370 sphereCentre
+#15524 unk380 sphereRadius
+#15525 unk384 modelShape
+#15526 unk388 sphereShape
+#15527 unk38C listShape
+#15528 unk390 playsImpactCallout
+#15529 unk394 impactCalloutDelay
+#15530 unk398 impactCalloutChance
+
+== EntityAC8_800
+#15531 unk00 phase
+#15532 unk04 playedSet
+#15533 unk08 wantedSet
+#15534 unk0C carryKind
+#15535 unk10 hideValue
+#15536 unk11 carryHideValue
+#15537 unk12 isHidden
+#15538 unk13 isCarryHidden
+#15539 unk14 holdCount
+#15540 unk15 heldByFlags
+#15541 unk16 heldByObject
+#15542 unk17 hidesForCarry
+#15543 unk18 fadesAfterStart
+#15544 unk19 dizzyAnimation
+#15545 unk5A usualCount
+#15546 unk5C usualIndex
+#15547 unk60 usualAnims
+#15548 unk84 disabledStart
+#15549 unk88 secondStart
+#15550 unk8C carryStart
+#15551 unk90 horizontalStart
+#15552 unk94 ledgeStart
+#15553 unk98 tightropeStart
+#15554 unk9C carryLoop
+#15555 unkA0 horizontalLoop
+#15556 unkA4 ledgeLoop
+#15557 unkA8 swimLoop
+#15558 unkAC walkIndex
+#15559 unkB0 wantedWalkIndex
+#15560 unkB4 walkCount
+#15561 unkB8 walkLoops
+#15562 unkCC secondEnd
+#15563 unkD0 carryEnd
+#15564 unkD4 ledgeEnd
+#15565 unk00 start
+#15566 unk04 loop
+#15567 unk08 end
+
+== EntityAC8_440
+#15568 unk00 angle
+#15569 unk04 animationName
+#15570 unk00 hitAnimationCount
+#15571 unk04 hitAnimations
+#15572 unk08 deathWallAction
+#15573 unk0C deathWallChance
+#15574 unk18 particleScale
+#15575 unk20 turnsToAttacker
+#15576 unk21 rousesWhenHit
+#15577 unk22 staysWhenDead
+#15578 unk24 throwScale
+#15579 unk28 usesBoxDirection
+
+== EntityAC8_6F8
+#15580 unk00 body
+#15581 unk04 entity
+#15582 unk08 world
+#15583 unk0C flags
+#15584 unk10 inverseTransform
+#15585 unk50 shape
+#15586 unk54 characterBody
+#15587 unk58 height
+#15588 unk5C radius
+#15589 unk60 stepHeight
+#15590 unk64 shapeMargin
+#15591 unk68 maxPushForce
+#15592 unk6C pushForceScale
+#15593 unk70 turn
+#15594 unk80 targetTurn
+#15595 unk90 offset
+#15596 unkA0 targetOffset
+#15597 unkB0 ground
+#15598 unk130 groundVelocity
+#15599 unk140 floorNormal
+#15600 unk150 stepPush
+#15601 unk160 decayingPush
+#15602 unk170 stepPusher
+#15603 unk174 decayingPusher
+#15604 unk178 pushDecay
+#15605 unk180 carry
+#15606 unk184 hasSteppedUp
+#15607 unk188 stepUpFrom
+#15608 unk18C slidesWithoutFloor
+#15609 unk190 airTime
+#15610 unk194 maxSlope
+#15611 unk198 trigger
+
+== EntityAC8_6F8_180
+#15612 unk00 holdPosition
+#15613 unk10 spring
+#15614 unk14 heldBody
+#15615 unk18 holdHeight
+#15616 unk1C holdDistance
+#15617 unk20 easeTimeLeft
+#15618 unk24 easeTime
+#15619 unk28 bobAngle
+#15620 unk2C beam
+#15621 unk30 flipStepsLeft
+#15622 unk34 turnDelay
+#15623 unk38 heldEntity
+#15624 unk3C letsGo
+#15625 unk3D -
+#15626 unk3E holdsBehind
+#15627 unk40 fullStrengthMass
+#15628 unk44 leastStrengthMass
+#15629 unk48 flags
+#15630 unk4C ontoVehicle
+#15631 unk50 heldRotation
+#15632 unk60 targetRotation
+#15633 unk70 vehicleRotation
+#15634 unk80 targetPosition
+#15635 unk90 vehiclePosition
+#15636 unkA0 vehicleOrigin
+#15637 unkB0 vehicleBodyPosition
+#15638 unkC0 ground

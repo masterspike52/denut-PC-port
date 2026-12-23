@@ -1,0 +1,291 @@
+== EntityStateSpinParams::Kind
+#13467 unk00 launchImpulse
+#13468 unk04 riseImpulse
+#13469 unk08 spinTime
+#13470 unk0C aimTime
+#13471 unk10 leadTime
+#13472 unk14 spinAcceleration
+#13473 unk18 -
+#13474 unk1C damageRow
+
+== EntityStateSpinParams
+#13475 unkA8 kinds
+#13476 unk274 spinSound
+#13477 unk278 launchSound
+
+== EntityStateDive
+#13478 unk60 endsOnPress
+#13479 unk64 diveButtons
+#13480 unk68 loopAnimation
+#13481 unk6C afterState
+#13482 unk70 activeFlag
+#13483 unk74 maxStickAmount
+#13484 unk78 targetYaw
+#13485 unk7C sinkSpeed
+#13486 unk80 holdsCarried
+#13487 unk84 resumesCarried
+#13488 unk88 callout
+#13489 unk8C calloutEffects
+#13490 unkF4 offFloorState
+#13491 unk100 interactions
+#13492 unk12C gravityScaleBefore
+
+== EntityStateDiveParams
+#13493 unkA8 loopAnimation
+#13494 unkE8 afterState
+#13495 unk128 activeFlag
+#13496 unk168 maxStickAmount
+#13497 unk16C accelerationScale
+#13498 unk170 sinkSpeed
+#13499 unk174 holdsCarried
+#13500 unk178 resumesCarried
+#13501 unk17C callout
+#13502 unk1BC endsOnPress
+#13503 unk1C0 diveButtons
+#13504 unk1C4 offFloorState
+#13505 unk204 offFloorIgnoresMovable
+#13506 unk208 offFloorIgnoresTarget
+#13507 unk20C interactions
+
+== EntityStateIntoWater
+#13508 unk60 afterState
+#13509 unk64 movingAfterState
+#13510 unk68 heldAfterState
+#13511 unk6C heldButtons
+#13512 unk70 activeFlag
+#13513 unk74 -
+#13514 unk78 pressWhileSinking
+#13515 unk7C offFloorState
+#13516 unk88 ceilingPressState
+#13517 unk90 deadState
+#13518 unk94 calloutEffects
+#13519 unkFC mediumBefore
+#13520 unk100 gravityScaleBefore
+#13521 unk104 speedScaleBefore
+
+== EntityStateIntoWaterParams
+#13522 unkA8 afterState
+#13523 unkE8 movingAfterState
+#13524 unk128 heldAfterState
+#13525 unk168 heldButtons
+#13526 unk16C callout
+#13527 unk1AC gravityScale
+#13528 unk1B0 speedScale
+#13529 unk1B4 shortFall
+#13530 unk1B8 longFall
+#13531 unk1BC shortFallSinkSpeed
+#13532 unk1C0 longFallSinkSpeed
+#13533 unk1C4 activeFlag
+#13534 unk204 -
+#13535 unk208 pressWhileSinking
+#13536 unk20C offFloorState
+#13537 unk24C offFloorIgnoresMovable
+#13538 unk250 offFloorIgnoresTarget
+#13539 unk254 ceilingPressState
+#13540 unk294 ceilingPressButtons
+#13541 unk298 deadState
+
+== EntityStateSwim
+#13542 unk60 releaseState
+#13543 unk64 pushState
+#13544 unk68 swimAnimation
+#13545 unk6C -
+#13546 unk70 releaseAnimationTime
+#13547 unk74 activeFlag
+#13548 unk78 steering
+#13549 unkB0 steeredSpeed
+#13550 unkB8 flagPressState
+#13551 unkC4 boltHeadState
+#13552 unkCC waterTopState
+#13553 unkD0 offFloorState
+#13554 unkDC interactions
+#13555 unk108 holdsCarried
+#13556 unk10C canRelease
+#13557 unk110 mediumBefore
+#13558 unk114 gravityScaleBefore
+
+== EntityStateSwimParams
+#13559 unkA8 swimAnimation
+#13560 unkE8 -
+#13561 unkEC releaseAnimationTime
+#13562 unkF0 releaseState
+#13563 unk130 pushState
+#13564 unk170 activeFlag
+#13565 unk1B0 offsetUp
+#13566 unk1B4 offsetForward
+#13567 unk1BC holdsCarried
+#13568 unk1C0 steering
+#13569 unk1C4 flagPressState
+#13570 unk248 boltHeadState
+#13571 unk288 boltHeadButtons
+#13572 unk28C offFloorState
+#13573 unk2CC offFloorIgnoresMovable
+#13574 unk2D0 offFloorIgnoresTarget
+#13575 unk2D4 waterTopState
+#13576 unk314 interactions
+
+== EntityStateSwimStill
+#13577 unk60 animationIndex
+#13578 unk64 animations
+#13579 unk78 interruptsAnimations
+#13580 unk7C swimState
+#13581 unk80 activeFlag
+#13582 unk84 holdsCarried
+#13583 unk88 steering
+#13584 unkC0 steeredSpeed
+#13585 unkC8 flagPressState
+#13586 unkD4 boltHeadState
+#13587 unkDC offFloorState
+#13588 unkE8 waterTopState
+#13589 unkEC interactions
+#13590 unk118 mediumBefore
+#13591 unk11C gravityScaleBefore
+
+== EntityStateSwimStillParams
+#13592 unkA8 swimState
+#13593 unkE8 activeFlag
+#13594 unk128 stickAnimations
+#13595 unk228 interruptsAnimations
+#13596 unk22C accelerationScale
+#13597 unk230 offsetUp
+#13598 unk234 turnScale
+#13599 unk238 holdsCarried
+#13600 unk23C steering
+#13601 unk240 flagPressState
+#13602 unk2C4 boltHeadState
+#13603 unk304 boltHeadButtons
+#13604 unk308 offFloorState
+#13605 unk348 offFloorIgnoresMovable
+#13606 unk34C offFloorIgnoresTarget
+#13607 unk350 waterTopState
+#13608 unk390 interactions
+
+== EntityStateSwimSurface::Band
+#13609 unk00 animation
+#13610 unk04 slowAnimationSpeed
+#13611 unk08 fastAnimationSpeed
+#13612 unk0C fastestSpeed
+
+== EntityStateSwimSurface
+#13613 unk60 stopState
+#13614 unk64 pushState
+#13615 unk68 maxStickAmount
+#13616 unk6C bandCount
+#13617 unk70 bandIndex
+#13618 unk74 bands
+#13619 unk94 stopsAtAnySpeed
+#13620 unk98 goesForward
+#13621 unk9C forwardStickAmount
+#13622 unkA0 activeFlag
+#13623 unkA4 leaveWaterState
+#13624 unkAC ceilingPressState
+#13625 unkB4 offFloorState
+#13626 unkC0 interactions
+#13627 unkEC mediumBefore
+#13628 unkF0 minVelocityYBefore
+#13629 unkF4 gravityScaleBefore
+
+== EntityStateSwimSurfaceParams::Band. As walking: unk44 is the slow speed and unk40 the fast one
+#13630 unk00 animation
+#13631 unk40 fastAnimationSpeed
+#13632 unk44 slowAnimationSpeed
+#13633 unk48 fastestSpeed
+
+== EntityStateSwimSurfaceParams
+#13634 unkA8 bands
+#13635 unk140 stopState
+#13636 unk180 pushState
+#13637 unk1C0 activeFlag
+#13638 unk200 gravityScale
+#13639 unk204 minVelocityY
+#13640 unk208 stopsAtAnySpeed
+#13641 unk20C hasStepAssist
+#13642 unk210 maxStickAmount
+#13643 unk214 goesForward
+#13644 unk218 forwardStickAmount
+#13645 unk21C bodyUp
+#13646 unk220 leaveWaterState
+#13647 unk260 leaveWaterButtons
+#13648 unk264 ceilingPressState
+#13649 unk2A4 ceilingPressButtons
+#13650 unk2A8 offFloorState
+#13651 unk2E8 offFloorIgnoresMovable
+#13652 unk2EC offFloorIgnoresTarget
+#13653 unk2F0 interactions
+
+== entityStateTreadWater_util
+#13654 unk64 life
+
+== EntityStateTreadWater
+#13655 unk60 moveState
+#13656 unk64 targetYaw
+#13657 unk68 activeFlag
+#13658 unk6C -
+#13659 unk70 turnState
+#13660 unk74 leaveWaterState
+#13661 unk7C ceilingPressState
+#13662 unk84 offFloorState
+#13663 unk90 interactions
+#13664 unkBC mediumBefore
+#13665 unkC0 gravityScaleBefore
+
+== EntityStateTreadWaterParams
+#13666 unkA8 moveState
+#13667 unkE8 gravityScale
+#13668 unkEC bodyUp
+#13669 unkF0 hasStepAssist
+#13670 unkF4 activeFlag
+#13671 unk134 -
+#13672 unk138 turnState
+#13673 unk178 leaveWaterState
+#13674 unk1B8 leaveWaterButtons
+#13675 unk1BC ceilingPressState
+#13676 unk1FC ceilingPressButtons
+#13677 unk200 offFloorState
+#13678 unk240 offFloorIgnoresMovable
+#13679 unk244 offFloorIgnoresTarget
+#13680 unk248 interactions
+
+== EntityStateWrenchIt
+#13681 unk60 afterState
+#13682 unk64 releaseButtons
+#13683 unk70 phase
+#13684 unk74 hasSteering
+#13685 unk78 steering
+#13686 unkB0 steeredSpeed
+#13687 unkB8 fallState
+#13688 unkBC stepDelay
+#13689 unkC0 playsFirstAnimation
+#13690 unkC4 firstAnimation
+#13691 unk104 secondAnimation
+#13692 unk144 boltHead
+#13693 unk148 turnsInSteps
+#13694 unk14C stickIsOut
+#13695 unk150 turnDirection
+#13696 unk154 startTurnedAngle
+#13697 unk158 startStickAngle
+#13698 unk15C lastStickAngle
+#13699 unk160 fullTurns
+#13700 unk168 holdsBoltHead
+#13701 unk16C ignoresStick
+#13702 unk170 isOver
+#13703 unk174 hasStandPosition
+#13704 unk180 standPosition
+#13705 unk190 standRotation
+#13706 unk1A0 lightning
+#13707 unk1A4 holdsCarried
+#13708 unk1A8 turnedAngle
+#13709 unk1AC targetAngle
+
+== EntityStateWrenchItParams
+#13710 unkA8 firstAnimation
+#13711 unkE8 secondAnimation
+#13712 unk128 afterState
+#13713 unk168 releaseButtons
+#13714 unk16C steering
+
+== EntityAC8_State
+#13715 unk00 name
+#13716 unk40 stateParams
+#13717 unk44 moveParams
+#13718 unk48 animationName

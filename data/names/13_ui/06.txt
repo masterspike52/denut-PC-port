@@ -1,0 +1,301 @@
+#27417 unk04 object
+#27418 unk14 textures
+#27419 unk20 brushes
+#27420 unk2C empOverlay
+#27421 unk30 noAmmoOverlay
+#27422 unk34 frozenOverlay
+#27423 unk38 empBrush
+#27424 unk3C noAmmoBrush
+#27425 unk40 frozenBrush
+#27426 unk50 overlays
+#27427 unkC0 buttonAssignments
+#27428 Struct82E181F4_15B0_4AB8 DialogManager
+// the objects World_UpdateSceneObjects and the scene passes go through
+#27429 Struct82E181F4_04_50C SceneListObject
+#27430 Struct8255B598 PauseScene
+#27431 unk190 childScene
+
+== XuiSetTextData
+#27432 unk00 itemIndex
+#27433 unk08 isItem
+#27434 unk0C text
+
+== XuiSetImageData
+#27435 unk00 itemIndex
+#27436 unk04 association
+#27437 unk08 isItem
+#27438 unk10 path
+#27439 unk14 -
+#27440 unk18 -
+
+== the game's own control classes
+#27441 dword_82E0BC38 g_messageBoxControlBaseClass
+#27442 dword_82E0BC3C g_messageBoxControlClass
+#27443 dword_82E0BC48 g_sliderBaseClass
+#27444 dword_82E0BC4C g_sliderClass
+#27445 dword_82E19A34 g_pressedButton
+#27446 unk -
+#27447 unk04 imageIndex
+#27448 unk10 path
+#27449 unk14 brush
+#27450 unk04 textIndex
+#27451 unk0C text
+
+== ButtonKey
+#27452 unk00 state
+#27453 unk04 isReleased
+#27454 unk08 isTaken
+#27455 unk0C pressTime
+
+== Button
+#27456 unk04 object
+#27457 unk08 keys
+#27458 unk208 pressKey
+#27459 unk210 canHold
+#27460 unk214 playsPress
+#27461 unk218 holdDelay
+#27462 unk21C framesFound
+#27463 unk220 frames
+#27464 unk23C user
+#27465 unk240 playerSlot
+#27466 unk244 playerSlotRead
+#27467 unk248 imagePaths
+#27468 unk254 acceptsAllInput
+#27469 unk258 unfocusedInput
+
+== SliderImage, SliderColumn and the slider
+#27470 unk00 asset
+#27471 unk08 assetId
+#27472 unk0C textureName
+#27473 unk4C isLoaded
+#27474 unk50 loadCount
+#27475 unk54 -
+#27476 unk00 text
+#27477 unk100 image
+#27478 unk04 object
+#27479 unk08 columns
+#27480 unk newFocus
+#27481 dword_82E0BC34 g_xuiClassListClass
+#27482 dword_82E0BC30 g_xuiClassListBaseClass
+
+== ListItemImage
+#27483 unk00 kind
+#27484 unk04 asset
+#27485 unk0C texture
+#27486 unk10 load
+#27487 unk14 context
+#27488 unk18 release
+#27489 unk1C assetId
+#27490 unk20 textureName
+#27491 unk60 isLoaded
+#27492 unk64 loadCount
+#27493 unk68 -
+
+== ListItemColumn
+#27494 unk00 text
+#27495 unk100 image
+#27496 unk104 colourStart
+#27497 unk108 textLength
+#27498 unk110 colour
+#27499 unk114 hasColour
+#27500 unk118 imageKind
+#27501 unk11C imageAssetId
+#27502 unk120 loadImage
+#27503 unk124 imageContext
+#27504 unk128 releaseImage
+
+== Class821209F0_Item
+#27505 Class821209F0_Item GameListItem
+#27506 unk00 list
+#27507 unk04 index
+#27508 unk08 columns
+#27509 unkBC0 isChecked
+#27510 unkBC4 isEnabled
+#27511 unkBC8 isFilled
+#27512 unkBCC userData
+
+== the item text and image messages
+#27513 unk00 itemIndex
+#27514 unk04 column
+#27515 unk08 isItem
+#27516 unk0C text
+#27517 unk20 runCount
+#27518 unk24 runs
+#27519 unk00 itemIndex
+#27520 unk04 column
+#27521 unk10 path
+#27522 unk index
+#27523 unk oldFocus
+#27524 unk newFocus
+#27525 unk04 object
+#27526 unk08 listItems
+#27527 unk0C blocksInput
+#27528 unk10 isInserting
+#27529 unk14 passesTriggers
+#27530 unk18 isMovingCurrent
+
+== texture packages
+#27531 unk00 kind
+#27532 unk04 nextOffset
+#27533 unk08 assetId
+#27534 unk00 kind
+#27535 unk04 assetId
+#27536 unk08 asset
+#27537 dword_82DA29B0 g_lastTexturePackage
+#27538 unk -
+
+== XuiClassInfo
+#27539 unk04 name
+#27540 unk08 baseName
+#27541 unk10 objectProc
+#27542 unk14 create
+#27543 unk18 destroy
+#27544 unk1C properties
+#27545 unk20 propertyCount
+
+== XuiPropDef
+#27546 unk00 flags
+#27547 unk04 id
+#27548 unk08 offset
+#27549 unk0C bit
+#27550 unk10 name
+#27551 unk14 type
+#27552 unk18 defaultValue
+#27553 unk1C customFunctions
+#27554 unk20 getter
+#27555 unk24 setter
+#27556 unk28 getDefinitions
+#27557 unk2C getValueCount
+
+#27558 unk2 onlyEnabled
+#27559 unk3 onlyShown
+#27560 unk kind
+#27561 unk00 index
+#27562 unk04 control
+#27563 unk00 scrollState
+#27564 unk10 maxScroll
+#27565 unk resourceBits
+#27566 unk prefix
+
+== XUIElementPropVal
+#27567 unk00 type
+#27568 unk04 pointer
+#27569 unk08 bytes
+#27570 unk freeIfUnused
+#27571 unk alpha
+#27572 unk2 red
+#27573 unk3 green
+#27574 unk4 blue
+
+== timelines
+#27575 unk00 name
+#27576 unk04 frame
+#27577 unk08 action
+#27578 unk0C target
+#27579 unk24 namedFrames
+#27580 unk34 length
+#27581 unk40 reachedFrame
+
+== movies
+#27582 unk00 width
+#27583 unk04 height
+#27584 unk0C duration
+#27585 unk20 flags
+
+== fonts
+#27586 unk01 file
+#27587 unk02 eastAsianFile
+#27588 unk03 eastAsianOffset
+#27589 unk04 scale
+#27590 unk08 eastAsianScale
+#27591 unk00 glyphTable
+#27592 unk0C height
+#27593 unk oldProtocol
+
+== XUI controls
+#27594 dword_82DA3480 g_xuiVisualClass
+#27595 dword_82DA8F6C g_xuiCanvasClass
+#27596 dword_82DA8F94 g_xuiGroupClass
+#27597 unk04 basePath
+#27598 unk08 visualPrefix
+#27599 unk00 object
+#27600 unk04 visualPrefix
+#27601 unk00 object
+#27602 unk04 lastFocus
+#27603 dword_82DA348C g_xuiControlClass
+#27604 dword_82DAA6F8 g_sharedPressedControl
+#27605 dword_82DAA6FC g_userPressedControls
+#27606 unk04 startFrame
+#27607 unk08 endFrame
+#27608 unk0C fallback
+#27609 dword_82DA8F68 g_xuiLabelClass
+#27610 dword_82DA8F78 g_xuiButtonClass
+#27611 dword_82DA8F7C g_xuiNavButtonClass
+#27612 dword_82DA8F80 g_xuiBackButtonClass
+#27613 dword_82DA8F84 g_xuiCheckboxClass
+#27614 dword_82DA8F88 g_xuiRadioButtonClass
+#27615 dword_82DA8F8C g_xuiRadioGroupClass
+#27616 unk04 pressKey
+#27617 unk04 pressPath
+#27618 unk08 flags
+#27619 unk0C sourceTransition
+#27620 unk10 destinationTransition
+#27621 unk04 flags
+#27622 unk08 pressKey
+#27623 unk00 object
+#27624 unk04 checkedButton
+#27625 unk08 nextTabIndex
+
+== XuiComboBoxData, XuiComboBoxListData and XuiComboBoxDropData
+#27626 dword_82DA8FB4 g_xuiComboBoxClass
+#27627 dword_82DA8FB8 g_xuiComboBoxListClass
+#27628 unk00 object
+#27629 unk04 valueElement
+#27630 unk08 dropElement
+#27631 unk0C listElement
+#27632 unk10 style
+#27633 unk14 listOffsetX
+#27634 unk18 listOffsetY
+#27635 unk1C maxVisibleItems
+#27636 unk20 screenWidth
+#27637 unk24 screenHeight
+#27638 unk28 listLayout
+#27639 unk2C itemAtDrop
+#27640 unk30 focusLeftFromList
+#27641 unk00 object
+#27642 unk04 comboBox
+#27643 unk00 x
+#27644 unk04 y
+#27645 unk08 width
+#27646 unk0C height
+#27647 unk10 isShown
+
+== the progress bar and slider
+#27648 dword_82DAA850 g_xuiSliderClass
+#27649 dword_82DAA854 g_xuiProgressBarClass
+#27650 unk04 body
+#27651 unk08 rangeMin
+#27652 unk0C rangeMax
+#27653 unk10 currentValue
+#27654 unk14 valueText
+#27655 unk00 object
+#27656 unk04 body
+#27657 unk08 scrollMin
+#27658 unk0C scrollMax
+#27659 unk10 rangeMin
+#27660 unk14 rangeMax
+#27661 unk18 currentValue
+#27662 unk1C step
+#27663 unk20 accelIncrement
+#27664 unk24 accelTime
+#27665 unk28 currentStep
+#27666 unk2C direction
+#27667 unk30 valueText
+#27668 unk48 flags
+
+== the message box
+#27669 dword_82DA8FC4 g_xuiMessageBoxClass
+#27670 unk00 object
+#27671 unk04 listener
+#27672 unk08 previousFocus
+#27673 unk0C focusUser

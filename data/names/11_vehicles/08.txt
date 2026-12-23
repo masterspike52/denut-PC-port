@@ -1,0 +1,241 @@
+== VehicleBlockTowbarParams
+#22334 unk3C0 magnetTurn
+#22335 unk3C4 magnetReach
+#22336 unk3C8 magnetRadius
+#22337 unk3CC joinedSound
+#22338 unk40C partSound
+#22339 unk44C joinSound
+
+== VehicleBlockTowbar
+#22340 unk480 magnetPointKind
+#22341 unk484 magnet
+#22342 unk488 buttonIsHeld
+#22343 unk48C -
+#22344 unk490 showsJoined
+#22345 unk494 joinedSoundDelay
+#22346 unk498 beam
+#22347 unk49C magnetTurn
+#22348 unk4A0 joinedSoundHandle
+#22349 unk4A4 joinedSound
+#22350 unk4E4 partSoundHandle
+#22351 unk4E8 partSound
+#22352 unk528 joinSoundHandle
+#22353 unk52C joinSound
+#22354 unk56C facesOwnTowbar
+#22355 unk570 facedPosition
+
+== VehicleBlockVacomaticParams
+#22356 unk3C0 takeInCallout
+#22357 unk400 blowOutCallout
+#22358 unk440 onSound
+#22359 unk480 secondOnSound
+#22360 unk4C0 blockedSound
+#22361 unk500 offSound
+#22362 unk540 blowOutSpeed
+#22363 unk544 -
+#22364 unk548 pullBoxSize
+#22365 unk554 takeInBoxSize
+#22366 unk560 freeBoxSize
+#22367 unk56C freeBoxDistance
+#22368 unk570 holdTime
+
+== VacomaticHeld
+#22369 unk00 entity
+#22370 unk04 timeLeft
+
+== VacomaticEffects
+#22371 unk00 effects
+#22372 unk68 isRunning
+
+== VehicleBlockVacomatic
+#22373 unk480 pullPhantom
+#22374 unk484 takeInPhantom
+#22375 unk488 freePhantom
+#22376 unk48C pullShape
+#22377 unk490 takeInShape
+#22378 unk494 freeShape
+#22379 unk498 takeInCallout
+#22380 unk49C blowOutCallout
+#22381 unk4A0 suckPointKind
+#22382 unk4A4 blowPointKind
+#22383 unk4B0 pullHalfSize
+#22384 unk4C0 takeInHalfSize
+#22385 unk4D0 freeHalfSize
+#22386 unk4E0 pullOffset
+#22387 unk4F0 takeInOffset
+#22388 unk500 freeOffset
+#22389 unk510 suckPosition
+#22390 unk520 blowPosition
+#22391 unk530 suckDirection
+#22392 unk540 blowDirection
+#22393 unk550 onSoundHandle
+#22394 unk554 onSound
+#22395 unk594 secondOnSoundHandle
+#22396 unk598 secondOnSound
+#22397 unk5D8 blockedSoundHandle
+#22398 unk5DC blockedSound
+#22399 unk61C offSoundHandle
+#22400 unk620 offSound
+#22401 unk660 blowOutSpeed
+#22402 unk664 -
+#22403 unk668 onRequests
+#22404 unk66C heldEntities
+#22405 unk670 holdTime
+#22406 unk674 wasBlocked
+#22407 unk678 isBlocked
+#22408 unk67C blockedVolume
+#22409 unk680 blowOutEffects
+
+== vehicle_block_weapons.cpp
+#22410 off_82D9F6C0 kWeaponBoneHook
+
+== VehicleBlockWeaponParams
+#22411 unk3C0 projectileAsset
+#22412 unk3C4 recoil
+#22413 unk3C8 minShotDelay
+#22414 unk3CC maxShotDelay
+#22415 unk3D0 ammoPerShot
+#22416 unk3D4 -
+#22417 unk3D8 disabledByEmp
+#22418 unk3DC findsTargets
+#22419 unk3E0 targetRange
+#22420 unk3E4 firesWhileHeld
+#22421 unk3E8 maxBurstTime
+#22422 unk3EC pitchOrigin
+#22423 unk3F8 minPitch
+#22424 unk3FC maxPitch
+#22425 unk400 yawSpeed
+#22426 unk404 pitchSpeed
+#22427 unk408 sounds
+#22428 unk548 weaponKind
+#22429 unk54C spinsWhileFiring
+#22430 unk550 spinAcceleration // the header's comments on 0x550 and 0x554 are swapped
+#22431 unk554 topSpinSpeed
+#22432 unk558 spinDeceleration
+#22433 unk55C spinsWithDriver
+#22434 unk560 drivenSpinAcceleration
+#22435 unk564 drivenTopSpinSpeed
+#22436 unk568 drivenSpinDeceleration
+#22437 unk56C fireAnimationHoldTime
+#22438 unk570 bonesAim
+#22439 unk574 shotHoldTime
+#22440 unk578 aiAngle // answers kBlockMsgWeaponGetAIParams
+#22441 unk57C aiRange
+#22442 unk580 firesAlongY
+#22443 unk584 -
+#22444 unk588 -
+#22445 unk58C fitsFireAnimation
+#22446 unk590 aimsByCrosshair
+#22447 unk594 keepsOwnState
+#22448 unk598 opensToFire
+#22449 unk59C shotRumble
+
+== VehicleBlockWeapon
+#22450 unk480 projectileAsset
+#22451 unk484 weaponKind
+#22452 unk488 recoil
+#22453 unk48C triggerIsHeld
+#22454 unk490 shotLeftToOther
+#22455 unk494 -
+#22456 unk498 disabledByEmp
+#22457 unk49C sounds
+#22458 unk5DC shotSoundHandle
+#22459 unk5E0 emptySoundHandle
+#22460 unk5E4 turnSoundHandle
+#22461 unk5E8 explosionSoundHandle
+#22462 unk5EC readySoundHandle
+#22463 unk5F0 emptySoundDelay
+#22464 unk5F4 turnSoundTimeLeft
+#22465 unk5F8 smoothedYawSpeed
+#22466 unk5FC smoothedPitchSpeed
+#22467 unk600 explosionPosition
+#22468 unk610 explosionSoundTimeLeft
+#22469 unk614 spinBone
+#22470 unk618 secondSpinBone
+#22471 unk61C spinSpeed
+#22472 unk620 spinAcceleration
+#22473 unk624 topSpinSpeed
+#22474 unk628 spinDeceleration
+#22475 unk630 spinAngle
+#22476 unk634 drivenSpinBone
+#22477 unk638 secondDrivenSpinBone
+#22478 unk63C drivenSpinSpeed
+#22479 unk640 drivenSpinAcceleration
+#22480 unk644 drivenTopSpinSpeed
+#22481 unk648 drivenSpinDeceleration
+#22482 unk64C drivenSpinAngle
+#22483 unk660 pitchBone
+#22484 unk664 secondPitchBone
+#22485 unk66C yawBone
+#22486 unk680 pitchOrigin
+#22487 unk698 ammoPerShot
+#22488 unk69C shotDelay
+#22489 unk6A0 minShotDelay
+#22490 unk6A4 maxShotDelay
+#22491 unk6A8 heldShotTimeLeft
+#22492 unk6AC heldShotTarget
+#22493 unk6B0 shotHoldTime
+#22494 unk6B4 heldProjectile
+#22495 unk6BC givesRecoil
+#22496 unk6C0 recoilImpulse
+#22497 unk6D0 recoilPoint
+#22498 unk6E0 targetRange
+#22499 unk6E4 target
+#22500 unk6EC firesWhileHeld
+#22501 unk6F0 maxBurstTime
+#22502 unk6F4 burstTime
+#22503 unk778 yawHook
+#22504 unk780 pitchHook
+#22505 unk788 lowPitchHook
+#22506 unk790 highPitchHook
+#22507 unk7A0 fireAnimationHoldTime
+#22508 unk7A4 fireAnimationTimeLeft
+#22509 unk7A8 firesAlongY
+#22510 unk7AC aiAngle
+#22511 unk7B0 aiRange
+#22512 unk7B4 fitsFireAnimation
+#22513 unk7B8 keepsOwnState
+#22514 unk7BC opensToFire
+#22515 unk7C0 aimsByCrosshair
+#22516 unk7C4 crosshairAimer
+#22517 unk7C8 hasCrosshairPoint
+#22518 unk7D0 crosshairPoint
+#22519 unk7E0 muzzlePosition
+#22520 unk7F0 muzzleDirection
+#22521 unk800 muzzleRotation
+#22522 unk810 lastMuzzlePosition
+#22523 unk820 lastMuzzleDirection
+#22524 unk830 lastMuzzleRotation
+#22525 unk840 muzzleVelocity
+#22526 unk850 hasMuzzle
+#22527 unk854 muzzleWasSought
+#22528 unk860 shotRumble
+
+== WheelFxSettings
+#22529 unk00 leastHit
+#22530 unk04 hardHit
+#22531 unk08 longestHit
+#22532 unk0C leastHitTime
+#22533 unk10 longestHitTime
+#22534 unk14 rollingSpeed
+#22535 unk18 fastRollingSpeed
+#22536 unk1C rollingDelay
+
+== WheelMarks
+#22537 unk00 makesSkid
+#22538 unk04 makesTrack
+
+== WheelQuadEvent
+#22539 unk74 lifetime
+
+== VehicleBlockWheelParams
+#22540 unk3C0 wheelEntry
+#22541 unk44C landingCue
+#22542 unk450 suspensionCue
+#22543 unk454 suspensionVolumeScale
+#22544 unk458 skidStartSlip
+#22545 unk45C fullSkidSlip
+#22546 unk460 trackQuadCount
+#22547 unk464 modelValues
+#22548 unk474 surfaceEffects
+#22549 unk488 landingRumble

@@ -1,0 +1,292 @@
+== Struct82D9F9A0
+#3670 Struct82D9F9A0 ProbeShape
+#3671 unk00 pointCount
+#3672 unk04 faceCount
+#3673 unk08 sphereCount
+#3674 unk0C volume
+#3675 unk10 points
+#3676 unk90 faces
+#3677 unk190 spheres
+== Class82115EA0_FaceParams
+#3678 Class82115EA0_FaceParams ProbeFaceParams
+#3679 unk00 flags
+#3680 unk04 -
+#3681 unk08 areaScale
+#3682 unk0C dragCoefficient
+#3683 unk10 airLift
+#3684 unk20 waterLift
+== Class82115EA0_Face
+#3685 Class82115EA0_Face ProbeFace
+#3686 unk00 flags
+#3687 unk02 pointCount
+#3688 unk04 pointIndices
+#3689 unk08 area
+#3690 unk0C dragCoefficient
+#3691 unk10 normal
+#3692 unk20 airLift
+#3693 unk30 waterLift
+== Class82115EA0_Point
+#3694 Class82115EA0_Point ProbeSphere
+#3695 unk00 centre
+#3696 unk10 radius
+#3697 unk14 volumeFraction
+#3698 unk18 -
+#3699 unk20 underwaterVolume
+#3700 unk24 -
+#3701 unk28 waterHeight
+#3702 unk2C waterDensity
+#3703 unk30 waterPlane
+#3704 unk40 waterPush
+#3705 unk50 worldCentre
+#3706 unk60 underwaterCentre
+== Class82115EA0_Link
+#3707 Class82115EA0_Link ProbeFaceLink
+#3708 unk00 neighbour
+#3709 unk02 neighbourFace
+#3710 unk04 sharedArea
+== Class82115EA0_Entry
+#3711 Class82115EA0_Entry RigidBodyProbeEntry
+#3712 unk00 -
+#3713 unk01 shapeKind
+#3714 unk02 id
+#3715 unk04 mass
+#3716 unk08 volume
+#3717 unk0C underwaterWeight
+#3718 unk10 position
+#3719 unk20 pointsCentre
+#3720 unk30 radii
+#3721 unk40 pointCount
+#3722 unk41 faceCount
+#3723 unk42 openFaceCount
+#3724 unk43 -
+#3725 unk44 sphereCount
+#3726 unk45 flags
+#3727 unk46 doneFlags
+#3728 unk48 waterFlags
+#3729 unk4A lastWaterFlags
+#3730 unk4C gridCell
+#3731 unk50 turnedPoints
+#3732 unkD0 faces
+#3733 unk250 spheres
+#3734 unk480 links
+#3735 unk4B0 -
+#3736 unk4B4 groupBit
+#3737 unk4C0 worldPosition
+#3738 unk4D0 worldCentre
+#3739 unk4E0 worldPoints
+== Class82115E60_Lists
+#3740 Class82115E60_Lists ProbeForceLists
+#3741 unk00 lists
+#3742 unk28 dampsSpin
+#3743 unk30 spinScale
+== Class82115E60_Impulse
+#3744 Class82115E60_Impulse ProbeImpulse
+#3745 unk00 id
+#3746 unk04 length
+#3747 unk08 flags
+#3748 unk10 point
+#3749 unk20 impulse
+== Class82115E60_Contact
+#3750 Class82115E60_Contact ProbeContact
+#3751 unk00 id
+#3752 unk04 dragCoefficient
+#3753 unk20 centre
+#3754 unk30 normal
+#3755 unk40 dryArea
+#3756 unk44 airDensity
+#3757 unk48 airSpeed
+#3758 unk4C airLiftDivisor
+#3759 unk50 airLift
+#3760 unk60 wetArea
+#3761 unk64 waterDensity
+#3762 unk68 waterSpeed
+#3763 unk6C waterLiftDivisor
+#3764 unk70 waterLift
+== the callbacks' types
+#3765 Class82115E60_Callback54 ProbeAirCallback
+#3766 Class82115E60_Callback58 ProbeWaterCallback
+== Class82115E60
+#3767 unk10 ownerWorld
+#3768 unk20 gridMin
+#3769 unk30 gridMax
+#3770 unk40 waterFlags
+#3771 unk44 usesFirstSphereOnly
+#3772 unk48 isEnabled
+#3773 unk4C -
+#3774 unk50 ignoresWaterPush
+#3775 unk54 airCallback
+#3776 unk58 waterCallback
+#3777 unk5C airDensity
+#3778 unk60 waterDensity
+#3779 unk70 -
+#3780 unk80 shapeEntries
+#3781 unk94 listenerCount
+#3782 unk98 listeners
+#3783 unkE0 spinScale
+#3784 unkF0 dampsSpin
+#3785 unkF4 totalVolume
+#3786 unkF8 underwaterVolume
+#3787 unkFC weightedUnderwaterVolume
+#3788 unk100 -
+#3789 unk104 -
+#3790 unk110 -
+#3791 unk120 nextGroup
+#3792 unk124 groupMask
+#3793 unk128 openFaceAreas
+#3794 unk140 waterFlagsById
+== Class82115EA0
+#3795 unk240 contacts
+#3796 unk254 buoyancyImpulses
+#3797 unk268 dragImpulses
+#3798 unk27C liftImpulses
+#3799 unk290 otherImpulses
+#3800 unk2A4 nextEntryFlags
+== Class82115E80
+#3801 Class82115E80 BoxBodyProbe
+#3802 unk240 contacts
+#3803 unk254 buoyancyImpulses
+#3804 unk268 dragImpulses
+#3805 unk27C liftImpulses
+#3806 unk290 otherImpulses
+#3807 unk2A4 verticalDamping
+#3808 unk2A8 underwaterSpinScale
+== Class82115EC0
+#3809 Class82115EC0 SphereBodyProbe
+#3810 unk240 buoyancyImpulses
+#3811 unk254 dragImpulses
+#3812 unk268 liftImpulses
+#3813 unk27C otherImpulses
+#3814 unk290 verticalDamping
+#3815 unk294 underwaterSpinScale
+== LevelWaterSheetChunk
+#3816 unk00 corners
+#3817 unk40 waterEntry
+== water_surface.cpp
+#3818 dword_82E294E0 g_skipsWaterShift
+#3819 unk -
+#3820 unk2 -
+== the model draws of world_effects.cpp
+// Adds draw flags 1 and 2; what they do isn't known.
+#3821 unk -
+#3822 unk -
+#3823 unk -
+== Class82113BD0's constructor
+#3824 unk scale
+== globals of world_effects.cpp
+#3825 dword_82DF0BF0 g_boundPerturbSecondTexture
+#3826 dword_82DF0BF4 g_boundPerturbTexture
+#3827 dword_82DF0BF8 g_perturbShadersBound
+#3828 unk_82E2B730 kNoLightColour
+#3829 unk_82D9AF00 g_unitQuadVertices
+#3830 unk_82D9AF70 g_groundQuadVertices
+== the functions of world_effects.cpp
+#3831 unk skipsFrameCopy
+#3832 unk2 duration
+#3833 unk2 duration
+#3834 unk2 duration
+#3835 unk2 duration
+#3836 unk endsWhenTold
+#3837 unk -
+#3838 unk -
+#3839 unk wallColour
+#3840 unk2 rimColour
+#3841 unk wallColour
+#3842 unk2 rimColour
+#3843 unk wallColour
+#3844 unk2 rimColour
+#3845 unk wallColour
+#3846 unk2 rimColour
+== Class820018F0's constructor
+#3847 unk4 nearDistance
+#3848 unk5 farDistance
+#3849 unk6 nearSize
+#3850 unk7 farSize
+#3851 unk8 endsWithEntity
+#3852 unk9 isLightened
+#3853 unk10 number
+== GenerateVertex
+#3854 unk00 packedPosition
+#3855 unk04 packedUv
+== Class82113A04's constructor
+#3856 unk leavesEntityShown
+== Class82113AE8::Point
+#3857 unk00 position
+#3858 unk10 target
+#3859 unk20 velocity
+== Class82113AE8::Strand
+#3860 unk00 points
+#3861 unk600 sideDrifts
+== Class82113AE8::Beam
+#3862 unk00 start
+#3863 unk10 leaveFrom
+#3864 unk20 leaveTo
+#3865 unk30 end
+#3866 unk40 hasEnd
+#3867 unk41 isShown
+#3868 unk42 isLaid
+#3869 unk50 strand
+== Class82113AE8::Drawn
+#3870 unk00 points
+#3871 unk200 sidePoints
+== Class82113AE8::Values
+#3872 unk00 bolts
+#3873 unkA20 firstBeam
+#3874 unkD80 secondBeam
+#3875 unk10E0 scroll
+#3876 unk10E4 sideStart
+#3877 unk10E8 drawsFirstBeam
+#3878 unk10EC drawsSecondBeam
+#3879 unk10F0 boltCount
+#3880 unk10F4 wasStepped
+== Class82113AE8
+#3881 unk50 start
+#3882 unk60 leaveDirection
+#3883 unk70 end
+#3884 unk80 fixedEnd
+#3885 unk90 defaultLeaveDirection
+#3886 unkA0 fromEntity
+#3887 unkA4 toEntity
+#3888 unkA8 scroll
+#3889 unkAC hasFixedEnd
+#3890 unkB0 colourKind
+#3891 unkC0 beams
+#3892 unk1020 beamTexture
+#3893 unk1024 boltTexture
+#3894 unk1028 followMode
+#3895 unk102C hasNoEntities
+#3896 unk102D mayStep
+#3897 unk102E isStopped
+#3898 unk1030 boltStrands
+#3899 unk2650 boltCount
+#3900 unk2654 lightHandle
+#3901 unk2658 lightFade
+#3902 unk2660 slotValues
+== Class82113BD0::Values
+#3903 unk00 fade
+#3904 unk04 scale
+#3905 unk08 secondFade
+== Class82113BD0
+#3906 unk50 fade
+#3907 unk54 elapsedTime
+#3908 unk58 duration
+#3909 unk5C scale
+#3910 unk60 secondFade
+#3911 unk64 isStopped
+#3912 unk65 isRising
+#3913 unk66 holdsValues
+#3914 unk67 secondFollowsFade
+#3915 unk68 slotValues
+== Class82113C00::Block
+#3916 unk00 x
+#3917 unk04 y
+#3918 unk08 width
+#3919 unk0C height
+#3920 unk10 uOffset
+#3921 unk14 vOffset
+#3922 unk18 timeLeft
+#3923 unk1C colour
+== Class82113C00::Line
+#3924 unk00 centre
+#3925 unk04 halfHeight
+#3926 unk08 uStart
+#3927 unk0C isThin

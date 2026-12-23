@@ -1,0 +1,349 @@
+== EntityAvatarJiggyFrameParams
+#17871 unk1C0 partModels
+#17872 unk1F0 usesModelNodes
+#17873 unk1F4 placePositions
+#17874 unk23C partFlagNames
+#17875 unk53C -
+#17876 unk540 -
+#17877 unk54C -
+#17878 unk550 -
+#17879 unk554 squareSpread
+#17880 unk558 squareTime
+#17881 unk55C -
+#17882 unk560 firstAppearCue
+#17883 unk564 secondAppearCue
+#17884 unk568 firstPlacedCue
+#17885 unk56C secondPlacedCue
+#17886 unk570 animation
+#17887 unk574 animationEvents
+
+== avatar_util_8221AA80
+#17888 unk keepsPath
+
+== Struct82204F20
+#17889 Struct82204F20 PathEnginePosition
+
+== EntityAvatarPitStopParams
+#17890 unk1C0 garageParams
+#17891 unk23C editorParams
+
+== PortalProximity
+#17892 unk04 canEnter
+#17893 unk08 actor
+
+== EntityAvatarPortal_Slot12
+#17894 unk localPlayers
+
+== EntityAvatarPortalParams
+#17895 unk1C0 level
+#17896 unk1C4 openingCutscene
+#17897 unk1C8 gameFlagName
+#17898 unk208 requiredJiggies
+#17899 unk210 indicatorName
+#17900 unk250 phantomSize
+#17901 unk25C isFrontOnly
+#17902 unk260 digitHeight
+#17903 unk264 fullContainerDialog
+#17904 unk268 openedDialog
+#17905 unk26C openingAndActCues
+
+== CollisionFxOverridesMessage
+#17906 unk0C contact
+#17907 unk10 answersOwn
+#17908 unk14 showsOwn
+#17909 unk18 answersOther
+#17910 unk1C showsOther
+
+== MoodReactionMessage
+#17911 unk04 reaction
+
+== AvatarProjectileClass
+#17912 unk34 enterState
+#17913 unk38 leaveState
+#17914 unk3C stepFlightBeforePhysics
+#17915 unk40 stepIdle
+#17916 unk44 stepLaunched
+#17917 unk48 stepFlight
+#17918 unk4C stepExploding
+#17919 unk50 stepTimedOut
+#17920 unk54 stepOver
+#17921 unk58 stepStateSix
+#17922 unk5C hitEntity
+
+== AvatarProjectile
+#17923 unkAC0 state
+#17924 unkAC4 firedFrom
+#17925 unkAC8 firingBlock
+#17926 unkAD0 muzzleInBody
+#17927 unkAE0 directionInBody
+#17928 unkAF0 launchOffset
+#17929 unkB00 launchPosition
+#17930 unkB30 flightVelocity
+#17931 unkB40 -
+#17932 unkB50 previousPosition
+#17933 unkB60 keepsPreviousPosition
+#17934 unkB64 hasExplosion
+#17935 unkB70 explosion
+#17936 unkC10 damage
+#17937 unkC14 explosionStartRadius
+#17938 unkC18 explosionEndRadius
+#17939 unkC1C explosionTime
+#17940 unkC20 damageScale
+#17941 unkC24 damageTableRow
+#17942 unkC30 hitPosition
+#17943 unkC40 contactFlags
+#17944 unkC44 flightSpeed
+#17945 unkC48 waterSpeed
+#17946 unkC4C flightTime
+#17947 unkC50 flightTimeLeft
+#17948 unkC54 holdsFlightTime
+#17949 unkC58 target
+#17950 unkC5C targetKinds
+#17951 unkC60 targetSearchFlags
+#17952 unkC64 shooterKind
+#17953 unkC68 shooter
+#17954 unkC6C ignoredEntities
+#17955 unkC84 isOrphaned
+#17956 unkC88 -
+#17957 unkC8C flightEffects
+#17958 unkCF4 ownerTimedOut
+#17959 unkCF8 ownerHit
+#17960 unkCFC hitVehicle
+#17961 unkD00 -
+#17962 unkD04 -
+#17963 unkD08 aimsAtLaunch
+#17964 unkD0C aimRange
+#17965 unkD10 fullAimAngleScale
+#17966 unkD14 aimAngle
+#17967 unkD20 ownerHitPosition
+#17968 unkD30 isInWater
+#17969 unkD34 splashSize
+#17970 unkD38 -
+#17971 unkD3C leavesTreeWhenIdle
+
+== AvatarProjectileParams
+#17972 unk1C0 explosionStartRadius
+#17973 unk1C4 explosionEndRadius
+#17974 unk1C8 explosionTime
+#17975 unk1CC damageRowName
+#17976 unk20C damageScale
+#17977 unk210 multiplayerDamageScale
+#17978 unk214 flightTime
+#17979 unk218 flightSpeed
+#17980 unk21C waterSpeed
+#17981 unk220 splashSize
+#17982 unk224 -
+#17983 unk240 firedFrom
+#17984 unk244 firingBlock
+#17985 unk248 usesNetObject
+#17986 unk24C -
+#17987 unk250 aimsAtLaunch
+#17988 unk254 aimRange
+#17989 unk258 fullAimAngleScale
+#17990 unk25C aimAngle
+
+== EmpMessage
+#17991 unk04 duration
+#17992 unk08 projectile
+#17993 unk0C -
+
+== ProjectileExplodedMessage
+#17994 unk10 position
+
+== ProjectileEgg
+#17995 unkD40 radius
+#17996 unkD44 launchTime
+#17997 unkD50 spin
+#17998 unkD60 startRotation
+
+== ProjectileEggParams
+#17999 unk260 radius
+
+== ProjectileEmp
+#18000 unkD40 empDuration
+#18001 unkD44 cue
+
+== ProjectileEmpParams
+#18002 unk260 empDuration
+#18003 unk264 cue
+
+== ProjectileCitrusSlick
+#18004 unkD40 hasReducedGrip
+#18005 unkD44 -
+#18006 unkD48 slipTime
+#18007 unkD4C gripLeft
+
+== ProjectileCitrusSlickParams
+#18008 unk264 -
+#18009 unk268 slipTime
+#18010 unk26C gripLeft
+
+== ProjectileClockworkKazooie
+#18011 unkD40 -
+#18012 unkD44 riseTime
+#18013 unkD48 approachSpeed
+#18014 unkD4C arrivalDistance
+#18015 unkD50 stopTime
+#18016 unkD54 diveSpeed
+#18017 unkD58 turnRate
+#18018 unkD5C -
+#18019 unkD70 phaseTime
+#18020 unkD74 circleAngle
+#18021 unkD78 phase
+
+== ProjectileClockworkKazooieParams
+#18022 unk260 flightSettings
+#18023 unk278 turnRate
+#18024 unk27C -
+
+== ProjectileFreezeezy
+#18025 unkD40 trailEffect
+#18026 unkD44 trailAsset
+#18027 unkD48 freezeTime
+#18028 unkD4C refreezeDelay
+
+== ProjectileFreezeezyParams
+#18029 unk260 trailAsset
+#18030 unk264 freezeTime
+#18031 unk268 refreezeDelay
+
+== ProjectileMumboBombo
+#18032 unkD40 hasGoneOff
+
+== ProjectileGrenade
+#18033 unkD44 maxBounces
+#18034 unkD48 bounceCount
+
+== ProjectileGrenadeParams
+#18035 unk260 maxBounces
+
+== ProjectileGruntbotSpawner
+#18036 unkD40 objectAssets
+
+== ProjectileGruntbotSpawnerParams
+#18037 unk260 objectAssets
+
+== ProjectileLaser
+#18038 unkD40 maxLength
+#18039 unkD44 reachedLength
+#18040 unkD48 burnTime
+
+== ProjectileLaserParams
+#18041 unk260 maxLength
+#18042 unk264 burnTime
+
+== ProjectileRustbin
+#18043 unkD40 isStuck
+#18044 unkD44 stuckTo
+#18045 unkD50 constraint
+#18046 unkDB0 breakThreshold
+#18047 unkDB4 -
+#18048 unkDB8 -
+#18049 unkDC0 rustDamageInterval
+#18050 unkDC4 rustDamageRow
+#18051 unkDC8 gravityModifier
+#18052 unkDCC beam
+#18053 unkDD0 rustCue
+#18054 unkDD4 stuckSound
+#18055 unkDE0 stuckCue
+#18056 unkDE4 stickCue
+
+== ProjectileRustbinParams
+#18057 unk264 breakThreshold
+#18058 unk268 -
+#18059 unk26C -
+#18060 unk270 rustDamageInterval
+#18061 unk274 rustDamageRowName
+#18062 unk2B8 rustCue
+#18063 unk2BC stuckCue
+#18064 unk2C0 stickCue
+
+== ProjectileTorpedile
+#18065 unkD40 turnRate
+#18066 unkD44 seekAngle
+#18067 unkD48 seekDelay
+
+== ProjectileTorpedileParams
+#18068 unk264 turnRate
+#18069 unk268 seekAngle
+
+== ProjectileWeldarsBreath
+#18070 unkD40 startRadius
+#18071 unkD44 endRadius
+#18072 unkD48 currentRadius
+#18073 unkD4C burnTime
+#18074 unkD50 explosionGrowth
+
+== ProjectileWeldarsBreathParams
+#18075 unk260 startRadius
+#18076 unk264 endRadius
+#18077 unk268 burnTime
+#18078 unk26C explosionGrowth
+
+== AttackReactionMessage
+#18079 unk04 asker
+#18080 unk08 source
+#18081 unk0C reaction
+#18082 unk10 isAnswered
+
+== Struct8223A330_Hit
+#18083 Struct8223A330_Hit CastHit
+
+== globals of src/game/avatar_ragdoll.cpp
+#18084 dword_82E0B168 s_nextRagdollNumber
+
+== EntityAvatarSpecospyParams
+#18085 unk1C4 -
+#18086 unk1C8 -
+#18087 unk1CC -
+#18088 unk1D0 -
+#18089 unk1D4 -
+
+== MessageGetSphereDock
+#18090 unk04 gameFlag
+#18091 unk08 dock
+
+== EntityAvatarSphereDock_Slot12
+#18092 unk localPlayers
+
+== EntityAvatarSphereDockParams
+#18093 unk1C0 ballParams
+#18094 unk1C4 ballTypeName
+#18095 unk204 gameFlagName
+#18096 unk244 cutscene
+#18097 unk248 doneScript
+#18098 unk24C doneShape
+#18099 unk250 carrierShape
+#18100 unk254 modelTexture
+
+== NewBody
+#18101 unk9C friction
+#18102 unkA0 restitution
+
+== globals of src/game/avatar_step.cpp
+#18103 unk_82115FC0 kColourCoefficientScales
+
+== avatar_util_8221A668
+#18104 unk mass
+
+== Struct82E181F4_04_E70
+#18105 Struct82E181F4_04_E70 LightProbes
+
+== Struct82E1B5F4
+#18106 Struct82E1B5F4 Frustum
+
+== EntityAvatarVehicleGeneratorParams
+#18107 unk1C0 maxVehicles
+#18108 unk1C4 firstDelay
+#18109 unk1C8 spawnInterval
+#18110 unk1CC spawnSpeed
+#18111 unk1D0 spawnsObject
+#18112 unk1D4 vehicleAsset
+#18113 unk1D8 driverAsset
+#18114 unk1DC driverStrategy
+#18115 unk1E0 -
+
+== EntityAvatarWaterDetectorParams
+#18116 unk1C0 currentStrength
+#18117 unk1C4 currentRadius
+#18118 unk1C8 currentTime

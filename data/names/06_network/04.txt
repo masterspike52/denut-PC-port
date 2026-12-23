@@ -1,0 +1,293 @@
+== Class821431BC
+#10684 Class821431BC WeaponControlsNetFields
+#10685 unkB4 fireSignal
+#10686 unkF4 turretOrientation
+== globals of src/game/network.cpp
+#10687 dword_82E2930C g_netPeers
+#10688 dword_82D89678 g_lastPeerId
+#10689 dword_82D8958C g_secureSocket
+#10690 dword_82D89674 g_broadcastSocket
+#10691 byte_82E1AA98 g_deletingPeerMessages
+#10692 byte_82E1AA99 g_ethernetConnected
+#10693 dword_82E1AA6C g_maxNetPeers
+#10694 dword_82E1AA70 g_peerUserDataSize
+#10695 dword_82E1AA74 g_reliablePacketsSent
+#10696 dword_82E1AA78 g_unansweredAckCount
+#10697 dword_82E1AA88 g_messageTypeCount
+#10698 dword_82E1AA80 g_messageSequenceBits
+#10699 dword_82E1AA7C g_messageCreators
+#10700 dword_82E1AA84 g_messageAllowsBroadcast
+#10701 dword_82E1AA40 g_acceptsNewPeer
+#10702 dword_82E1AA44 g_onUnreadablePacket
+#10703 dword_82E1AA48 g_handleReceivedMessages
+#10704 dword_82E1AA4C g_createAckRequest
+#10705 dword_82E1AA50 g_createAck
+#10706 dword_82E1AA54 g_onPeerRelayChanged
+#10707 dword_82E1AA58 g_createTerminator
+#10708 dword_82E1AA5C g_onPacketSent
+#10709 dword_82E1AA60 g_onPacketReceived
+#10710 dword_82E1AA64 g_onMessageSent
+#10711 dword_82E1AA68 g_onMessageReceived
+#10712 dword_82E1AA8C g_readMessageType
+#10713 dword_82E1AA90 g_writeMessageType
+#10714 dword_82E1AACC g_lastLinkCheckTime
+#10715 byte_82E15648 g_headerStreamBuffer
+#10716 byte_82E14E48 g_restStreamBuffer
+#10717 dword_82D9F764 g_headerStream
+#10718 dword_82D9F77C g_restStream
+== XnAddr
+#10719 unk00 bytes
+== XnKid
+#10720 unk00 bytes
+== XnKey
+#10721 unk00 bytes
+== XnQosInfo, as XNQOSINFO
+#10722 unk00 flags
+#10723 unk02 probesSent
+#10724 unk04 probesAnswered
+#10725 unk06 dataSize
+#10726 unk08 hostData
+#10727 unk0C minRoundTripMs
+#10728 unk0E medianRoundTripMs
+#10729 unk10 upBitsPerSecond
+#10730 unk14 downBitsPerSecond
+== XnQos, as XNQOS
+#10731 unk00 addressCount
+#10732 unk04 pendingCount
+#10733 unk08 infos
+== XSessionInfo
+#10734 unk00 sessionId
+#10735 unk08 hostAddress
+#10736 unk2C sessionKey
+== XInviteInfo
+#10737 unk00 inviteeXuid
+#10738 unk08 inviterXuid
+#10739 unk10 titleId
+#10740 unk14 sessionInfo
+#10741 unk50 fromGameInvite
+== SockAddrIn
+#10742 unk00 family
+#10743 unk02 port
+#10744 unk04 address
+== NetPeerAddress
+#10745 unk00 kind
+#10746 unk04 -
+#10747 unk08 socketAddress
+#10748 unk18 xnAddress
+#10749 unk3C sessionId
+== IntrusiveList
+#10750 unk00 first
+#10751 unk04 last
+#10752 unk08 count
+== Class82163330
+#10753 Class82163330 LoopbackPacketQueue
+#10754 unk04 packets
+== Struct826753E0
+#10755 Struct826753E0 PeerSequenceState
+#10756 unk00 nextToSend
+#10757 unk04 newestAcked
+#10758 unk08 oldestQueued
+#10759 unk0C newestReceived
+== NetPeer
+#10760 unk00 id
+#10761 unk04 -
+#10762 unk05 isBroadcast
+#10763 unk06 isLoopback
+#10764 unk08 relayPeer
+#10765 unk0C announcesRelay // set when this machine picks the relay; its packets then ask the relay's end to take it over
+#10766 unk10 relayAnswerTimes
+#10767 unk30 loopbackQueue
+#10768 unk34 socketAddress
+#10769 unk44 xnAddress
+#10770 unk68 xnAddressHash
+#10771 unk70 sessionIds
+#10772 unk88 sendQueue
+#10773 unk94 resendQueue
+#10774 unkA0 ackRequests
+#10775 unkC0 receivedMessages
+#10776 unkCC deliveredMessages
+#10777 unkD8 nextPacketNumber
+#10778 unkDC sequenceStates
+#10779 unkE0 userData
+#10780 unkE4 stats
+== globals of src/game/network.h
+#10781 dword_82E1AA94 g_hasSequenceState
+#10782 dword_82E1AAA8 g_readingPeer
+#10783 dword_82E1AAC0 g_ignoresAcks
+#10784 dword_82E1AAC4 g_keepsAckedMessages
+#10785 dword_82E15E48 g_networkStats
+#10786 dword_82E1AA9C g_networkStatsEnabled
+#10787 dword_82E1AAA0 g_networkStatsRow
+#10788 dword_82E1AAA4 g_networkStatsSecond
+#10789 dword_82E1AAAC g_statsMessageTypeCount
+#10790 dword_82E1AAB0 g_messageTypeStats
+#10791 dword_82E1AAB4 g_messageTypeNames
+#10792 dword_82D895C8 g_statsCountPeerZero
+#10793 dword_82D895CC g_statsOnlyOnePeer
+#10794 dword_82D895D0 g_statsPeer
+#10795 dword_82D895D4 g_statsExcludedKind
+#10796 word_82E1AAB8 g_nextCaptureNumber
+#10797 dword_82D89574 g_lastCaptureNumber
+#10798 dword_82D895D8 g_captureDisabled
+== Struct8266CE80
+#10799 Struct8266CE80 OutgoingPacket
+#10800 unk00 stream
+#10801 unk04 messages
+#10802 unk10 packetNumber
+#10803 unk14 ackRequest
+#10804 unk18 headerBits
+#10805 unk1C restBits
+#10806 unk20 oldestNumbersFound
+== Struct82675FF8
+#10807 Struct82675FF8 CapturedPacket
+#10808 unk00 bytes
+#10809 unk04 stream
+#10810 unk1C peer
+#10811 unk20 relayedPeer
+#10812 unk24 statKind
+#10813 unk28 wasSent
+#10814 unk29 isSplit
+#10815 unk30 time
+== Struct82675F70
+#10816 Struct82675F70 PacketCapture
+#10817 unk00 packets
+#10818 unk20 oldest
+== MultiplayerPrompts_shared_82675FF8
+#10819 unk relayedPeer
+#10820 unk2 isSplit
+== globals of src/game/network_enum.cpp
+#10821 dword_82E0B140 g_networkEnumCount
+#10822 dword_82E1B9C0 g_networkEnumIndices
+#10823 dword_82E1B9E0 g_networkEnumAssets
+#10824 dword_82E1B9F8 g_networkEnumWeights
+#10825 dword_82E1BA10 g_networkEnumSpecialBlocks
+#10826 dword_82E1BA34 g_networkEnumHasNetObj
+#10827 dword_82E1BA58 g_networkEnumHasControls
+#10828 dword_82E0AEDC g_networkEnumHuffman
+== NetworkEnumRecord
+#10829 unk00 assetId
+#10830 unk04 weight
+#10831 unk08 hasNetObj
+#10832 unk0C isSpecialBlock
+#10833 unk10 hasControls
+== globals of src/game/network_init.cpp
+#10834 byte_82E19C28 g_networkInitialised
+== globals of src/game/network_stats.cpp, only ever cleared
+#10835 flt_82D89578 -
+#10836 flt_82D8957C -
+#10837 flt_82D89580 -
+#10838 flt_82D89584 -
+#10839 flt_82D89588 -
+== XStorageFileInfo
+#10840 unk21 installedSize
+#10841 unk39 path
+== XStorageEnumerateResults
+#10842 unk00 totalCount
+#10843 unk04 returnedCount
+#10844 unk08 files
+== OnlineTitleFile
+#10845 unk08 results
+#10846 unk0C resultsSize
+#10847 unk10 overlapped
+#10848 unk30 ownerXuid
+#10849 unk38 isListed
+#10850 unk3C namePattern
+#10851 unk58 startTime
+#10852 unk5C playerIndex
+== OnlineUserFile
+#10853 unk08 totalBytes
+#10854 unk0C -
+#10855 unk1C overlapped
+#10856 unk38 path
+#10857 unk54 name
+#10858 unk75 isDownloaded
+#10859 unk78 playerIndex
+#10860 unk7C size
+#10861 unk80 contents
+#10862 unk84 downloadedSize
+#10863 unk88 ownerXuid
+#10864 unk90 startTime
+== OnlineServices
+#10865 unk04 state
+#10866 unk08 failedResult
+#10867 unk0C failedError
+#10868 unk10 failedStep
+#10869 unk14 pendingTitleFiles
+#10870 unk30 currentListing
+#10871 unk34 listedTitleFiles
+#10872 unk50 pendingUserFiles
+#10873 unk6C currentDownload
+#10874 unk70 finishedUserFiles
+#10875 unk90 failureCount
+#10876 unk94 lastFailureTime
+== globals of src/game/packed_fields.cpp, only ever initialised
+#10877 unk_82DA21B0 -
+#10878 unk_82DA21F8 -
+== PresenceRecord
+#10879 unk00 profile
+#10880 unk04 contexts
+#10881 unk24 properties
+#10882 unk48 entries
+#10883 unk1B0 overlapped
+#10884 unk1CC isWriting
+== globals of src/game/replay_controls.cpp
+#10885 byte_82E19E2D g_replayControlsSkipFrame
+== ReplayEndSection, a type 1 start record; the same names as there
+#10886 unk00 kind
+#10887 unk0C size
+#10888 unk30 countdownParams
+#10889 unk2A8 ranksByScore
+#10890 unk2AC lowerIsBetter
+#10891 unk2B0 -
+#10892 unk2B4 -
+#10893 unk2B8 -
+#10894 unk2E0 -
+== UsesStr_replay_end_title_helper
+#10895 unk isFirstPlace
+#10896 unk2 rating
+== Replay_Restart
+#10897 unkSize blueprintSize
+#10898 unk blueprint
+== Replay_StartPlayback
+#10899 unk blueprint
+#10900 unkSize blueprintSize
+== UsesStr_replay_really_quit_title_helper_82522CD8
+#10901 unk -
+#10902 unk2 waterPush
+== UploadHeader
+#10903 unk00 magic
+#10904 unk04 blueprintSize
+#10905 unk08 replaySize
+== Struct824E6CC8_00
+#10906 Struct824E6CC8_00 ReplayTransfer
+#10907 unk00 transferredSize
+#10908 unk04 -
+#10909 unk14 leaderboardId
+#10910 unk18 buffer
+#10911 unk1C bufferSize
+#10912 unk20 pad
+#10913 unk28 ownerXuid
+#10914 unk30 overlapped
+#10915 unk4C callback
+#10916 unk50 callbackContext
+#10917 unk54 state
+#10918 unk58 error
+#10919 unk5C needsFullSize
+== Struct824E6CC8
+#10920 Struct824E6CC8 ReplayDownloader
+#10921 unk00 transfer
+#10922 unk04 buffer
+#10923 unk08 bufferSize
+#10924 unk0C currentLeaderboardId
+#10925 unk10 currentXuid
+#10926 unk18 requestedSize
+#10927 unk20 requestedXuid
+#10928 unk28 requestedLeaderboardId
+== XUserProperty
+#10929 unk00 propertyId
+#10930 unk08 propertyValue
+== Struct823D4E10_34
+#10931 Struct823D4E10_34 StatsWriteEntry
+#10932 unk00 viewId
+#10933 unk04 propertyCount
+#10934 unk08 properties

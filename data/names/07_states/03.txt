@@ -1,0 +1,294 @@
+== EntityStateAttack
+#11973 unk60 hitTarget
+#11974 unk64 activeEventCount
+#11975 unk68 hitCallout
+#11976 unk6C hitCalloutNoReact
+#11977 unk70 ownCallout
+#11978 unk74 ownCalloutNoReact
+#11979 unk78 hitHoldTime
+#11980 unk7C holdTimeLeft
+#11981 unk80 hitSpeedScale
+#11982 unk84 hitSpeedChanges
+#11983 unk88 hasScaledSpeed
+#11984 unk8C horizontalSpeedScale
+#11985 unk90 gravityReturnTime
+#11986 unk94 gravityScaleBefore
+#11987 unk98 moveOnTime
+#11988 unk9C noStickSpeed
+#11989 unkA0 speedScaleBefore
+#11990 unkA4 speedScalePerStep
+#11991 unkA8 velocityFollowsFacing
+#11992 unkA9 stopsAtEnd
+#11993 unkAA tiltsWithGround
+#11994 unkAB resumesCarried
+#11995 unkAC endsOnOthersCarry
+#11996 unkAD -
+#11997 unkAE endsAfterHold // read but never set in the port
+#11998 unkAF canRehit
+#11999 unkB0 repeatButtons
+#12000 unkB4 repeatsLeft
+#12001 unkB8 repeatCount
+#12002 unkBC noAttackTime
+#12003 unkC0 afterState
+#12004 unkC4 movingAfterState
+#12005 unkC8 pressState
+#12006 unkD0 pressTime
+#12007 unkD4 pressNeedsFloor
+#12008 unkD8 fallState
+#12009 unkDC waterState
+#12010 unkE8 hasSteering
+#12011 unkEC steering
+#12012 unk124 steeredSpeed
+#12013 unk12C interactions
+#12014 unk158 flagTime
+#12015 unk15C timedFlag
+#12016 unk160 calloutEffects
+#12017 unk1C8 usesHitPoints
+#12018 unk1CA hitPointKind
+#12019 unk1CC attackName
+#12020 unk230 lowMass
+#12021 unk234 highMass
+#12022 unk238 lowMassPush
+#12023 unk23C highMassPush
+
+== EntityStateAttackParams
+#12024 unkA8 hitCallout
+#12025 unkE8 hitCalloutNoReact
+#12026 unk128 ownCallout
+#12027 unk168 ownCalloutNoReact
+#12028 unk1A8 hitHoldTime
+#12029 unk1AC hitSpeedScale
+#12030 unk1B0 hitSpeedChanges
+#12031 unk1B4 horizontalSpeedScale
+#12032 unk1B8 gravityReturnTime
+#12033 unk1BC accelerationScale
+#12034 unk1C0 moveOnTime
+#12035 unk1C4 noStickSpeed
+#12036 unk1C8 turnScale
+#12037 unk1CC noAttackTime
+#12038 unk1D0 tiltsWithGround
+#12039 unk1D1 velocityFollowsFacing
+#12040 unk1D2 stopsAtEnd
+#12041 unk1D3 resumesCarried
+#12042 unk1D4 endsOnOthersCarry
+#12043 unk1D5 -
+#12044 unk1D6 canRehit
+#12045 unk1D7 usesGymLevel
+#12046 unk1D8 gymStat
+#12047 unk1DC repeatsPerLevel
+#12048 unk1E0 repeatCount
+#12049 unk1E4 repeatButtons
+#12050 unk1E8 maxTopSpeed
+#12051 unk1EC speedScalePerStep
+#12052 unk1F4 afterState
+#12053 unk234 movingAfterState
+#12054 unk274 pressState
+#12055 unk2B4 pressButtons
+#12056 unk2B8 pressTime
+#12057 unk2BC pressNeedsFloor
+#12058 unk2C0 fallState
+#12059 unk300 waterState
+#12060 unk384 steering
+#12061 unk388 interactions
+#12062 unk498 timedFlag
+#12063 unk4D8 flagTime
+#12064 unk4DC callout
+#12065 unk51C usesHitPoints
+#12066 unk520 hitPointKind
+#12067 unk522 -
+#12068 unk524 hitPointScale
+#12069 unk528 attackName
+#12070 unk588 lowMass
+#12071 unk58C highMass
+#12072 unk590 lowMassPush
+#12073 unk594 highMassPush
+
+== EntityStateAttackVehicle
+#12074 unk60 afterState
+#12075 unk64 phase
+#12076 unk70 holdPoint
+#12077 unk80 isBreakable
+#12078 unk84 breakRampTime
+#12079 unk88 startBreakStrength
+#12080 unk8C breakStrength
+#12081 unk90 turnsWhileHolding
+#12082 unk94 heldTo
+#12083 unk98 sendsRustBall
+#12084 unk9C damageInterval
+#12085 unkA0 damageRow
+#12086 unkA4 rustBallSent
+#12087 unkA8 loopCue
+#12088 unkAC loopEmitter
+#12089 unkB8 startCue
+#12090 unkBC endCue
+
+== EntityStateAttackVehicleParams
+#12091 unkA8 afterState
+#12092 unkE8 isBreakable
+#12093 unkEC turnsWhileHolding
+#12094 unkF0 kinds
+#12095 unk294 loopCue
+#12096 unk298 startCue
+#12097 unk29C endCue
+
+== EntityStateAttackVehicleParams' kind
+#12098 unk00 breakRampTime
+#12099 unk04 startBreakStrength
+#12100 unk08 breakStrength
+#12101 unk0C sendsRustBall
+#12102 unk10 damageInterval
+#12103 unk14 damageRow
+
+== EntityStateExplode
+#12104 unk60 explosion
+#12105 unk100 isOutOfPhysics
+
+== EntityStateExplodeParams' kind
+#12106 unk00 duration
+#12107 unk04 extraRadius
+#12108 unk08 endStrength
+#12109 unk0C startStrength
+#12110 unk10 damageRow
+
+== EntityStateExplodeParams
+#12111 unkA8 kinds
+
+== RustBallMessage
+#12112 unk04 ball
+#12113 unk08 damageInterval
+#12114 unk0C damageRow
+
+== SceneActorHitMessage
+#12115 unk04 target
+#12116 unk08 attacker
+
+== Common_util_825425F0. The radius goes from unk24 (at the start) to unk28 (at the end)
+#12117 unk20 duration
+#12118 unk24 startRadius
+#12119 unk28 endRadius
+#12120 unk2C endStrength
+#12121 unk30 startStrength
+#12122 unk44 damageRow
+
+== Common_util_823A5E70
+#12123 unk -
+
+== ActorDyingMessage
+#12124 unk04 entity
+#12125 unk08 attacker // body's unk44C, the last hit's attacker
+
+== Message222
+#12126 unk04 isCarried
+
+== Common_util_821F2EC0
+#12127 unk4 worksOffFloor
+#12128 unk5 blockedBySliding
+
+== Common_util_825407A0
+#12129 unk countsPushes
+
+== Common_util_helper_82540BA0
+#12130 unk64 lifetime
+
+== entityStateJump_util_825419E0
+#12131 unk64 lifetime
+
+== globals of state_common.cpp
+#12132 dword_82104BD0 kLandingCallouts
+
+== SendFlip's message
+#12133 unk04 body
+
+== StateEntityMessage
+#12134 unk04 entity
+
+== StateFlagButtons
+#12135 unk00 state
+#12136 unk04 blockingFlag
+#12137 unk08 buttons
+
+== StateFlagButtonsParams
+#12138 unk00 state
+#12139 unk40 blockingFlag
+#12140 unk80 buttons
+
+== StateButtons
+#12141 unk00 state
+#12142 unk04 buttons
+
+== StateCallout
+#12143 unk00 state
+#12144 unk04 callout
+#12145 unk08 height
+
+== StateCalloutParams
+#12146 unk00 state
+#12147 unk40 callout
+#12148 unk80 height
+
+== StateOffFloor
+#12149 unk00 state
+#12150 unk04 ignoresMovable
+#12151 unk08 ignoresTarget
+
+== Struct821D3438
+#12152 Struct821D3438 StateInteractions
+#12153 unk00 seatState
+#12154 unk04 gunnerState // seat way 4: a gunner's
+#12155 unk08 grenadeState // way 16: DriveVehicleGunnerGrenade
+#12156 unk0C seatHoldState
+#12157 unk10 seatHoldTime
+#12158 unk14 seatButtons
+#12159 unk18 carryButtons
+#12160 unk1C flipState
+#12161 unk20 flipButton
+#12162 unk24 flipTriggered
+#12163 unk28 flipWasHeld
+
+== Struct821D3438Params
+#12164 Struct821D3438Params StateInteractionsParams
+#12165 unk00 seatState
+#12166 unk40 gunnerState
+#12167 unk80 seatHoldState
+#12168 unkC0 seatButtons
+#12169 unkC4 carryButtons
+#12170 unkC8 flipState
+#12171 unk108 flipButton
+
+== Struct82540DF0
+#12172 Struct82540DF0 StickSteering
+#12173 unk00 turnAngle
+#12174 unk04 leanAngle
+#12175 unk08 turnRecord
+#12176 unk18 pitchAngle
+#12177 unk1C pitchMinStep
+#12178 unk20 slowPitchStep
+#12179 unk24 fastPitchStep
+#12180 unk28 slowSpeed
+#12181 unk2C fastSpeed
+#12182 unk30 pitchGain
+#12183 unk34 boostButtons
+
+== Struct825410B0
+#12184 Struct825410B0 SteeredSpeed
+#12185 unk00 speed
+#12186 unk04 deceleration
+
+== StateCarryMessage
+#12187 unk04 entity
+#12188 unk08 body
+
+== ActorHitConnectedMessage
+#12189 unk10 hitPointId
+#12190 unk20 direction
+#12191 unk30 target
+#12192 unk34 targetBody
+#12193 unk38 material
+#12194 unk3C hits
+#12195 unk40 pushPoint
+#12196 unk50 reacts
+
+== StateSplash
+#12197 unk01 wasUnderWater
+#12198 unk02 hasChecked
+#12199 unk03 watchesWater

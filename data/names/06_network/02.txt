@@ -1,0 +1,308 @@
+== Struct82E1BED8
+#10166 Struct82E1BED8 LiveGameTypeListHeader
+#10167 unk00 vehicleTypeOneKey
+#10168 unk20 vehicleTypeZeroKey
+#10169 unk60 timerSeconds
+#10170 unk68 autoContinueSeconds
+#10171 unk6C nextGameSeconds
+#10172 unk70 vehicleDamageScale
+#10173 unk74 loadingTextKeys
+#10174 unk78 colours
+#10175 unk498 teams
+#10176 unk520 menuMusicCue
+#10177 unk524 menuMusicVolume
+#10178 unk528 menuMusicDucks
+== Struct824C1728
+#10179 Struct824C1728 LiveChallengeChoice
+#10180 unk00 id
+#10181 unk04 category
+#10182 unk08 isRandom
+#10183 unk0C challenge
+== Struct82E284A0
+#10184 Struct82E284A0 LiveChallengeSkillGroup
+#10185 unk00 kindsById
+#10186 unk20 kindsByIdWithoutDlc
+#10187 unk40 recentPicks
+== globals of src/game/live_search.cpp
+#10188 dword_82E1AAC8 g_lastSessionNumber
+#10189 dword_82E2939C g_sessionLookups
+== Class821657EC::Class821657EC, the match's time
+#10190 unk now
+== Class821508E8::Class821508E8
+#10191 unk30 maxMatches
+#10192 unk28 probeMode
+== Class821656F4::vf8
+#10193 unk now
+== XUserContext
+#10194 unk00 contextId
+#10195 unk04 contextValue
+== XSessionSearchResult
+#10196 unk00 sessionInfo
+#10197 unk3C openPublicSlots
+#10198 unk40 openPrivateSlots
+#10199 unk44 filledPublicSlots
+#10200 unk48 filledPrivateSlots
+#10201 unk4C propertyCount
+#10202 unk50 contextCount
+#10203 unk54 properties
+#10204 unk58 contexts
+== XSessionSearchResultHeader
+#10205 unk00 resultCount
+#10206 unk04 results
+== Class82166DA0
+#10207 Class82166DA0 LiveSearchCall
+#10208 unk08 state
+#10209 unk0C isQuery
+#10210 unk10 results
+#10211 unk14 overlapped
+#10212 unk30 properties
+#10213 unk330 propertyCount
+#10214 unk334 contexts
+#10215 unk434 contextCount
+#10216 unk438 lookupUncached
+#10217 unk439 sessionId
+#10218 unk441 dropsResults
+== Struct82E2939C
+#10219 Struct82E2939C SessionLookup
+#10220 unk00 wasFound
+#10221 unk01 hostAddress
+#10222 unk25 sessionKey
+== Class821656F4
+#10223 Class821656F4 LiveSearch
+#10224 unk4C sessionId
+#10225 unk54 userIndex
+#10226 unk58 procedureIndex
+#10227 unk5C partySize
+#10228 unk60 search
+== Class821657F4: its data is the join message's constant and variable flags, the version and the slots
+#10229 Class821657F4 LiveQosProbe
+#10230 unk08 isService
+#10231 unk09 hostAddress
+#10232 unk2D sessionId
+#10233 unk35 sessionKey
+#10234 unk48 lookupAddress
+#10235 unk4C lookupSessionId
+#10236 unk50 lookupSessionKey
+#10237 unk54 serviceCount
+#10238 unk58 hasHostData
+#10239 unk59 constantFlags
+#10240 unk5A variableFlags
+#10241 unk5C slots
+#10242 unk74 protocolVersion
+#10243 unk78 state
+#10244 unk7C result
+#10245 unk80 qosResults
+#10246 unk84 probeCount
+#10247 unk88 createdTime
+#10248 unk90 qosInfo
+== Struct826ACEF0
+#10249 Struct826ACEF0 QosListen
+#10250 unk00 sessionId
+#10251 unk08 party
+#10252 unk0C isListening
+#10253 unk0D constantFlags
+#10254 unk0E variableFlags
+#10255 unk10 slots
+== Class821657F8
+#10256 Class821657F8 QosProbeManager
+#10257 unk04 listens
+#10258 unk1C probes
+== Class821657F0
+#10259 Class821657F0 InviteSendCall
+#10260 unk08 party
+#10261 unk10 xuid
+#10262 unk18 text
+#10263 unk34 overlapped
+#10264 unk50 userIndex
+#10265 unk54 isRunning
+== Class82003608::vf2, vf3, vf4 and vf6: not named as the members they are copied to
+#10266 unk228In newConstantFlags
+#10267 unk229In newVariableFlags
+#10268 unk228In newConstantFlags
+#10269 unk229In newVariableFlags
+#10270 unk228In newConstantFlags
+#10271 unk229In newVariableFlags
+#10272 unk228In newConstantFlags
+#10273 unk229In newVariableFlags
+== XSessionRegistrant
+#10274 unk00 machineId
+#10275 unk08 trustworthiness
+#10276 unk0C userCount
+#10277 unk10 xuids
+== XSessionRegistrationResults
+#10278 unk00 registrantCount
+#10279 unk04 registrants
+== Class82003608
+#10280 Class82003608 LiveSession
+#10281 unk08 state
+#10282 unk0C createdUserIndex
+#10283 unk10 mode
+#10284 unk14 sessionInfo
+#10285 unk50 nonce
+#10286 unk58 handle
+#10287 unk5C overlapped
+#10288 unk78 name
+#10289 unk94 newSessionInfo
+#10290 unkD0 oldSessionInfo
+#10291 unk10C migrateOverlapped
+#10292 unk128 isMigrating
+#10293 unk129 hasMigrated
+#10294 unk12C lastResult
+#10295 unk130 lastExtendedError
+#10296 unk134 isRankedMatch // LiveCreateMatch's rankedMatch
+#10297 unk135 isSocialMatch // and its socialMatch
+#10298 unk136 flags
+#10299 unk140 publicSlots
+#10300 unk144 privateSlots
+#10301 unk148 wantedFlags
+#10302 unk150 wantedPublicSlots
+#10303 unk154 wantedPrivateSlots
+#10304 unk158 modifyFlags
+#10305 unk15C modifyPublicSlots
+#10306 unk160 modifyPrivateSlots
+#10307 unk164 isModifying
+#10308 unk168 modifyOverlapped
+#10309 unk184 shouldBeStarted
+#10310 unk188 startState
+#10311 unk18C startOverlapped
+#10312 unk1A8 wantsRegistration
+#10313 unk1AC registrationState
+#10314 unk1B0 registrationSize
+#10315 unk1B4 registrationResults
+#10316 unk1B8 registrationNonce
+#10317 unk1C0 registrationOverlapped
+#10318 unk1DC registrationError
+#10319 unk1E0 wantsDelete
+#10320 unk1E1 wantsCreate
+#10321 unk1E2 wantsJoin
+#10322 unk1E4 userIndex
+#10323 unk1E8 joinSessionId
+#10324 unk1F0 joinSessionKey
+#10325 unk200 joinHostAddress
+#10326 unk224 wantedMode
+#10327 unk228 constantFlags
+#10328 unk229 variableFlags
+#10329 unk22C contexts
+#10330 unk24C -
+== FnTable82116960_util
+#10331 unk beforeChange
+== FnTable8211699C_shared
+#10332 unk beforeChange
+== Class82116958
+#10333 Class82116958 ActorNetFieldDescs
+#10334 unk568 state
+#10335 unk5C0 isTruePlayer
+#10336 unk618 isEnabled
+== Class82116960
+#10337 Class82116960 ActorStateField
+== Class8211699C
+#10338 Class8211699C ActorEnabledField
+== Class8211694C
+#10339 Class8211694C ActorNetFields
+#10340 unk410 state
+#10341 unk454 isTruePlayer
+#10342 unk48C isEnabled
+== Class82116A44
+#10343 Class82116A44 PropNetFieldDescs
+== Class82142BF4
+#10344 Class82142BF4 BanjoactorNetFieldDescs
+#10345 unk670 groupUserKey
+#10346 unk6C8 isLiveChallengeParticipant
+#10347 unk720 carryAvatarKey
+#10348 unk778 isInGarage
+== Class82142BE8
+#10349 Class82142BE8 BanjoactorNetFields
+#10350 unk4D0 groupUserKey
+#10351 unk508 isLiveChallengeParticipant
+#10352 unk540 carryAvatarKey
+#10353 unk578 isInGarage
+== Class82142E50
+#10354 Class82142E50 HoopNetFieldDescs
+#10355 unk568 hoopScore
+== Class82142E64
+#10356 Class82142E64 ProjectileNetFieldDescs
+#10357 unk568 firingBlockKey
+#10358 unk5C0 attachedVehicleKey
+#10359 unk618 isExpired
+#10360 unk670 explosionPosition
+#10361 unk6C8 hitVehicleKey
+#10362 unk720 relativeExplosionPosition
+#10363 unk778 finishedUsing
+#10364 unk7D0 subState
+== Class82142E58
+#10365 Class82142E58 ProjectileNetFields
+#10366 unk410 firingBlockKey
+#10367 unk448 attachedVehicleKey
+#10368 unk480 isExpired
+#10369 unk4B8 explosionPosition
+#10370 unk4F0 hitVehicleKey
+#10371 unk528 relativeExplosionPosition
+#10372 unk560 finishedUsing
+#10373 unk598 subState
+== TellWatcher in src/game/net_base_fields.cpp
+#10374 unk setLocally
+== Class821166D8
+#10375 Class821166D8 PositionNetField
+#10376 unk44 transformWatcher
+== Class82116788
+#10377 Class82116788 RotationNetField
+#10378 unk44 transformWatcher
+== Class82116838
+#10379 Class82116838 VelocityNetField
+== Class821168E0
+#10380 Class821168E0 HideNetField
+== Class82116890
+#10381 Class82116890 WarpSignalField
+#10382 unk38 watcher
+#10383 unk3C lastCount
+== Class821166B4
+#10384 Class821166B4 ObjNetFieldDescs
+#10385 unk34 assetHash
+#10386 unk9C flags
+#10387 unk104 criticalId
+== Class821166A8
+#10388 Class821166A8 ObjNetFields
+#10389 unkB4 assetHash
+#10390 unkEC flags
+#10391 unk124 criticalId
+== Class82116924
+#10392 Class82116924 AvatarNetFieldDescs
+#10393 unk164 sceneId
+#10394 unk1C4 position
+#10395 unk21C rotation
+#10396 unk274 linearVelocity
+#10397 unk2CC angularVelocity
+#10398 unk324 gameRef
+#10399 unk38C isGlobal
+#10400 unk3E4 createdCorrectly
+#10401 unk43C creatorPlayerId
+#10402 unk4A4 hide
+#10403 unk4FC warpSignal
+#10404 unk564 velocitiesFollowPosition
+== Class82142DF8
+#10405 Class82142DF8 BallNetFieldDescs
+#10406 unk568 lastContactId
+== globals of src/game/net_block_list.cpp
+#10407 dword_82E292CC kBlockNetEnumBits
+== Class82160F58::vf0 and vf1
+#10408 unk party
+#10409 unk party
+== Class82160F58_08
+#10410 Class82160F58_08 VehicleBlockListEntry
+#10411 unk00 networkEnumIndex
+#10412 unk04 colour
+#10413 unk08 orientation
+#10414 unk0C x
+#10415 unk10 y
+#10416 unk14 z
+#10417 unk1C isSpecial
+#10418 unk20 netEnum
+#10419 unk24 hasNetObj
+#10420 unk26 netObjKey
+#10421 unk30 bitCount
+== Class82160F58
+#10422 Class82160F58 VehicleBlockList
+#10423 unk08 blocks
+#10424 unk20 bitCount
+== NetDefQuantisedVector3OneToAll_c::vf3
+#10425 unk html

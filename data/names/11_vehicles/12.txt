@@ -1,0 +1,294 @@
+== WorldHook1_callback_8254DC28
+#23299 unk actorOffset
+#23300 unk2 isKeyframed
+#23301 unk3 suspensionShare
+
+== Common_util_helper_824FAD28, as VehicleSpawner's fields
+#23302 unk driver
+#23303 unk2 secondRider
+#23304 unk3 passenger
+#23305 unk4 gameRef
+#23306 unk5 staysAfterGame
+#23307 unk6 typeBits
+#23308 unk7 elementId
+
+== VehicleBlock_CreateFromAsset, as ObjCreateParams
+#23309 unk typeBits
+#23310 unk2 isRemote
+
+== Vehicle_ApplyDamage
+#23311 unk cannotWreck
+
+== Vehicle_util_825296F0
+#23312 unk isOn // the event keeps its opposite, off
+
+== Class8211E56C
+#23313 Class8211E56C VehicleSpawner
+#23314 unk10 position
+#23315 unk20 rotation
+#23316 unk30 world
+#23317 unk34 hasRotation
+#23318 unk35 isRaised
+#23319 unk36 isCentred
+#23320 unk38 gameRef
+#23321 unk3C staysAfterGame
+#23322 unk40 player
+#23323 unk44 typeBits
+#23324 unk48 elementId
+#23325 unk4C driver
+#23326 unk50 secondRider
+#23327 unk54 passenger
+#23328 unk58 -
+
+== Class8211E574
+#23329 Class8211E574 SingleBlockSpawner
+#23330 unk60 block
+#23331 unk64 turn
+
+== Class8214B974
+#23332 Class8214B974 SplitVehicleSpawner
+#23333 unk60 blocks
+
+== Class8214B984
+#23334 Class8214B984 NetVehicleSpawner
+#23335 unk60 netObject
+#23336 unk64 blueprintId
+
+== VehicleBlueprintBlock
+#23337 unk00 cell
+#23338 unk03 looseId // blocks with one are taken off the vehicle into the level's loose blocks
+#23339 unk04 hasColour
+#23340 unk05 setting
+#23341 unk06 kindPlusOne
+#23342 unk08 asset
+#23343 unk0C angles
+#23344 unk18 colour
+#23345 unk1C firstButtonBits
+#23346 unk20 secondButtonBits
+
+== VehicleBlueprint
+#23347 unk00 blockCount
+#23348 unk02 isConnected
+#23349 unk03 flags
+#23350 unk04 topSpeed
+#23351 unk08 fuelCapacity
+#23352 unk0C ammoCapacity
+#23353 unk10 weight
+#23354 unk14 -
+#23355 unk18 blockBits
+#23356 unk1C hasDriverSeat
+#23357 unk20 name
+#23358 unk60 buttonAssets
+#23359 unk6C buttonEntries
+#23360 unk78 nameIsText
+#23361 unk7C blocks
+
+== Class821461B0
+#23362 Class821461B0 BlueprintSpawner
+#23363 unk60 blueprint
+#23364 unk64 modelBlocks
+#23365 unk68 makesLooseBlocks
+
+== Class8214B97C
+#23366 Class8214B97C BlueprintAssetSpawner
+#23367 unk70 blueprintId
+
+== Class8214B98C
+#23368 Class8214B98C CutsceneVehicleSpawner
+#23369 unk80 actorOffset
+#23370 unk90 isKeyframed
+#23371 unk94 suspensionShare
+#23372 unk98 cutscene
+#23373 unk9C actorIndex
+
+== Class82121C3C
+#23374 Class82121C3C PlayerBlueprintSpawner
+#23375 unk60 blueprintId
+
+== probe classes: Class82115E60 is RigidBodyProbe (08_actors)
+#23376 Class82115EA0 VehicleBodyProbe
+#23377 Class82115E60_Listener RigidBodyProbeListener
+
+== globals of vehicle_status.cpp
+#23378 dword_82D8B050 s_playsRustingCue
+
+== Struct82E181F4_04_C20
+#23379 Struct82E181F4_04_C20 ScreenDroplets
+
+== globals of vehicle_step.cpp
+#23380 dword_82D9F418 s_addsActorOffset
+#23381 unk_82D9F41C s_actorOffset
+#23382 flt_82D9F434 - // the actuator's unk84
+#23383 flt_82D9F43C s_actorLinearDamping
+#23384 flt_82D9F440 s_actorLinearPeriod
+#23385 dword_82D9F464 s_alwaysKeyframes
+
+== VehicleSurface82160ACC
+#23386 unk10 blockId
+#23387 unk14 takesProbePushes
+#23388 unk18 isEnabled
+#23389 unk1C isUsed
+#23390 unk20 givesNoPush
+#23391 unk24 stepPush
+#23392 unk28 rollStrength
+#23393 unk2C pitchStrength
+#23394 unk30 yawStrength
+#23395 unk34 -
+#23396 unk38 -
+#23397 unk40 position
+#23398 unk50 centredPosition
+#23399 unk60 pushAxis
+#23400 unk70 pushDirection
+#23401 unk80 push
+#23402 unk84 liftShare
+#23403 unk90 facing
+
+== VehicleSurface82003DA0, the rotor's
+#23404 unkA0 strength
+#23405 unkA4 pushesBackward
+#23406 unkA8 -
+
+== VehicleSurface82003CF8, the wing's
+#23407 unkA0 spanDirection
+#23408 unkB0 liftDirection
+#23409 unkC0 hasFlaps
+#23410 unkC4 -
+#23411 unkC8 firstFlapTarget
+#23412 unkCC secondFlapTarget
+#23413 unkD0 summedStrength
+#23414 unkE0 axisStrength
+#23415 unkF0 alignment
+#23416 unkF4 speedAlong
+#23417 unkF8 topSpeed
+#23418 unkFC -
+#23419 unk104 speedScale
+
+== HavokConstraintData
+#23420 unk08 userData
+
+== HavokCollidableAddedEvent
+#23421 unk00 phantom
+#23422 unk04 collidable
+#23423 unk08 isRejected
+
+== HavokClosestRayHitCollector
+#23424 unk10 normal
+#23425 unk20 fraction
+#23426 unk30 shapeKeys
+#23427 unk60 rootCollidable
+
+== HavokVehicleWheelParams
+#23428 unk00 radius
+#23429 unk04 mass
+#23430 unk08 width
+#23431 unk0C friction
+#23432 unk10 viscosity
+#23433 unk14 maxFriction
+#23434 unk18 slipFactor
+#23435 unk1C groundPushShare
+#23436 unk20 maxGroundAcceleration
+#23437 unk24 axle
+
+== HavokVehicleData
+#23438 unk10 gravity
+#23439 unk20 wheelCount
+#23440 unk30 up
+#23441 unk40 forward
+#23442 unk50 spinAxis
+#23443 unk60 torqueRollFactor
+#23444 unk64 torquePitchFactor
+#23445 unk68 torqueYawFactor
+#23446 unk6C extraTorqueFactor
+#23447 unk70 maxPositionalFrictionSpeed
+#23448 unk74 chassisInertiaYaw
+#23449 unk78 chassisInertiaRoll
+#23450 unk7C chassisInertiaPitch
+#23451 unk80 frictionEqualizer
+#23452 unk84 normalClipCos
+#23453 unk88 maxSolverMassRatio
+#23454 unk8C wheelParams
+#23455 unk98 axleWheels
+#23456 unkA4 frictionDescription
+#23457 unk180 inverseInertiaScale
+
+== HavokVehicleWheelInfo
+#23458 unk00 contactPoint
+#23459 unk10 contactNormal
+#23460 unk20 contactFriction
+#23461 unk24 contactBody
+#23462 unk28 contactShapeKey
+#23463 unk30 hardpoint
+#23464 unk40 rayEnd
+#23465 unk50 suspensionLength
+#23466 unk60 suspensionDirection
+#23467 unk70 localSpinAxis
+#23468 unk80 spinAxis
+#23469 unk90 steeringRotation
+#23470 unkA0 spinVelocity
+#23471 unkA4 spinAngle
+#23472 unkA8 skidEnergy
+#23473 unkAC sideForce
+#23474 unkB0 forwardSlip
+#23475 unkB4 sideSlip
+
+== HavokVehicleInstance
+#23476 unk1C vehicleData
+#23477 unk20 driverInput
+#23478 unk24 steering
+#23479 unk28 engine
+#23480 unk2C transmission
+#23481 unk30 brake
+#23482 unk34 suspension
+#23483 unk38 aerodynamics
+#23484 unk3C wheelCollide
+#23485 unk40 -
+#23486 unk44 velocityDamper
+#23487 unk48 wheelInfos
+#23488 unk54 frictionStatus
+#23489 unk9C inputStatus
+#23490 unkA0 fixedWheels
+#23491 unkAC timeSinceMaxPedal
+#23492 unkB0 isTryingToReverse
+#23493 unkB1 -
+#23494 unkB4 torque
+#23495 unkB8 rpm
+#23496 unkBC mainSteeringAngle
+#23497 unkC0 wheelSteeringAngles
+#23498 unkCC isReversing
+#23499 unkCD gear
+#23500 unkCE isDelayed
+#23501 unkCF -
+#23502 unkD0 clutchDelayLeft
+
+== EntityAC8_6F8_50
+#23503 unk30 localPoint
+
+== Struct82395370_Block_34, VehicleBlockPoint (sheet 03)
+#23504 unk00 position
+#23505 unk10 facing
+#23506 unk20 localPosition
+#23507 unk30 localFacing
+#23508 unk40 meetsOther
+#23509 unk44 modelValue
+#23510 unk48 joinCount
+#23511 unk4C -
+#23512 unk50 effect
+#23513 unk54 joinedBlock
+#23514 unk58 isMatched
+#23515 unk5C matchedBlock
+#23516 unk60 matchedPoint
+#23517 unk64 matchedTurn
+
+== Struct82395370_Block_31C
+#23518 Struct82395370_Block_31C VehicleBlockShape
+#23519 unk00 kind
+#23520 unk04 density
+#23521 unk08 drag
+#23522 unk0C -
+#23523 unk10 cell
+#23524 unk20 rotation
+#23525 unk30 -
+#23526 unk40 usesProbeShift
+#23527 unk50 faceDirections
+#23528 unkB0 secondFaceDirections
+#23529 unk110 faces

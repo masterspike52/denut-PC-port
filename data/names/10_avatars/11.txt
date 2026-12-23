@@ -1,0 +1,302 @@
+== Entity_AC0TerroriumFloatberrySeed
+#20082 unk00 heat
+#20083 unk60 state
+#20084 unk64 -
+#20085 unk68 -
+#20086 unk6C -
+#20087 unk70 -
+#20088 unk74 -
+#20089 unk78 timeSinceChange
+#20090 unk7C burnOutTime
+#20091 unk80 selfHeatTime
+#20092 unk84 -
+#20093 unk88 endsWhenCold
+#20094 unk8C isDoneWhenHot
+#20095 unk90 staysOnceCollected
+#20096 unk94 wasCollected
+#20097 unk9C tintWeight
+#20098 unkA0 floatHeight
+#20099 unkA4 floatHeightRange
+#20100 unkA8 coldScale
+#20101 unkAC hotScale
+#20102 unkB0 baseRadius
+#20103 unkC0 bodyCentre
+#20104 unkD0 currentRadius
+#20105 unkD4 freeingDamage
+#20106 unkD8 isHeld
+#20107 unkDC floatAction
+#20108 unkE0 fireEffects
+#20109 unk148 changingEffects
+
+== Entity_AC0TerroriumFlowerHead
+#20110 unk00 state
+#20111 unk04 openDelay
+#20112 unk08 openDelayTime
+#20113 unk0C rustleDelay
+#20114 unk10 awaitsOpening
+
+== Entity_AC0TerroriumFungusBall
+#20115 unk00 isActive
+#20116 unk04 maxAddedMass
+#20117 unk08 maxMassHeight
+#20118 unk0C burstHeight
+#20119 unk10 startHeight
+#20120 unk14 initialMass
+#20121 unk18 -
+#20122 unk1C -
+#20123 unk20 effects
+
+== Entity_AC0TerroriumLiquidSquirter
+#20124 unk00 -
+#20125 unk04 switchId
+#20126 unk08 onTime
+#20127 unk10 isOn
+#20128 unk14 -
+#20129 unk1C liquidLocator
+#20130 unk20 hitsLocator
+#20131 unk24 -
+#20132 unk28 -
+
+== Entity_AC0TerroriumMudMonster
+#20133 unk80 landAnimation
+#20134 unk84 waterAnimation
+#20135 unk88 isInWater
+
+== Entity_AC0TerroriumRotator
+#20136 unk00 turnAction
+#20137 unk04 turnSpeed
+#20138 unk08 turnedPart
+
+== Entity_AC0WeightSwitch
+#20139 unk00 requiredWeight
+#20140 unk04 switchId
+#20141 unk05 modelValueSlot
+#20142 unk06 modelValue
+#20143 unk08 -
+#20144 unk0C -
+#20145 unk10 sceneTime
+#20146 unk14 heavyTime
+#20147 unk18 -
+#20148 unk1C -
+#20149 unk20 currentWeight
+#20150 unk24 isHeavyEnough
+#20151 unk28 isPressed
+#20152 unk30 placedPosition
+#20153 unk40 placedRotation
+#20154 unk50 travelDown
+#20155 unk54 startHeight
+#20156 unk58 -
+#20157 unk5C -
+#20158 unk60 -
+#20159 unk64 minDownTime
+#20160 unk68 timeSinceChange
+#20161 unk6C springAction
+#20162 unk70 slideConstraint
+#20163 unk74 phantom
+#20164 unk78 springStrength
+#20165 unk7C springDamping
+#20166 unk80 changeDelay
+#20167 unk84 lastContactCount
+#20168 unk88 -
+#20169 unk8C placedAsset
+#20170 unk90 placedEntity
+#20171 unk94 badge
+#20172 unk98 indicatorType
+#20173 unk9C staysDown
+#20174 unkA0 isChallengeRunning
+#20175 unkA4 hasBadge
+#20176 unkA8 isHeldDown
+#20177 unkB0 phantomBounds
+
+== Entity_AC0VehicleGenerator::Place
+#20178 unk00 position
+#20179 unk10 angles
+
+== Entity_AC0VehicleGenerator
+#20180 unk00 maxVehicles
+#20181 unk04 vehicleCount
+#20182 unk08 vehicles
+#20183 unk88 timeToNext
+#20184 unk8C spawnSpeed
+#20185 unk94 spawnsObject
+#20186 unk98 vehicleAsset
+#20187 unk9C driverAsset
+#20188 unkA0 driverStrategy
+#20189 unkA4 spawnInterval
+#20190 unkA8 -
+#20191 unkBC isDisabled
+#20192 unkC0 places
+
+== Entity_AC0IncidentalButterfly::Butterfly
+#20193 unk00 position
+#20194 unk10 targetPosition
+#20195 unk20 angles
+#20196 unk2C size
+#20197 unk30 stepDistance
+#20198 unk34 targetInterval
+#20199 unk38 timeSinceTarget
+#20200 unk3C targetIntervalVariation
+
+== Entity_AC0IncidentalButterfly
+#20201 unk00 butterflyCount
+#20202 unk04 minTurnSpeed
+#20203 unk08 maxTurnSpeed
+#20204 unk0C turnShare
+#20205 unk10 butterflies
+#20206 unk14 levelShape
+
+== Entity_AC0IncidentalSwarm::Member
+#20207 unk00 position
+#20208 unk10 targetPosition
+#20209 unk20 rotation
+#20210 unk30 size
+#20211 unk40 stepDistance
+
+== Entity_AC0IncidentalSwarm
+#20212 unk00 memberCount
+#20213 unk04 swarmRadius
+#20214 unk08 minTurnSpeed
+#20215 unk0C maxTurnSpeed
+#20216 unk10 turnShare
+#20217 unk14 members
+#20218 unk18 centreInterval
+#20219 unk1C centreTimeLeft
+#20220 unk20 centreIntervalVariation
+#20221 unk24 levelShape
+#20222 unk28 centrePoints
+#20223 unk40 centre
+#20224 unk50 greatestDistance
+#20225 unk54 staysAboveCentre
+#20226 unk58 -
+#20227 unk5C isHidden
+
+== Entity_AC0JiggyFrame::Part
+#20228 unk00 entity
+#20229 unk04 modelAsset
+#20230 unk08 gameFlag
+#20231 unk0C hasGrownBounds
+
+== Entity_AC0JiggyFrame::Place
+#20232 unk00 wonCount
+#20233 unk04 state
+#20234 unk10 offset
+#20235 unk20 stateTimeLeft
+#20236 unk24 parts
+
+== Entity_AC0JiggyFrame
+#20237 unk00 places
+#20238 unk1E0 -
+#20239 unk1F0 -
+#20240 unk200 squareSpread
+#20241 unk204 squareTime
+#20242 unk208 -
+#20243 unk20C -
+#20244 unk210 firstPlacedCue
+#20245 unk214 secondPlacedCue
+#20246 unk218 firstAppearCue
+#20247 unk21C secondAppearCue
+#20248 unk220 animation
+#20249 unk224 animationEvents
+
+== Entity_AC0PitStop
+#20250 unk00 garage
+
+== Entity_AC0Portal::Digit
+#20251 unk10 angles
+#20252 unk20 position
+#20253 unk30 transform
+#20254 unk70 model
+#20255 unk78 modelRadius
+#20256 unk7C digit
+
+== Entity_AC0Portal
+#20257 unk00 frontAxis
+#20258 unk10 sideAxis
+#20259 unk20 upAxis
+#20260 unk30 digitHeight
+#20261 unk34 state
+#20262 unk38 isHidden
+#20263 unk39 hasPlayerEntered
+#20264 unk3C indicatorType
+#20265 unk40 levelInfoScene
+#20266 unk44 isOpeningAnimated
+#20267 unk48 awaitsDialog
+#20268 unk4C gameFlag
+#20269 unk50 requiredJiggies
+#20270 unk54 actPictureOffset
+#20271 unk58 worldPictureOffset
+#20272 unk5C levelWorld
+#20273 unk60 levelAct
+#20274 unk61 isFadedOut
+#20275 unk64 localPlayer
+#20276 unk68 level
+#20277 unk6C openingCutscene
+#20278 unk70 fullContainerDialog
+#20279 unk74 openedDialog
+#20280 unk78 visitor
+#20281 unk7C isPromptShown
+#20282 unk7D wasUsed
+#20283 unk7E isFrontOnly
+#20284 unk7F hasAskedForCutscene
+#20285 unk80 phantom
+#20286 unk84 phantomSize
+#20287 unk90 digits
+#20288 unk190 digitTime
+#20289 unk194 hasDigitModels
+#20290 unk1A0 hasPlayedOpeningCue
+#20291 unk1A4 openingAndActCues
+
+== Entity_AC0Specospy
+#20292 unk00 camera
+#20293 unkD0 launchVehicle
+#20294 unkD4 pilotPad
+#20295 unkD8 state
+#20296 unkDC isCameraInUse
+#20297 unkE0 -
+#20298 unkE4 -
+#20299 unkE8 -
+#20300 unkEC -
+#20301 unkF0 -
+#20302 unkF4 -
+#20303 unk100 -
+#20304 unk110 -
+#20305 unk120 -
+#20306 unk130 hasPendingLaunch
+#20307 unk140 startPosition
+#20308 unk150 startRotation
+#20309 unk160 -
+#20310 unk164 -
+#20311 unk168 flightAction
+
+== ComboLockState
+#20312 unk00 digits
+#20313 unk04 isOpen
+#20314 unk08 wantsClose
+#20315 unk0C outcome
+
+== Entity_AC0BoltHead
+#20316 unk00 turner
+#20317 unk04 state
+#20318 unk08 motion
+#20319 unk0C rotateAnimState
+#20320 unk10 heldAnimState
+#20321 unk14 isHeld
+#20322 unk18 waitTime
+#20323 unk1C waitTimeLeft
+#20324 unk20 canTurnAgain
+#20325 unk24 kind
+#20326 unk2C proximityRange
+#20327 unk30 boltHeadId
+#20328 unk34 turnedEntities
+#20329 unk48 stepsSinceRelease
+#20330 unk4C releasesAfterTurn
+#20331 unk50 wasLockOnAccepted
+#20332 unk54 turnsMade
+#20333 unk58 wantedTurns
+#20334 unk5C shownTurnShare
+#20335 unk60 isReversed
+#20336 unk64 combination
+#20337 unk68 isSilent
+#20338 unk6C areEffectsOff
+#20339 unk70 comboLock
+#20340 unk80 indicatorType

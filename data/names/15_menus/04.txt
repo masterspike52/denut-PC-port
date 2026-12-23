@@ -1,0 +1,280 @@
+== KlungosDLC, the DLC machine's game
+#29858 unk14 menuMusic
+#29859 unk18 levelMusic
+#29860 unk1C bossMusic
+#29861 unk20 levelWonCue
+#29862 unk24 gameOverCue
+#29863 unk28 jumpCue
+#29864 unk2C shotCue
+#29865 unk30 dyingCue
+#29866 unk34 pickupCue
+#29867 unk38 normalModeCue
+#29868 unk3C startCue // the stick mode's pickup plays it too
+#29869 unk40 bossDropCue
+#29870 unk44 bossHitCue
+#29871 unk48 bossDefeatedCue
+#29872 unk4C bossFallCue
+#29873 unk50 blobHitCue
+#29874 unk54 blobBurstCue
+#29875 unk58 disabledPressCue
+#29876 unk5C selectionCue
+#29877 unk60 pressCue
+#29878 unk64 backCue
+#29879 unk68 currentMusic
+#29880 unk6C -
+#29881 unk6D haveCreditsEnded
+#29882 unk70 musicEmitter
+#29883 unk7C jingleEmitter
+#29884 unk88 world
+#29885 unk8C playerSlot
+#29886 unk90 currentScreen
+#29887 unk94 requestedScreen
+#29888 unk98 openLevelCount
+#29889 unk9C canSkipCredits
+#29890 unkA0 currentLevel
+#29891 unkA4 displayWidth
+#29892 unkA8 displayHeight
+#29893 unkAC isWidescreen
+#29894 unkB0 screenWidth
+#29895 unkB4 screenHeight
+#29896 unkB8 scrollX
+#29897 unkBC nearBackgroundScroll
+#29898 unkC0 farBackgroundScroll
+#29899 unkC4 spriteRects
+#29900 unkC8 renderDevice
+#29901 unkCC cabinet
+#29902 unkD0 menuBackdrop
+#29903 unkD4 gameTexture
+#29904 unkD8 gameTarget
+#29905 unkDC spriteSheet
+#29906 unkE0 renderer
+#29907 unkE4 -
+#29908 unk1E8 loadedLevel
+#29909 unk1EC tileSprites
+#29910 unk32C gameSprite
+#29911 unk330 ship
+#29912 unk334 shots
+#29913 unk34C levelBoss
+#29914 unk350 healthBar
+#29915 unk354 maxShots
+#29916 unk358 backgroundLayers
+#29917 unk364 backgroundColours
+#29918 unk3E4 backgroundColour
+#29919 unk3E8 isDialogOpen
+#29920 unk3E9 isPaused
+#29921 unk3EA hasQuit
+#29922 unk3F8 gameWonDialog
+#29923 unk3FC levelWonDialog
+#29924 unk400 creditsDialog
+#29925 unk404 -
+#29926 unk408 levelAssets
+
+== globals of loading_screen.cpp
+#29927 dword_82E180D4 g_backgroundSkipsColourClear // 48 clears depth and stencil only, 63 the colour too
+#29928 dword_82E180E8 g_keepAliveBlockCount
+#29929 dword_82E180EC g_isKeepAliveRunning
+#29930 dword_82E18118 g_mainThreadOwnsDevice
+#29931 byte_82E1823A g_discReadFailed
+#29932 dword_82E19A38 g_klungoPongScenes
+#29933 dword_82E19A60 g_app
+#29934 byte_82E19AB8 g_isUpdatingUi
+#29935 dword_82E19FA4 g_isStartingTransition
+#29936 byte_82E19FBC g_isUpdatingTransitions
+
+== globals of loading_tips.cpp
+#29937 dword_82E0BC54 g_speechBubbleClass
+#29938 dword_82E0BC50 g_speechBubbleBaseClass
+
+== LoadingTips
+#29939 unkC0 tipsText
+#29940 unkC4 loadingText
+#29941 unkC8 onlineNotice
+#29942 unkCC nextTipTime
+#29943 unkD0 speechBubble
+#29944 unkD4 tipPrefix
+#29945 unk2D4 tipPostfix
+#29946 unk4D4 noticePrefix
+#29947 unk6D4 noticePostfix
+
+== globals of main_menu.cpp
+#29948 dword_82E102FC g_mainMenuSceneClass
+#29949 dword_82E102F8 g_mainMenuSceneBaseClass
+#29950 dword_82E10304 g_mainMenuMultiplayerClass
+#29951 dword_82E10300 g_mainMenuMultiplayerBaseClass
+#29952 dword_82E10424 g_multiplayerPauseClass
+#29953 dword_82E10420 g_multiplayerPauseBaseClass
+#29954 dword_82E1031C g_duringChallengeClass
+#29955 dword_82E10318 g_duringChallengeBaseClass
+#29956 dword_82E1042C g_postGameResultsClass
+#29957 dword_82E10428 g_postGameResultsBaseClass
+#29958 dword_82E10324 g_multiplayerLoadingClass
+#29959 dword_82E10320 g_multiplayerLoadingBaseClass
+#29960 dword_82E1032C g_matchStartingClass
+#29961 dword_82E10328 g_matchStartingBaseClass
+#29962 dword_82E105A0 g_startScreenClass
+#29963 dword_82E1059C g_startScreenBaseClass
+
+== MainMenu
+#29964 unkC0 yButton
+#29965 unkC4 rightShoulderButton
+#29966 unkC8 garageButton
+#29967 unkCC newGameButton
+#29968 unkD0 resumeGameButton
+#29969 unkD4 multiplayerButton
+#29970 unkD8 demoLevelButton
+#29971 unkDC demoMessingButton
+#29972 unkE0 unlockAllCheckbox
+#29973 unkE4 autoProgressionCheckbox
+#29974 unkE8 titleText
+#29975 unkF0 frontendText
+#29976 unk114 hasCheckedForSave
+#29977 unk115 isMultiplayerStarting
+#29978 unk116 hasStartedInvite
+
+== MainMenuMultiPlayer_c
+#29979 unkC0 contestButton
+#29980 unkC4 coopButton
+#29981 unkC8 xButton
+#29982 unkCC bButton
+#29983 unkD0 networkTypeText
+#29984 unkD4 frontendText
+#29985 unkF8 buttonBarScene
+#29986 unkFC hasMultiplayerPrivilege
+#29987 unk100 multiplayerStarting // points to MainMenu's isMultiplayerStarting
+
+== movies
+#29988 dword_82E180F4 g_introMovie
+#29989 dword_82D90BF0 g_notDrawingMovie
+#29990 dword_82E1BCC0 g_levelIntros
+#29991 unk drawnByXui
+#29992 unk00 isStarting
+#29993 unk04 isPlaying
+#29994 unk08 isDrawnByXui
+#29995 unk0C shouldStop
+#29996 unk10 length
+#29997 unk18 player
+#29998 unk1C displayX
+#29999 unk20 displayY
+#30000 unk24 displayWidth
+#30001 unk28 displayHeight
+#30002 unk2C callback1
+#30003 unk30 callback1Context
+#30004 unk34 callback2
+#30005 unk38 callback2Context
+#30006 unk00 movieAsset
+#30007 unk04 length
+
+== AlbumSceneParams in pause.cpp
+#30008 unk00 onClosed
+#30009 unk04 context
+#30010 unk08 picksEntry
+#30011 unk0C pickedEntry
+
+== globals of pause.cpp
+#30012 dword_82E10458 g_pausePageCount
+#30013 dword_82E1045C g_pausePages
+#30014 dword_82E1048C g_pauseGameSettingCount
+#30015 dword_82E10490 g_pauseGameSettings
+#30016 dword_82E104C4 g_pausePhotoEntryCount
+#30017 dword_82E104C8 g_pausePhotoEntries
+#30018 dword_82D8B808 g_isPauseMessageOpen
+#30019 dword_82E1A8E8 g_pausePhotoModePlayer
+#30020 dword_82E1A8EC g_pausePhotoModeWorld
+#30021 dword_82E1A8F4 g_isReplayAlbumOpen
+#30022 word_82E1A868 g_enteredReplayName
+#30023 dword_82E10488 g_pauseClass
+#30024 dword_82E10484 g_pauseBaseClass
+#30025 dword_82E10480 g_pauseToolBarListClass
+#30026 dword_82E1047C g_pauseToolBarListBaseClass
+#30027 dword_82E104C0 g_pauseGameSettingsListClass
+#30028 dword_82E104BC g_pauseGameSettingsListBaseClass
+#30029 dword_82E104DC g_pausePhotosListClass
+#30030 dword_82E104D8 g_pausePhotosListBaseClass
+#30031 dword_82E104E4 g_pausePlayerListClass
+#30032 dword_82E104E0 g_pausePlayerListBaseClass
+
+== Pause
+#30033 unk key
+#30034 unkC0 toolBarListControl
+#30035 unkC4 titleText
+#30036 unkC8 subtitleText
+#30037 unkCC subSubtitleText
+#30038 unkD0 noteText
+#30039 unkD4 jiggyText
+#30040 unkD8 ttText
+#30041 unkDC jinjoTexts
+#30042 unkF4 pausedText
+#30043 unkF8 aButton
+#30044 unkFC xButton
+#30045 unk100 backButton
+#30046 unk104 startButton
+#30047 unk108 leftButton
+#30048 unk10C rightButton
+#30049 unk110 dummyButton
+#30050 unk11C gameSettingsList
+#30051 unk120 photosAndVideosList
+#30052 unk124 controlSettingsControl
+#30053 unk128 playerListControl
+#30054 unk12C mapControl
+#30055 unk130 controllerNumberIcon
+#30056 unk134 subtitleBackdrop
+#30057 unk138 toolBarBackdrop
+#30058 unk13C backdrop
+#30059 unk140 jinjoIcons
+#30060 unk158 noteIcon
+#30061 unk15C jiggyIcon
+#30062 unk160 ttIcon
+#30063 unk164 mapPlayerArrow
+#30064 unk168 mapNorthArrow
+#30065 unk16C mainCogs
+#30066 unk170 mapIndicatorGroup
+#30067 unk174 playerList
+#30068 unk178 displaySettings
+#30069 unk17C audioSettings
+#30070 unk180 gameInformation
+#30071 unk184 controlSettings
+#30072 unk188 pauseMusic
+#30073 unk190 componentSelectionScene
+#30074 unk194 photoAlbumScene
+#30075 unk198 replayAlbumScene
+#30076 unk19C displaySettingsScene
+#30077 unk1A0 audioSettingsScene
+#30078 unk1A4 gameInformationScene
+#30079 unk1A8 savingBoxScene
+#30080 unk1AC buttonBarScene
+#30081 unk1B0 toolBarList
+#30082 unk1B4 firstPage
+#30083 unk1B8 currentPage
+#30084 unk1C0 isMovingSlider
+#30085 unk1C4 hasComponents
+#30086 unk1C8 isClosing
+#30087 unk1CC hasGameSettingsPage
+#30088 unk1D0 isBackBlocked
+#30089 unk1D4 holdsMultiplayerTimer
+#30090 unk1D8 mapWidth
+#30091 unk1DC mapHeight
+#30092 unk1E0 mapCentreX
+#30093 unk1E4 mapCentreY
+#30094 unk1E8 controllerNumbersAsset
+#30095 unk1EC controllerTextures
+#30096 unk1FC holdsGamePaused
+#30097 unk1FD holdsMapScene
+#30098 unk200 replayToReplace
+#30099 unk204 isSavingReplay
+#30100 unk208 isReplaySaveDone
+#30101 unk20C replaySaveSucceeded
+#30102 unk210 savingBoxTime
+
+== the pause menu's lists
+#30103 unk1C itemCount
+#30104 unk1C itemCount
+#30105 unk1C itemCount
+
+== PausePlayerListEntry
+#30106 unk00 gamertag
+#30107 unk1C playerKey
+#30108 unk28 xuid
+#30109 unk30 colour
+#30110 unk34 hasGamercard
+#30111 unk35 hasColour
+#30112 unk38 voiceIcon

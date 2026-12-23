@@ -1,0 +1,324 @@
+== ScriptHandle, word 16's, a part's bone: the same names as pool 7's
+#25760 unk00 bone
+#25761 unk10 pathWasLookedFor
+#25762 unk11 pathWasFound
+#25763 unk14 attachmentPath
+
+== ScriptHandle, word 23's, a ragdoll body
+#25764 unk00 position
+#25765 unk10 rotation
+#25766 unk20 hasTransform
+
+== ScriptHandle, a bone of an entity
+#25767 unk00 bone
+#25768 unk10 entity
+#25769 unk14 sentScale
+
+== ScriptHandle, a bone of a block
+#25770 unk00 bone
+#25771 unk10 block
+#25772 unk14 givesScale
+
+== ScriptHandle, word 9's
+#25773 unk00 hasPosition
+
+== ScriptHandle, pool 15's, one model of a collectable
+#25774 unk00 modelAsset
+#25775 unk10 position
+#25776 unk20 rotation
+#25777 unk30 tintAndOpacity
+#25778 unk50 ownerHandleId
+
+== ScriptHandle, pool 19's
+#25779 unk00 effectType
+#25780 unk04 packedValues
+
+== ScriptHandle, the entity kinds
+#25781 unk00 spawnParams
+#25782 unk1C0 recordedColour
+#25783 unk1C4 hasRecordedColour
+#25784 unk1C8 scaleSentTime
+
+== ScriptHandle, the entity kinds, after the shared part
+#25785 unk00 sentScale
+#25786 unk10 scaleIsWaiting
+#25787 unk20 sentColour
+#25788 unk30 colourSentTime
+#25789 unk34 colourIsWaiting
+#25790 unk38 glowSentTime
+
+== ScriptHandle, a vehicle
+#25791 unk00 -
+#25792 unk04 quadPeriodStart
+#25793 unk08 quadsInPeriod
+
+== ScriptHandle, word 10's, a gate
+#25794 unk1E8 gateState
+
+== ScriptHandles
+#25795 unk00 handlesByKey
+#25796 unk168 nextId
+#25797 unk16C pools
+
+== ReplayCurve
+#25798 unk00 startTime
+#25799 unk04 startValue
+#25800 unk08 endTime
+#25801 unk0C endValue
+
+== ReplayKey
+#25802 unk00 position
+#25803 unk10 rotation
+#25804 unk20 time
+#25805 unk24 order
+
+== ReplayObject
+#25806 unk00 id
+#25807 unk04 key
+#25808 unk08 kindId
+#25809 unk0C kind
+#25810 unk10 keyType
+#25811 unk14 damageStage
+#25812 unk18 keyCount
+#25813 unk1C keyCapacity
+#25814 unk20 keys
+#25815 unk30 lastPosition
+#25816 unk40 lastRotation
+#25817 unk50 isShown
+#25818 unk51 shownChanged
+#25819 unk54 objectType
+#25820 unk60 bodyHeight
+#25821 unk64 bodyRadius
+
+== ReplayObject, a vehicle
+#25822 unk00 -
+#25823 unk10 -
+#25824 unk14 wasSpawned
+
+== ReplayObject, a ragdoll body
+#25825 unk00 entity
+#25826 unk04 bodyIndex
+#25827 unk08 bodyBone
+
+== ReplayObject, a bone of a block
+#25828 unk00 bone
+#25829 unk10 block
+#25830 unk14 givesScale
+
+== ReplayObject, a bone of an entity
+#25831 unk00 bone
+#25832 unk10 entity
+#25833 unk14 scale
+
+== ReplayObject, one model of a collectable
+#25834 unk20 ownerId
+#25835 unk24 spins
+
+== ReplayObject, a part's bone
+#25836 unk00 bone
+#25837 unk10 entity
+#25838 unk14 attachment
+#25839 unk18 boneSlots
+
+== ReplayObject, a body part
+#25840 unk00 bone
+#25841 unk10 entity
+#25842 unk14 attachment
+#25843 unk18 boneSlots
+#25844 unk1C partName
+#25845 unk11C part
+#25846 unk120 skipsPlacement
+#25847 unk121 offsetsByBody
+
+== ReplayObject, kind 21
+#25848 unk00 curves
+
+== ReplayObject, a sound
+#25849 unk38 sliderNames
+#25850 unk1B8 sliderCurves
+#25851 unk218 lastSliderValues
+#25852 unk230 sliderIsUsed
+#25853 unk236 sliderHasCurve
+#25854 unk23C volumeCurve
+#25855 unk24C lastVolume
+#25856 unk250 volumeIsUsed
+#25857 unk254 lifeLeft
+
+== ReplayObjectCursor
+#25858 unk00 iterator
+
+== ReplayObjectKindCursor
+#25859 unk00 iterator
+#25860 unk08 kind
+
+== LevelScriptCueEvent41
+#25861 unk10 direction
+
+== LevelScriptScoreRow
+#25862 unk00 profile
+#25863 unk04 isUsed
+#25864 unk08 curveIndex
+#25865 unk0C score
+#25866 unk10 medal
+#25867 unk14 place
+#25868 unk18 entity
+#25869 unk1C entityIsShown
+#25870 unk20 fillColour
+#25871 unk24 name
+#25872 unk48 xuid
+#25873 unk50 nameScene
+
+== Struct823AEA80
+#25874 Struct823AEA80 ScreenTextureQuad
+#25875 unk00 texture
+#25876 unk04 x
+#25877 unk08 y
+#25878 unk0C scaleX
+#25879 unk10 scaleY
+#25880 unk14 colour
+
+== Group823AE9F8
+#25881 unk colour
+
+== ReplayRecord
+#25882 unk00 type
+#25883 unk04 time
+#25884 unk08 payload
+#25885 unk0C payloadSize
+
+== ReplayRecordList
+#25886 unk00 records
+#25887 unk04 cursor
+#25888 unk08 payloadArena
+
+== LevelScriptScoreCurve, a side
+#25889 unk00 scoreCurve
+#25890 unk10 place
+#25891 unk14 fillColour
+#25892 unk18 name
+
+== LevelScriptEndEntry, a player's result
+#25893 unk00 hasResult
+#25894 unk04 place
+#25895 unk08 score
+#25896 unk0C firstSideScore
+#25897 unk10 secondSideScore
+#25898 unk14 time
+#25899 unk18 -
+#25900 unk19 -
+
+== LevelScript
+#25901 unk00 handleArena
+#25902 unk2C recordingArena
+#25903 unk764 isRecording
+#25904 unk765 hasRecording
+#25905 unk766 keepsHandles
+#25906 unk767 hasRecordingArena
+#25907 unk768 screenWasGrabbed
+#25908 unk769 skipsNextGrab
+#25909 unk76A wantsScreenGrab
+#25910 unk76C supportedScripts
+#25911 unk770 scoreSceneIsShown
+#25912 unk774 sentTimeValue
+#25913 unk778 timeValueSentTime
+#25914 unk77C timeValueInterval
+#25915 unk780 playerScores
+#25916 unk820 sideScores
+#25917 unk840 scoreTimeAward
+#25918 unk880 forcedTimeRecords
+#25919 unk884 replaySave
+#25920 unk888 cameraHandle
+#25921 unk88C wasInChallenges
+#25922 unk88D wasInCutscene
+#25923 unk890 notedAssets
+#25924 unk894 notedBundles
+#25925 unk898 notedStreamBundles
+#25926 unk89C backgroundModelIds
+#25927 unk8C4 recordsEffects
+#25928 unk8C8 wasRiding
+#25929 unk8CC lastRide
+#25930 unk8D0 recorder
+#25931 unk8D4 challengeAsset
+#25932 unk8D8 -
+#25933 unk8DC -
+#25934 unk8E0 recordsEffectsAndDecals
+#25935 unk8E4 thumbnail
+#25936 unk8E8 -
+#25937 unk8EC replayLevel
+#25938 unk8F0 replayChallengeAsset
+#25939 unk8F4 replayWasOnline
+#25940 unk8F8 replayRating
+#25941 unk8FC isPlayingBack
+#25942 unk8FD staysAfterPlayback
+#25943 unk8FE isReplay
+#25944 unk900 recordPool
+#25945 unk93C records
+#25946 unk940 backgroundRecords
+#25947 unk944 replayTime
+#25948 unk94C objectsById
+#25949 unk994 objectsByKey
+#25950 unkAFC objectsByKind
+#25951 unk11BC isChangingEffect
+#25952 unk11C0 vehiclesToRemove
+#25953 unk11C4 replayCamera
+#25954 unk11C8 replayPads
+#25955 unk11CC menuState
+#25956 unk11D0 stickState
+#25957 unk11D4 playsAtRest
+#25958 unk11D8 hasNextSpeed
+#25959 unk11DC nextSpeed
+#25960 unk11E0 speed
+#25961 unk11E4 isAtEnd
+#25962 unk11E5 isAtStart
+#25963 unk11E6 wasAtEnd
+#25964 unk11E8 playedBeforeQuitBox
+#25965 unk11EC recordsWereParsed
+#25966 unk11F0 followedEntity
+#25967 unk11F4 -
+#25968 unk11F8 followedInstead
+#25969 unk11FC pickedRow
+#25970 unk1200 cameraPosition
+#25971 unk1210 cameraRotation
+#25972 unk1220 isInChallenges
+#25973 unk1221 isInCutscene
+#25974 unk1222 controlsAreOn
+#25975 unk1224 -
+#25976 unk1228 scoreSceneIsMade
+#25977 unk1229 scoresAreSetUp
+#25978 unk122A -
+#25979 unk122B showsSides
+#25980 unk122C showsTwoRows
+#25981 unk1230 ownRow
+#25982 unk1234 timeCurve
+#25983 unk1244 shownRows
+#25984 unk124C shownCurves
+#25985 unk1258 scoreRows
+#25986 unk1518 scoreCurves
+#25987 unk1748 hasResults
+#25988 unk1749 skipsBlocks
+#25989 unk174C results
+#25990 unk182C sidePlacesAndScores
+#25991 unk183C isRiding
+#25992 unk1840 ride
+#25993 unk1844 restoresBodies
+#25994 unk1848 speedQuads
+#25995 unk1864 stickPauseQuad
+#25996 unk1868 stickPlayQuad
+#25997 unk186C transitionHoldCount
+#25998 unk1870 showsButtonBar
+#25999 unk1872 blueprintName
+#26000 unk18F4 pickedBlueprint
+#26001 unk18F8 world
+
+== LevelScript::playerScores
+#26002 unk00 sentScore
+#26003 unk04 scoreSentTime
+#26004 unk08 sendInterval
+#26005 unk0C sentMedal
+#26006 unk10 sentPlace
+
+== LevelScript::sideScores
+#26007 unk00 sentScore
+#26008 unk04 scoreSentTime
+#26009 unk08 sendInterval
+#26010 unk0C sentPlace

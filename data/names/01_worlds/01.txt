@@ -1,0 +1,283 @@
+== object_grid.cpp globals
+#1 dword_82D99034 g_objectGridCellSize
+#2 unk_82E2B730 kNoVelocity
+#3 unk velocity
+== Common_util_823A0968
+#4 unk -
+#5 unk2 flags
+#6 unk3 setsEntityTarget
+#7 unk4 allegiance
+== ObjectGridEntry
+#8 unk20 minCode
+#9 unk24 maxCode
+#10 unk28 owner
+#11 unk2C typeBits
+#12 unk30 skipsAutoUpdate
+#13 unk34 queryStamps
+== ObjectGridBucket
+#14 unk00 freeCount
+#15 unk04 entries
+#16 unk7C next
+== ObjectGridRange
+#17 unk00 firstCell
+#18 unk0C lastCell
+#19 unk18 yStride
+#20 unk1C zStride
+#21 unk20 cellCount
+#22 unk24 origin
+== ObjectGrid
+#23 unk00 world
+#24 unk04 isInitialized
+#25 unk08 range
+#26 unk38 cells
+#27 unk3C queryStamp
+#28 unk40 bucketPool
+#29 unk7C slotsInUse
+== LevelShapeQuery
+#30 unk00 shape
+#31 unk04 callback
+#32 unk08 context
+== Struct823A0968_C0
+#33 unk00 kind
+#34 unk04 -
+#35 unk08 -
+#36 unk10 base
+#37 unk20 axis
+#38 unk30 radius
+== Struct823A0968
+#39 unk00 entity
+#40 unk04 kind
+#41 unk08 untargetableCount
+#42 unk0C flags
+#43 unk10 -
+#44 unk14 allegiance
+#45 unk18 removedCount
+#46 unk20 gridEntry
+#47 unkC0 shape
+#48 unk100 velocity
+#49 unk110 targetedByCount
+== Struct82E181F4_04_AF4
+#50 Struct82E181F4_04_AF4 WorldTargetEntry
+#51 unk00 target
+#52 unk04 kind
+== object_types.cpp globals
+#53 unk_82105C98 kBaseObjectTypes
+#54 off_82100B30 kGameObjectTypes
+#55 off_82147F68 kGameObjectTypeBlock
+#56 off_82D99434 g_baseObjectTypeBlock
+#57 dword_82D99444 g_gameObjectTypeBlock
+== objects.cpp globals
+#58 dword_82D99448 g_objectTypeIndex
+#59 dword_82D9944C g_objectTypeIndexCount
+#60 off_82D99450 g_nullObjectTag
+#61 off_82D99454 kObjectTags
+#62 dword_82E1BD28 g_networkedObjects
+== Object
+#63 unk00 objectClass
+#64 unk04 type
+#65 unk08 tag
+#66 unk0C assetId
+#67 unk10 typeBits
+#68 unk14 -
+#69 unk1C isNetworked
+#70 unk20 netObject
+#71 unk24 isLocal
+#72 unk28 countsInRun
+#73 unk2C runNumber
+== ObjectSizes
+#74 unk00 objectSize
+#75 unk04 paramsSize
+== ObjectClass
+#76 unk00 getSize
+#77 unk04 init
+#78 unk08 destroy
+#79 unk0C handleMessage
+#80 unk10 createNetObject
+== EntityUiClass
+#81 unk14 steps
+== ObjCreateParams
+#82 unk02 tagName
+#83 unk42 definitionName
+#84 unk84 worldAddress
+#85 unk88 assetId
+#86 unk8C notNetworked
+#87 unk90 isRemote
+#88 unk94 typeBits
+== AvatarParams
+#89 unk98 position
+#90 unkA4 anglesAndScale
+#91 unkB4 modelScale
+#92 unkB8 modelVariant
+#93 unkBC tintIndex
+#94 unkC0 modelId
+#95 unkC4 havokId
+#96 unkC8 animationId
+#97 unkCC animationEventsId
+#98 unkD0 animSetId
+#99 unkD4 calloutsId
+#100 unkD8 ragdollId
+#101 unkDC attachedFxId
+#102 unkE0 attachedFxBone
+#103 unkE4 elementId
+#104 unkE6 linkedElementId
+#105 unkE8 -
+#106 unkEE skipsScriptHandle
+#107 unkF0 gameRef
+#108 unkF4 staysAfterGame
+#109 unkF8 scoreContribution
+#110 unkFC takesBodyFromAsset
+#111 unk100 restitution
+#112 unk104 friction
+#113 unk108 mass
+#114 unk10C -
+#115 unk110 centerOfMassOffset
+#116 unk11C hasCollisionSound
+#117 unk120 collisionSoundName
+#118 unk160 makesProbe
+#119 unk164 -
+#120 unk168 -
+#121 unk16C probeId
+#122 unk170 collisionEffectName
+#123 unk1B0 -
+#124 unk1B4 navigationKind
+#125 unk1B8 usableOnline
+#126 unk1BC ownerOnlyOnline
+== Struct82D99434_Entry
+#127 Struct82D99434_Entry ObjectTypeRecord
+#128 unk08 getterAddress
+#129 Struct82D99434 ObjectTypeBlock
+== resource_sections.cpp
+#130 unk_82DE9340 g_bundleHeaderBlocks
+#131 dword_82DE9418 g_memoryLoadErrors
+#132 unk3 -
+#133 unk00 usesPools
+== world_clock
+#134 dword_82E19ED4 g_stopsTimeOfDayTimer
+#135 unk68 holdCount
+#136 unk78 releaseTimer
+#137 unk00 world
+#138 unk04 timeScale
+#139 unk08 replayTime
+#140 unk0C time
+#141 unk10 renderTime
+#142 unk14 lastFrame
+#143 unk18 frameCount
+#144 unk1C stopTime
+#145 unk00 level
+#146 unk04 world
+#147 unk08 seconds
+#148 unk0C lastSeconds
+#149 unk10 lastStep
+#150 unk14 rate
+#151 unk18 hourlyScales
+#152 unk1C isRunning
+#153 unk20 minuteTimer
+== world_destroy.cpp
+#154 dword_82E0B5B8 -
+== world_groups
+#155 dword_82E19E34 g_matchCylinderGameRefs
+#156 Struct82E181F4_04_664 WorldCylinders
+#157 unk00 base
+#158 unk10 center
+#159 unk20 -
+#160 unk24 kindBits
+#161 unk28 height
+#162 unk2C radius
+#163 unk30 radiusSquared
+#164 unk34 gameRef
+#165 unk38 elementId
+#166 unk3C cylindersAddress
+== Struct82E181F4_04_638_Member
+#167 Struct82E181F4_04_638_Member WorldActorGroupMember
+#168 unk00 separation
+#169 unk10 cohesion
+#170 unk20 alignment
+#171 unk30 containment
+#172 unk40 entity
+#173 unk44 neighborSpeed
+#174 unk48 -
+#175 unk50 viewAngle
+#176 unk54 separationGap
+#177 unk58 separationWeight
+#178 unk5C cohesionWeight
+#179 unk64 alignmentWeight
+#180 unk6C containmentWeight
+#181 unk70 -
+== Struct82E181F4_04_638_Entry
+#182 unk00 gatherPoint
+#183 unk10 forwardSum
+#184 unk20 index
+#185 unk24 leader
+#186 unk28 members
+#187 unk2C kind
+== world_info
+#188 dword_82102070 kProgressSetSizes
+#189 unk04 collectableCount
+#190 unk06 noteCount
+#191 unk08 jiggiesWonCounter
+#192 unk0C notesCounter
+#193 unk10 playTimeCounter
+== world_part_fe8
+#194 dword_82DF1C90 g_rippleDecalVertexShaderId
+#195 flt_82DF1C94 g_rippleDecalPixelShaderId
+#196 dword_82DF1C98 g_scorchDecalVertexShaderId
+#197 dword_82DF1C9C g_scorchDecalPixelShaderId
+#198 dword_82DF1CA0 g_scorchMarkTextureId
+#199 unk_82DF1CA4 g_unusedSceneCopyView
+== FnTable821007C8_util_821CE068
+#200 unk70 width
+#201 unk74 height
+#202 unk78 depth
+#203 unk68 strength
+#204 unk64 lifetime
+#205 unk6C fadeInShare
+#206 unk80 startGrowth
+#207 unk7C growsWithAge
+== FnTable821007C8_util_helper
+#208 unk70 width
+#209 unk74 height
+#210 unk78 depth
+#211 unk68 strength
+#212 unk64 lifetime
+#213 unk6C fadeInShare
+#214 unk80 startGrowth
+#215 unk7C growsWithAge
+== its event
+#216 unk70 width
+#217 unk74 height
+#218 unk78 depth
+#219 unk68 strength
+#220 unk64 lifetime
+#221 unk6C fadeInShare
+#222 unk80 startGrowth
+#223 unk7C growsWithAge
+== WorldPartFE8_Decal
+#224 unk00 worldRows
+#225 unk30 inverseRows
+#226 unk60 startTime
+#227 unk64 lifetime
+#228 unk68 strength
+#229 unk6C fadeInShare
+#230 unk70 size
+#231 unk7C growsWithAge
+#232 unk80 startGrowth
+#233 unk84 next
+== WorldPartFE8_Entry
+#234 unk00 type
+#235 unk04 decals
+#236 unk08 vertexShader
+#237 unk0C pixelShader
+#238 unk10 texture
+#239 unk14 secondTexture
+#240 unk18 textureAsset
+#241 unk1C secondTextureAsset
+#242 unk20 decalCount
+#243 unk24 next
+== WorldPartFF0_Set
+#244 unk00 lockedPlacements
+#245 unk04 placementBuffer
+#246 unk08 cornerBuffer
+#247 unk0C textureAsset
+#248 unk10 secondTextureAsset
+#249 unk14 spriteCount
+#250 unk18 next

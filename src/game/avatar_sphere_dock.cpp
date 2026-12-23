@@ -1,0 +1,650 @@
+#include "game/avatar_sphere_dock.h"
+
+#include <algorithm>
+#include <cstring>
+#include <iterator>
+
+#include "assets/d3d_texture.h"
+#include "core/asset_id.h"
+#include "core/asset_key.h"
+#include "core/caff.h"
+#include "core/inline_array.h"
+#include "core/io/asset_database.h"
+#include "core/io/file_manager.h"
+#include "core/io/file_requests.h"
+#include "core/math.h"
+#include "core/thread_context.h"
+#include "game/achievements.h"
+#include "game/anim_layers.h"
+#include "game/animation.h"
+#include "game/asset_handlers.h"
+#include "game/avatar_callouts.h"
+#include "game/avatar_projectile.h"
+#include "game/avatars_misc_util.h"
+#include "game/avatars_showdown_town.h"
+#include "game/cutscene.h"
+#include "game/effect_manager.h"
+#include "game/entity_math.h"
+#include "game/entity_phantom.h"
+#include "game/game_callback3.h"
+#include "game/game_mode.h"
+#include "game/level_script.h"
+#include "game/magnetic_action.h"
+#include "game/props.h"
+#include "game/session.h"
+#include "game/vehicle_messages.h"
+#include "game/world_query.h"
+#include "game/worlds.h"
+
+using namespace avatars_misc;
+
+namespace
+{
+enum State : uint32_t
+{
+    kWaiting,
+    kDrawingIn,
+    kMoving,
+    kDone,
+};
+
+// What the next Slot6 has to do.
+constexpr uint32_t kAddBall = 1;
+constexpr uint32_t kRemoveAction = 2;
+constexpr uint32_t kFindBall = 4;
+
+constexpr int32_t kMsgGeneralReset = 3;    // objMsgId_General_Reset
+constexpr int32_t kMsgGetSphereDock = 285; // objMsgId_Banjo_ShowdownTown_GetSphereDock
+constexpr int32_t kToldTypes[2] = {307, 337};
+constexpr int32_t kCalloutBallFound = 9;
+constexpr int32_t kCalloutDone = 195;
+constexpr int32_t kCalloutBallIn = 237;
+constexpr uint32_t kEntityFlag10 = 0x10; // in bodyFlags
+constexpr float kRadiusOnceMoving = 10.0f;
+constexpr float kRise = 8.5f;
+
+struct MessageGetSphereDock : WorldMessage // 12 bytes on the Xbox
+{
+    uint32_t gameFlag; // 0x04, the flag it's for
+    Entity* dock;      // 0x08, the answer: the dock
+};
+
+Entity_AC0SphereDock& Fields(Entity* entity)
+{
+    return entity->sphereDock;
+}
+
+// What the entity's first animation slot plays, or null.
+const Animation* Playing(const Entity* entity)
+{
+    return entity->animSlots ? entity->animSlots->slots[0]->animation : nullptr;
+}
+
+bool HeldStill(const Entity* entity)
+{
+    return entity->animSlots && entity->animSlots->slots[0]->isHeldStill;
+}
+
+// Sets the dock's flag, and gives the achievement that goes with it.
+void SetFlag(uint32_t flag)
+{
+    if (!flag)
+        return;
+    Profile* const player = g_session.players[0];
+    Player_SetFlag(player, 0, flag, true);
+    if (!player)
+        return;
+    switch (flag)
+    {
+    case 1810:
+        Player_AwardAchievement(player, 4);
+        break;
+    case 1811:
+        Player_AwardAchievement(player, 3);
+        break;
+    case 1812:
+        Player_AwardAchievement(player, 2);
+        break;
+    case 1814:
+        Player_AwardAchievement(player, 6);
+        break;
+    case 1816:
+        Player_AwardAchievement(player, 5);
+        break;
+    default:
+        break;
+    }
+}
+
+void TellOthers(const Entity* entity)
+{
+    VehicleMessageInt message;
+    WorldMessage_Init(&message, kMsgGeneralReset);
+    for (const int32_t type : kToldTypes)
+        Common_util_82395100(entity->world, &message, type);
+}
+
+// Gives its own body the shape it has once done.
+void UseOpenShape(Entity* entity)
+{
+    void* const body = entity->rigidBody;
+    auto* const shape = reinterpret_cast<HavokReferencedObject*>(Caff_Pointer(Fields(entity).doneShape->mainObject));
+    HavokRigidBody_SetShape(body, shape);
+    hkpWorld_UpdateCollisionFilterOnEntity(HavokEntity_World(body), body, 0, 1);
+    hkpEntity_Activate(body);
+}
+
+// Has the ball's model rest on the locator, turned the way that points.
+void PlaceModel(Entity_AC0SphereDock& own)
+{
+    float angles[3] = {};
+    Vector3_ToPitchYaw(&angles[0], &angles[1], own.globeDirection);
+    own.shownBallTransform = Matrix44_RotationQuaternion(Quat_Normalize(Quat_FromEuler(angles)));
+    const Vec4 position = Vec4_AddScaled(own.globePosition, kUnitY, own.shownBallRadius);
+    own.shownBallTransform.r[3] = Vec4{position.x, position.y, position.z, 1.0f};
+}
+
+// The radius of the model's bounding sphere.
+float ModelRadius(const ModelInstance* model)
+{
+    constexpr int kSizeSlot = 5;
+    const auto* const chunks = reinterpret_cast<const ModelChunks*>(Caff_Pointer(model->asset->parts));
+    float radius;
+    std::memcpy(&radius, static_cast<const uint8_t*>(chunks->chunks[kSizeSlot]) + 0x10, sizeof(radius));
+    return radius;
+}
+
+// The first ball of its type in the phantom that nothing stands before, or null.
+Entity* FindBall(Entity* entity)
+{
+    Entity_AC0SphereDock& own = Fields(entity);
+    projectile::Query query(entity->world);
+    Entity* const* const end = InlineArray_End<Entity*>(own.reachPhantom.entities);
+    for (Entity* const* ball = InlineArray_Begin<Entity*>(own.reachPhantom.entities); ball < end; ++ball)
+    {
+        Vec4 to = (*ball)->position;
+        if ((*ball)->tag == own.ballType && Common_util_82241C30(query.entry, &own.globePosition, &to, 0xFFFFFFFF, 0, 0) &&
+            query.entry->resultCount == 1 && query.First(0).entity == *ball)
+            return *ball;
+    }
+    return nullptr;
+}
+
+// Moves the second body to its place, and takes it out of the world once that's over.
+void StepBody(Entity* entity, GameWorld* world)
+{
+    Entity_AC0SphereDock& own = Fields(entity);
+    own.carrierStayTimeLeft = std::max(own.carrierStayTimeLeft - entity->frameTime, 0.0f);
+    void* const body = own.carrierBody;
+    if (!body)
+        return;
+    if (own.isCarrierMoving && own.carrierStayTimeLeft > 0.0f)
+    {
+        if (!HavokEntity_World(body))
+            Common_util_8238E8E8(&world->physics, body, 1);
+        own.unk190 = Common_util_8234ABB0(body);
+        own.carrierMoveTimeLeft = std::max(own.carrierMoveTimeLeft - entity->frameTime, 0.0f);
+        const Vec4 target = own.carrierTarget;
+        Common_util_829DBDC0(&target, &kIdentityRotation, own.carrierMoveTimeLeft > 0.0f ? 1.0f / own.carrierMoveTimeLeft : 0.0f, body);
+    }
+    else if (HavokEntity_World(body) && own.carrierStayTimeLeft == 0.0f)
+    {
+        Common_util_8238E990(&world->physics, world, body, 0);
+        if (own.doneShape)
+            UseOpenShape(entity);
+        own.carrierMoveTimeLeft = 0.0f;
+        own.isCarrierMoving = 0;
+    }
+}
+
+void AvatarRemoved(Entity* entity, const WorldMessageAvatarInserted& removed)
+{
+    Entity_AC0SphereDock& own = Fields(entity);
+    Common_util_823A7620(&own.reachPhantom, removed.object);
+    if (removed.object == entity)
+    {
+        Common_util_823A75A0(&own.reachPhantom);
+        if (own.magnetAction)
+        {
+            EntityAvatarShowDownTownCrane_util(own.magnetAction);
+            HavokReferencedObject_RemoveReference(own.magnetAction);
+            own.magnetAction = nullptr;
+        }
+        if (own.carrierBody)
+        {
+            if (HavokEntity_World(own.carrierBody))
+                Common_util_8238E990(&removed.world->physics, removed.world, own.carrierBody, 1);
+            hkReferencedObject_removeReference(own.carrierBody);
+            own.carrierBody = nullptr;
+        }
+    }
+    if (own.ball && removed.object == own.ball)
+    {
+        if (own.magnetAction)
+            UsesStr_Magnetic_attract_to_action_helper(own.magnetAction, own.ball->rigidBody);
+        own.ball = nullptr;
+    }
+}
+
+void Inserted(Entity* entity)
+{
+    constexpr float kLength = 4.0f;
+    constexpr float kRadius = 4.6f;
+    constexpr uint32_t kPhantomFilter = 2;
+    constexpr uint32_t kFlagProperty = 0x201B;
+    constexpr uint32_t kBodyFilter = 3;
+    Entity_AC0SphereDock& own = Fields(entity);
+    own.globeLocator = LocatorList_FindByName(&Model(entity)->effects, "GameGlobeLocator");
+    if (own.globeLocator && own.state != kDone)
+    {
+        const Vec4 offset = own.globeLocator->position;
+        Common_util_823A73C0(&own.reachPhantom, entity, kLength, kRadius, nullptr, &offset, 0, kPhantomFilter);
+        Common_util_823A7500(&own.reachPhantom);
+    }
+    void* const body = entity->rigidBody;
+    if (!body)
+        return;
+    if (own.state == kDone && own.doneShape)
+        UseOpenShape(entity);
+    hkpWorldObject_AddProperty(body, kFlagProperty, own.gameFlag);
+    HavokEntity_SetFilterInfo(body, kBodyFilter);
+}
+
+void SceneBegun(Entity* entity)
+{
+    constexpr Vec4 kDown = {0.0f, -1.0f, 0.0f, 0.0f};
+    Entity_AC0SphereDock& own = Fields(entity);
+    EntityAvatarSphereDock_util_8242AD98(entity);
+    if (own.isGlobePlaceKnown)
+    {
+        own.magnetAction = NewAction<HavokActionMagnetic>(own.globePosition, kDown, 0.1f, 4000.0f, 10.0f, 10.0f);
+        own.magnetAction->skipsAxisSide = 0;
+        if (own.carrierBody)
+        {
+            own.carrierStart = Vec4_AddScaled(own.globePosition, kUnitY, -own.carrierSizeX);
+            own.carrierTarget = Vec4_AddScaled(own.carrierStart, kUnitY, kRise);
+            const Vec4 position = own.carrierStart;
+            Common_util_8296B078(own.carrierBody, &position);
+        }
+        if (PlayerHasFlag(own.gameFlag))
+            Common_util_82223698(entity, kCalloutDone, nullptr);
+    }
+    if (own.state == kDone && own.ballParams)
+        EntityAvatarSphereDock_CreateModelInstance(entity);
+}
+} // namespace
+
+// 0x8222D230
+const ObjectClass* EntityAvatarSphereDock_GetClass()
+{
+    static const AvatarClass objectClass = [] {
+        AvatarClass table{};
+        avatar_InitClass(&table);
+        table.getSize = EntityAvatarSphereDock_GetSize;
+        table.init = EntityAvatarSphereDock_Init;
+        table.destroy = EntityAvatarSphereDock_Destroy;
+        table.handleMessage = EntityAvatarSphereDock_HandleMessage;
+        table.step = EntityAvatarSphereDock_Slot5;
+        table.stepAfterPhysics = EntityAvatarSphereDock_Slot6;
+        table.addToDrawList = EntityAvatarSphereDock_Slot12;
+        return table;
+    }();
+    return &objectClass;
+}
+
+// 0x82429618. The Xbox's own entity is 3312 bytes.
+void EntityAvatarSphereDock_GetSize(ObjectSizes* sizes)
+{
+    sizes->objectSize = sizeof(Entity);
+    sizes->paramsSize = sizeof(EntityAvatarSphereDockParams);
+}
+
+// 0x82429630
+int32_t EntityAvatarSphereDock_Init(Object* object, const ObjCreateParams* params)
+{
+    constexpr int32_t kMotionKeyframed = 6;
+    constexpr uint32_t kDrawFlag40000 = 0x40000;
+    Entity* const entity = AsEntity(object);
+    Entity_AC0SphereDock& own = Fields(entity);
+    const auto& own1C0 = *static_cast<const EntityAvatarSphereDockParams*>(params);
+    own.stepRequests = 0;
+    own.gameFlag = GameFlagByName(own1C0.gameFlagName);
+    own.ballType = ObjType_FindByName(own1C0.ballTypeName);
+    own.shownBallTransform = g_identityMatrix;
+    if (own1C0.doneShape)
+    {
+        AssetId id = own1C0.doneShape;
+        Common_util_82BF3C38(&id, AssetType_Havok);
+        const AssetKey key(id);
+        if (FileManager_Contains(&key, kAssetDatabaseAny))
+            own.doneShape = static_cast<HavokAsset*>(Asset_Get(&id, 0));
+    }
+    if (own1C0.carrierShape)
+    {
+        own.carrierBody = EntityAvatarSphereDock_util_82548688(&own.carrierShape, &own1C0.carrierShape, 0.0f, 0.5f, 0.5f, entity->position,
+                                                          entity->rotation);
+        if (own.carrierBody)
+        {
+            // The Xbox reads a sphere's radius itself, to the same result.
+            const Matrix44 identity{{{1.0f, 0.0f, 0.0f, 0.0f},
+                                     {0.0f, 1.0f, 0.0f, 0.0f},
+                                     {0.0f, 0.0f, 1.0f, 0.0f},
+                                     {0.0f, 0.0f, 0.0f, 0.0f}}};
+            Vec4 aabb[2];
+            HavokShape_GetAabb(HavokEntity_Shape(own.carrierBody), &identity, 0.0f, aabb);
+            own.carrierSizeX = aabb[1].x;
+            HavokEntity_SetFrictionAndRestitution(own.carrierBody, 0.0f, HavokEntity_Restitution(own.carrierBody));
+            HavokEntity_SetUserData(own.carrierBody, entity);
+            hkpRigidBody_SetMotionType(static_cast<Entity_758_D4*>(own.carrierBody), kMotionKeyframed, 1, 0);
+        }
+    }
+    own.cutscene = own1C0.cutscene;
+    own.doneScript = own1C0.doneScript;
+    own.ballParams = own1C0.ballParams;
+    InlineArray_Init(&own.unk68, 4, 0, 0);
+    entity->drawFlags |= kDrawFlag40000;
+    Common_util_8229B1C8(entity, 0, 1);
+    Common_util_8229B5A8(entity, 0);
+    if (own1C0.modelTexture)
+    {
+        if (ModelInstance* const model = Model(entity))
+        {
+            own.modelTexture = static_cast<TextureAsset*>(Asset_Get(&own1C0.modelTexture, 0));
+            D3DTexture* texture = nullptr;
+            TextureResource_D3DTexture(own.modelTexture, &texture);
+            model->renderGraph->attachmentTexture = texture;
+        }
+    }
+    if (PlayerHasFlag(own.gameFlag))
+    {
+        Common_util_822084C8(entity, 0, 1.0f);
+        own.state = kDone;
+        entity->bodyFlags &= ~kEntityFlag10;
+        entity->sphereRadius = kRadiusOnceMoving;
+    }
+    else
+    {
+        EntityAvatarSphereDock_SetState(entity, kWaiting);
+    }
+    return 1;
+}
+
+// 0x824299D8
+void EntityAvatarSphereDock_Destroy(Object* object)
+{
+    Entity_AC0SphereDock& own = Fields(AsEntity(object));
+    if (own.shownBallModel)
+        DelayedRelease_Free(own.shownBallModel);
+    if (own.doneShape)
+        Asset_Release(own.doneShape);
+    if (own.carrierShape)
+        Asset_Release(own.carrierShape);
+    if (own.modelTexture)
+        Asset_Release(own.modelTexture);
+}
+
+// 0x82429A40
+void EntityAvatarSphereDock_Slot5(Entity* entity, GameWorld* world)
+{
+    constexpr float kNear = 0.85f;
+    Entity_AC0SphereDock& own = Fields(entity);
+    switch (own.state)
+    {
+    case kWaiting:
+        if (PlayerHasFlag(own.gameFlag) && g_pendingLoads <= 0 && g_pendingUnloads <= 0)
+            EntityAvatarSphereDock_SetState(entity, kDone);
+        break;
+    case kDrawingIn:
+        if (own.isGlobePlaceKnown)
+        {
+            // The ball's middle is its own radius over the locator once it's in.
+            // The Xbox doesn't check for a missing ball.
+            const Entity* const ball = own.ball;
+            bool near = false;
+            if (ball)
+            {
+                const Vec4 place = Vec4_AddScaled(own.globePosition, kUnitY, ball->modelScale * ball->sphereRadius * ball->scaleZ);
+                near = Vec4_Distance3(place, ball->position) <= kNear;
+            }
+            bool expired = false;
+            if (own.ballWaitLeft != 0.0f)
+            {
+                own.ballWaitLeft = std::max(own.ballWaitLeft - entity->frameTime, 0.0f);
+                expired = own.ballWaitLeft == 0.0f;
+            }
+            if (!near && !expired)
+                break;
+            if (own.cutscene)
+                own.playingCutscene = CutscenePlayer_Play(world->cutscenePlayer, &own.cutscene, 1, 1, 1);
+        }
+        else
+        {
+            SetFlag(own.gameFlag);
+        }
+        EntityAvatarSphereDock_SetState(entity, kMoving);
+        break;
+    case kMoving:
+    {
+        if (HeldStill(entity))
+        {
+            Common_util_8229B650(entity, 0);
+            entity->sphereRadius = kRadiusOnceMoving;
+        }
+        const Animation* const animation = Playing(entity);
+        if (!animation || Animation_IsFinished(animation))
+            EntityAvatarSphereDock_SetState(entity, kDone);
+        break;
+    }
+    default:
+        break;
+    }
+    avatar_Slot5(entity, world);
+    const Animation* const animation = Playing(entity);
+    if ((animation && !HeldStill(entity) && !Animation_IsFinished(animation)) || own.refindsGlobePlace)
+    {
+        EntityAvatarSphereDock_util_8242AD98(entity);
+        own.refindsGlobePlace = 0;
+    }
+}
+
+// 0x82429D48
+void EntityAvatarSphereDock_HandleMessage(Object* object, void* message)
+{
+    Entity* const entity = AsEntity(object);
+    Entity_AC0SphereDock& own = Fields(entity);
+    switch (static_cast<const WorldMessage*>(message)->type)
+    {
+    case kObjMsgGeneralActivate:
+        if (own.hasStartedScript)
+        {
+            TellOthers(entity);
+            own.hasStartedScript = 0;
+        }
+        break;
+    case kObjMsgAvatarSceneInsert:
+        avatar_HandleMessage(object, message);
+        Inserted(entity);
+        return;
+    case kObjMsgSceneAvatarRemoved:
+        AvatarRemoved(entity, *static_cast<const WorldMessageAvatarInserted*>(message));
+        break;
+    case kObjMsgSceneBegin:
+        SceneBegun(entity);
+        break;
+    case kObjMsgSceneCutsceneFree:
+        if (own.playingCutscene && static_cast<const WorldMessageObject*>(message)->object == own.playingCutscene)
+            own.playingCutscene = nullptr;
+        break;
+    case kMsgGetSphereDock:
+    {
+        auto* const dock = static_cast<MessageGetSphereDock*>(message);
+        if (dock->gameFlag == own.gameFlag)
+            dock->dock = entity;
+        break;
+    }
+    default:
+        break;
+    }
+    avatar_HandleMessage(object, message);
+}
+
+// 0x8242A1D0. With nothing in stepRequests it skips the avatars' own step.
+void EntityAvatarSphereDock_Slot6(Entity* entity, GameWorld* world)
+{
+    constexpr uint32_t kBallFilter = 17;
+    Entity_AC0SphereDock& own = Fields(entity);
+    StepBody(entity, world);
+    if (!own.stepRequests)
+        return;
+    if ((own.stepRequests & kAddBall) && own.ball && own.magnetAction)
+    {
+        hkpArrayAction_AddEntity(own.magnetAction, own.ball->rigidBody);
+        if (!HavokAction_World(own.magnetAction))
+            AddAction(&world->physics, own.magnetAction);
+        own.stepRequests &= ~kAddBall;
+    }
+    if (own.stepRequests & kRemoveAction)
+    {
+        own.stepRequests &= ~kRemoveAction;
+        if (own.magnetAction && HavokAction_World(own.magnetAction))
+        {
+            EntityAvatarShowDownTownCrane_util(own.magnetAction);
+            Common_util_8238EAB0(&world->physics, own.magnetAction);
+        }
+    }
+    if (own.stepRequests & kFindBall)
+    {
+        Common_util_821F4F80(&own.reachPhantom, nullptr, nullptr);
+        own.ball = FindBall(entity);
+        if (own.ball && Common_util_823998F0(world))
+        {
+            void* const body = own.ball->rigidBody;
+            HavokEntity_SetFilterInfo(body, kBallFilter);
+            hkpWorld_UpdateCollisionFilterOnEntity(t_threadContext.world, body, 0, 1);
+            EntityAvatarSphereDock_SetState(entity, kDrawingIn);
+        }
+    }
+    avatar_Slot6(entity, world);
+}
+
+// 0x8242A738
+WorldDrawEntry* EntityAvatarSphereDock_Slot12(Entity* entity, void* const* localPlayers,
+                                                           WorldDrawList* list)
+{
+    const Entity_AC0SphereDock& own = Fields(entity);
+    WorldDrawEntry* entry = entity->model ? Common_util_82219FD8(entity, localPlayers, list) : nullptr;
+    if (own.shownBallModel && !entity->hiddenCount)
+    {
+        entry = Common_util_8221A110(list);
+        std::fill(std::begin(entry->color), std::end(entry->color), 1.0f);
+        entry->model = own.shownBallModel;
+        *entry->frames = own.shownBallTransform;
+        entry->center = own.shownBallTransform.r[3];
+        entry->radius = own.shownBallRadius;
+    }
+    return entry;
+}
+
+// 0x8242A838. States 1 and 2 hold the world's groups.
+void EntityAvatarSphereDock_SetState(Entity* entity, uint32_t state)
+{
+    Entity_AC0SphereDock& own = Fields(entity);
+    GameWorld* const world = entity->world;
+    if (own.state == kDrawingIn || own.state == kMoving)
+        Common_util_82383B88(&world->holds, kAllGroups, 1);
+    switch (state)
+    {
+    case kWaiting:
+        own.stepRequests = kFindBall;
+        entity->bodyFlags |= kEntityFlag10;
+        break;
+    case kDrawingIn:
+        own.ball->ball.isBodyCentred = 0;
+        own.stepRequests = kAddBall;
+        own.ballWaitLeft = 3.0f;
+        Common_util_82383B88(&world->holds, kAllGroups, 0);
+        Common_util_82223698(entity, kCalloutBallFound, nullptr);
+        break;
+    case kMoving:
+        own.isCarrierMoving = 1;
+        own.stepRequests = kRemoveAction;
+        own.carrierMoveTimeLeft = 0.7f;
+        own.carrierStayTimeLeft = 1.5f;
+        own.carrierTarget = Vec4_AddScaled(own.carrierStart, kUnitY, kRise);
+        Common_util_82383B88(&world->holds, kAllGroups, 0);
+        if (own.ball)
+        {
+            Common_util_82384340(own.ball, 0);
+            own.ball = nullptr;
+        }
+        Common_util_82223698(entity, kCalloutBallIn, nullptr);
+        EntityAvatarSphereDock_CreateModelInstance(entity);
+        break;
+    case kDone:
+        SetFlag(own.gameFlag);
+        Common_util_822084C8(entity, 0, 1.0f);
+        EntityAvatarSphereDock_CreateModelInstance(entity);
+        if (void* const script = Asset_Get(&own.doneScript, 0))
+        {
+            Common_util_823A1658(world, script, 1);
+            Common_util_82399828(&world->scriptRequests, script, &own.doneScript);
+            own.hasStartedScript = 1;
+        }
+        else
+        {
+            TellOthers(entity);
+        }
+        entity->bodyFlags &= ~kEntityFlag10;
+        Common_util_82223698(entity, kCalloutDone, nullptr);
+        break;
+    default:
+        break;
+    }
+    own.state = static_cast<int32_t>(state);
+    own.refindsGlobePlace = 1;
+}
+
+// 0x8242AAC8
+void EntityAvatarSphereDock_CreateModelInstance(Entity* entity)
+{
+    Entity_AC0SphereDock& own = Fields(entity);
+    if (own.shownBallModel || !own.ballParams)
+        return;
+    auto* const params = static_cast<PropsParams*>(Asset_Get(&own.ballParams, 0));
+    own.shownBallModel = ModelInstance_Create(&params->modelId, 0, nullptr, nullptr);
+    if (params->setsModelValues)
+        Common_util_822E8258(&own.shownBallModel->objectValues, params->firstModelValueSlot, params->firstModelValue);
+    Asset_Release(params);
+    own.shownBallRadius = ModelRadius(own.shownBallModel);
+    PlaceModel(own);
+}
+
+// 0x8242AD98
+void EntityAvatarSphereDock_util_8242AD98(Entity* entity)
+{
+    Entity_AC0SphereDock& own = Fields(entity);
+    own.isGlobePlaceKnown = 0;
+    Effect* const locator = own.globeLocator;
+    if (!locator)
+        return;
+    locator->transform = entity->transform;
+    locator->transformChanged = 1;
+    Common_util_82220E40(locator->instance, entity->world, true);
+    own.globePosition = locator->placedPosition;
+    own.globeDirection = locator->placedAxis;
+    own.isGlobePlaceKnown = 1;
+    PlaceModel(own);
+}
+
+// 0x823A94F0
+int32_t UsesStr_Magnetic_attract_to_action_helper(HavokArrayAction* action, void* body)
+{
+    void** const end = action->entities + action->entityCount;
+    if (std::find(action->entities, end, body) == end)
+        return 0;
+    void* const world = HavokAction_World(action);
+    if (action->entityCount == 1 && world)
+        hkpWorld_RemoveAction(world, action);
+    hkpArrayAction_RemoveEntity(action, body);
+    return 1;
+}

@@ -1,0 +1,241 @@
+== ModelInstance
+#5729 unk00 asset
+#5730 unk04 needsUpdate
+#5731 unk05 tintPulses
+#5732 unk08 renderGraph
+#5733 unk0C boneSlots
+#5734 unk1C membranes
+#5735 unk54 attachments
+#5736 unk58 attachmentCount
+#5737 unk5C frames
+#5738 unk60 localFrames
+#5739 unk64 frameCount
+#5740 unk68 centres
+#5741 unk6C centreCount
+#5742 unk70 children
+#5743 unk74 childCount
+#5744 unk78 steppedAttachments
+#5745 unk7C steppedCount
+#5746 unk80 attachmentHeapBlock
+#5747 unk84 attachmentCachedBlock
+#5748 unk88 attachmentGpuBlock
+#5749 unk8C objectValues
+#5750 unkD4 effects
+#5751 unkEC sphereMasks
+#5752 unk104 -
+#5753 unk108 -
+#5754 unk13C objectState
+#5755 unk14C lightCount
+#5756 unk150 lightHandles
+#5757 unk154 pulseStrength
+#5758 unk158 pulsePosition
+#5759 unk15C isPulsing
+#5760 unk160 pulsePeriod
+#5761 unk164 pulseUpdatesLeft
+#5762 unk168 ownHeapBlock
+#5763 unk16C ownCachedBlock
+#5764 unk170 ownGpuBlock
+#5765 unk174 assetId
+
+== globals of model_textures.cpp
+#5766 byte_82E294C4 g_gridCellToggles
+
+== Texture_SampleDxt5Alpha
+#5767 a0 firstAlpha
+#5768 a1 secondAlpha
+
+== Struct82E181F4_04_10B0
+#5769 Struct82E181F4_04_10B0 WorldTextureStreaming
+
+== StreamedTextureLoad
+#5770 unk00 isTop
+#5771 unk04 texture
+#5772 unk08 poolBlock
+
+== globals of named_assets.cpp
+#5773 dword_82DF1CD8 g_namedAssetTables
+#5774 dword_82E198A4 g_demoFlag
+#5775 dword_82E10200 g_frontendLevelId
+#5776 dword_82E10204 g_mainMenuSceneId
+#5777 dword_82E10208 g_klungosArcadeLevelId
+#5778 dword_82E1020C g_startIntroLevelId
+#5779 dword_82E10210 g_garageLevelId
+#5780 dword_82E10214 g_timeOfDaySettingsId
+#5781 dword_82E10218 g_mpFrontendLevelId
+#5782 dword_82E1021C g_hubWorldLevelId
+#5783 dword_82E10220 g_noPartsWarningId
+#5784 dword_82E10224 g_dlcTestTrackLevelId
+#5785 dword_82E10228 g_benHurdleChallengeId
+#5786 dword_82E1022C g_chariotsRaceChallengeId
+#5787 dword_82E10230 g_dlcMpGameIds
+#5788 dword_82E29638 s_introSequenceIds
+#5789 dword_82E29640 s_creditsLevelId
+
+== globals of photo_mode.cpp
+#5790 flt_82D8C718 g_photoQuad
+#5791 dword_82E1A8F0 g_isPhotoAlbumOpen
+#5792 flt_82D8C758 s_zoomFovCurve
+#5793 flt_82D8C788 kZoomBlendCurve
+#5794 flt_82D8C7C8 kZoomScaleCurve
+
+== photo_mode.cpp|AlbumSceneParams
+#5795 unk00 onClosed
+#5796 unk08 picksEntry
+#5797 unk0C pickedEntry
+
+== PhotoMode
+#5798 unk00 hasCamera
+#5799 unk50 camera
+#5800 unk120 pad
+#5801 unk124 state
+#5802 unk128 onExit
+#5803 unk130 startPosition
+#5804 unk140 justEntered
+#5805 unk144 showsButtonMenu
+#5806 unk148 world
+#5807 unk14C zoomTimer
+#5808 unk150 screenEffect
+#5809 unk154 focalLengthBefore
+#5810 unk158 focusDistance
+#5811 unk15C flash
+#5812 unk160 photoBuffer
+#5813 unk164 thumbnailBuffer
+#5814 unk168 albumScene
+#5815 unk16C savingBox
+#5816 unk170 messageBox
+#5817 unk174 pickedEntry
+#5818 unk178 viewfinderQuad
+#5819 unk17C polaroidQuad
+#5820 unk180 enterTime
+#5821 unk184 saveStartTime
+#5822 unk188 isShutDown
+
+== Class82113BD0
+#5823 Class82113BD0 ScreenBlurEffect
+
+== photos.cpp|AlbumSceneParams
+#5824 unk00 onClosed
+#5825 unk04 closeContext
+#5826 unk08 picksEntry
+#5827 unk0C pickedEntry
+
+== globals of photos.cpp
+#5828 stru_82E10500 g_photoLoadMutex
+#5829 off_82D9A06C g_verifyLocales
+#5830 dword_82E104FC g_photosClass
+#5831 dword_82E104F8 g_photosBaseClass
+#5832 dword_82E10528 g_photoAlbumListClass
+#5833 dword_82E10524 g_photoAlbumListBaseClass
+#5834 dword_82E104F4 g_vehicleTypeListClass
+#5835 dword_82E104F0 g_vehicleTypeListBaseClass
+#5836 dword_82E104EC g_pictureTypeListClass
+#5837 dword_82E104E8 g_pictureTypeListBaseClass
+#5838 dword_82E10548 g_photoLevelListClass
+#5839 dword_82E10544 g_photoLevelListBaseClass
+#5840 dword_82E10540 g_photoSearchWhoClass
+#5841 dword_82E1053C g_photoSearchWhoBaseClass
+#5842 dword_82E10538 g_photoAgeListClass
+#5843 dword_82E10534 g_photoAgeListBaseClass
+#5844 dword_82E10530 g_photoRatingFilterClass
+#5845 dword_82E1052C g_photoRatingFilterBaseClass
+#5846 dword_82E10520 g_photoRatingClass
+#5847 dword_82E1051C g_photoRatingBaseClass
+#5848 dword_82E291B4 g_conceptArtPictureIds
+#5849 dword_82E291E8 g_conceptArtThumbnailIds
+
+== UsesStr_photoalbum
+#5850 unk pickMode
+
+== Photos_UpdateBrowsePrompts
+#5851 unk pickMode
+
+== UsesStr_photoalbum_helper_825976E0
+#5852 unk hasSixPictures
+#5853 unk2 hasTwelvePictures
+#5854 unk3 hasAllPictures
+
+== PhotoAlbumItem
+#5855 unk00 entry
+#5856 unk04 thumbnailSize
+#5857 unk08 thumbnailFile
+#5858 unk0C thumbnail
+#5859 unk10 worldIndex
+#5860 unk18 authorXuid
+#5861 unk20 isOwnPhoto
+#5862 unk24 rating
+#5863 unk28 date
+#5864 unk38 title
+#5865 unk13C list
+#5866 unk140 isCorrupt
+#5867 unk144 hasThumbnail
+#5868 unk148 infoLoad
+#5869 unk14C thumbnailLoad
+
+== Photos_PhotoAlbum
+#5870 unk20 entryCount
+#5871 unk24 totalCount
+#5872 unk28 itemCount
+#5873 unk2C firstItem
+#5874 unk30 loadsInFlight
+#5875 unk34 pendingThumbnails
+#5876 unk38 askedForThumbnails
+#5877 unk3C albumItems
+#5878 unk40 album
+#5879 unk44 contentShare
+#5880 unk48 searchText
+#5881 unk248 searchPictureType
+#5882 unk24C searchVehicleType
+#5883 unk250 searchAge
+#5884 unk254 searchRating
+#5885 unk258 searchWho
+#5886 unk25C searchLevel
+#5887 unk260 firstEntry
+#5888 unk264 isListed
+#5889 unk268 listingFailed
+#5890 unk26C corruptTexture
+#5891 unk270 source
+#5892 unk274 isRenaming
+#5893 unk278 onRenamed
+#5894 unk27C renameContext
+
+== PhotosOptionList
+#5895 unk1C itemCount
+#5896 unk20 textReader
+
+== Photo_Rating
+#5897 unk1C itemCount
+#5898 unk20 fullStarId
+#5899 unk24 emptyStarId
+
+== PhotoImage
+#5900 unk00 element
+#5901 unk04 ratingElement
+#5902 unk08 imageElement
+#5903 unk0C ratingCaption
+#5904 unk10 viewState
+#5905 unk14 isWanted
+#5906 unk18 isBeingRated
+#5907 unk1C loadCell
+#5908 unk20 loadArrived
+#5909 unk24 loadWorked
+#5910 unk28 loadedPhoto
+#5911 unk2C loadedSize
+#5912 unk30 foundFrames
+#5913 unk34 namedFrames
+#5914 unk68 xuiTexture
+// Freed and cleared, never filled.
+#5915 unk6C -
+#5916 unk70 texture
+#5917 unk74 isLoading
+#5918 unk78 user
+#5919 unk7C ratingList
+#5920 unk80 onRated
+#5921 unk84 ratedContext
+#5922 unk88 onLoaded
+#5923 unk8C loadedContext
+#5924 unk90 heldAsset
+
+== PhotosVerifyResponse
+#5925 unk00 stringCount
+#5926 unk04 results
+#5927 unk08 firstResult

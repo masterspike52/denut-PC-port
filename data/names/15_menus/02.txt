@@ -1,0 +1,294 @@
+== globals of frontend.cpp
+#29372 dword_82E2DB90 g_uiFontPairs
+#29373 dword_82DEFCF8 g_uiFontSets
+#29374 dword_82E0B580 g_scriptEventFilter
+#29375 dword_82DE97C0 -
+#29376 dword_82DE97C4 -
+#29377 dword_82DE97C8 -
+#29378 dword_82E10094 g_worldChallenges
+#29379 byte_82E19AF0 g_defaultAlbumNamesRead
+#29380 unk_82E19AF2 g_defaultAlbumNames
+#29381 dword_82E0BE2C g_lastGameResult
+#29382 dword_82E0BE30 g_showsFinishedGame
+#29383 dword_82E0BE34 g_levelFlagsOverride
+#29384 dword_82E0BE38 g_finishedGameAsset
+#29385 dword_82E0BE3C g_finishedGameReplay
+#29386 dword_82E0BE40 g_finishedGameReplaySize
+#29387 dword_82E0FD84 g_finishedGameThumbnailSize
+#29388 unk_82E0BE44 g_finishedGameReplayName
+#29389 unk_82E0C084 g_finishedGameThumbnail
+#29390 unk_82E0C04C g_finishedGameName
+#29391 flt_82E0C06C g_finishedGameValue
+#29392 dword_82E0C070 g_finishedGameByScore
+#29393 dword_82E0C074 -
+#29394 dword_82E0C078 g_finishedGamePlace
+#29395 dword_82E0C080 g_spawnsGameAward
+#29396 dword_82D8C268 g_recordsLevels
+#29397 dword_82D8C26C g_isReplayPlaying
+#29398 dword_82D8C270 g_onReplayEnd
+#29399 dword_82D8C274 g_replayEndData
+#29400 dword_82D8C280 g_replayBlueprint
+#29401 dword_82D8C284 g_replayBlueprintSize
+#29402 dword_82D8C288 g_playedReplay
+#29403 dword_82D8C28C g_playedReplaySize
+#29404 dword_82E1825C g_audioSettings
+#29405 dword_82E1820C g_frontEndInitHook
+#29406 byte_82E19E2C g_spawnsRobotPlayer
+#29407 dword_82E19E30 g_spawningPlayer
+
+== PendingLevelLoad
+#29408 unk00 challenge
+#29409 unk04 world
+
+== globals of intro_movie.cpp
+#29410 dword_82E180F0 g_introMovieThread
+#29411 dword_82E180F8 g_introSkipAllowedEvent
+#29412 dword_82E180FC g_introMusicStartedEvent
+#29413 dword_82E18100 g_logoMovieDoneEvent
+#29414 dword_82E18104 g_logoMovie
+#29415 dword_82E18108 g_bootUpMovie
+#29416 dword_82E1810C g_logoMovieSize
+#29417 dword_82E18110 g_bootUpMovieSize
+
+== globals of intro_movie_display.cpp, each class's handle and its base's
+#29418 dword_82E106D4 s_dlc1IntroBaseClass
+#29419 dword_82E106D8 s_dlc1IntroClass
+#29420 dword_82E106DC s_terroriumIntroBaseClass
+#29421 dword_82E106E0 s_terroriumIntroClass
+#29422 dword_82E106E4 s_spiralMountainIntroBaseClass
+#29423 dword_82E106E8 s_spiralMountainIntroClass
+#29424 dword_82E106EC s_showdownTownIntroBaseClass
+#29425 dword_82E106F0 s_showdownTownIntroClass
+#29426 dword_82E106F4 s_worldOfSportIntroBaseClass
+#29427 dword_82E106F8 s_worldOfSportIntroClass
+#29428 dword_82E106FC s_banjolandIntroBaseClass
+#29429 dword_82E10700 s_banjolandIntroClass
+#29430 dword_82E10704 s_cpuIntroBaseClass
+#29431 dword_82E10708 s_cpuIntroClass
+#29432 dword_82E1070C s_nuttyAcresIntroBaseClass
+#29433 dword_82E10710 s_nuttyAcresIntroClass
+
+== IntroMovieDisplay
+#29434 unkC0 texts
+#29435 unk140 groups
+#29436 unk15C locText
+#29437 unk180 movieTime
+#29438 unk184 movieLength
+
+== IntroMovieDisplayState
+#29439 unk00 sceneIndex
+#29440 unk04 movieTime
+#29441 unk08 movieLength
+
+== globals of klungos_arcade.cpp
+#29442 dword_82E19AE8 g_klungosArcade
+#29443 dword_82E19AD8 g_klungosDLC
+#29444 dword_82E1A904 g_klungosDLCCredits
+
+== Class82124424
+#29445 Class82124424_Vertex KlungosArcadeSpriteVertex
+#29446 Class82124424 KlungosArcadeSprite
+#29447 unk10 transform
+#29448 unk50 transformChanged
+#29449 unk54 texture
+#29450 unk58 vertices
+#29451 unkA8 textureRect
+#29452 unkB8 isVisible
+#29453 unkB9 isActive
+#29454 unkBC rotationAngle
+#29455 unkC0 scaleX
+#29456 unkC4 scaleY
+#29457 unkC8 x
+#29458 unkCC y
+#29459 unkD0 pivotX
+#29460 unkD4 pivotY
+#29461 unkD8 colour
+#29462 unkE8 parent
+#29463 unkEC children
+
+== KlungosArcade_104, the player
+#29464 unk110 arcadeGame
+#29465 unk114 canCrash
+#29466 unk118 runSpeed
+#29467 unk11C runFrame
+#29468 unk120 runFrameTicks
+#29469 unk124 ticksPerRunFrame
+#29470 unk128 state
+#29471 unk12C halfWidth
+#29472 unk130 halfHeight
+#29473 unk134 speedX
+#29474 unk138 speedY
+#29475 unk13C gravity
+#29476 unk140 deathSpeedY
+#29477 unk144 jumpSpeed
+#29478 unk148 -
+#29479 unk14C canJump
+#29480 unk150 walkFrame
+#29481 unk154 walkFrameTicks
+#29482 unk158 ticksPerWalkFrame
+#29483 unk15C walkFrameCount
+#29484 unk160 walkSpeed
+
+== KlungosArcade_108, the last level's boss
+#29485 unk110 arcadeGame
+#29486 unk114 state
+#29487 unk118 minThrowTicks
+#29488 unk11C maxThrowTicks
+#29489 unk120 throwDelay
+#29490 unk124 throwTicks
+#29491 unk128 projectile
+#29492 unk12C projectileSpeed
+#29493 unk130 projectileFrame
+#29494 unk134 projectileFrameTicks
+#29495 unk138 ticksPerProjectileFrame
+#29496 unk13C projectileFrameCount
+#29497 unk140 bossFrame
+#29498 unk144 bossFrameTicks
+#29499 unk148 ticksPerBossFrame
+#29500 unk14C bossFrameCount
+#29501 unk150 fallTicks
+#29502 unk154 fallFrame
+#29503 unk158 turnStartTick
+#29504 unk15C playerResumeTick
+#29505 unk160 fallFramesStartTick
+#29506 unk164 turnSpeed
+#29507 unk168 turnAcceleration
+
+== Class82123BAC
+#29508 Class82123BAC KlungosArcadeEnemy
+#29509 unk110 arcadeGame
+#29510 unk114 frameRects
+#29511 unk134 frameIndex
+#29512 unk138 frameCount
+#29513 unk13C frameTicks
+#29514 unk140 ticksPerFrame
+#29515 unk144 startX
+#29516 unk148 startY
+#29517 unk14C halfWidth
+#29518 unk150 halfHeight
+
+== KlungosArcade_C8, the renderer
+#29519 unk10 projection
+#29520 unk50 renderDevice
+#29521 unk54 savedBlendEnable
+#29522 unk58 savedSrcBlend
+#29523 unk5C savedDestBlend
+#29524 unk60 savedCullMode
+#29525 unk64 savedHalfPixelOffset
+#29526 unk68 savedMagFilter
+#29527 unk6C savedVertexShader
+#29528 unk70 savedPixelShader
+#29529 unk74 savedDeclaration
+
+== KlungosArcade_CC, a level
+#29530 unk00 arcadeGame
+#29531 unk04 width
+#29532 unk08 height
+#29533 unk0C columnCount
+#29534 unk10 rowCount
+#29535 unk14 tileWidth
+#29536 unk18 tileHeight
+#29537 unk1C tiles
+#29538 unk20 enemyRoot
+
+== EntitySceneControlBanjoXKlungosArcade
+#29539 unk00 menuMusic
+#29540 unk04 levelMusic
+#29541 unk08 lastLevelMusic
+#29542 unk0C levelWonCue
+#29543 unk10 dyingCue
+#29544 unk14 jumpCue
+#29545 unk18 throwCue
+#29546 unk1C projectileHitCue
+#29547 unk20 projectileMissCue
+#29548 unk24 bossTurnCue
+#29549 unk28 selectionCue
+#29550 unk2C pressCue
+#29551 unk30 backCue
+#29552 unk34 currentMusic
+#29553 unk38 musicEmitter
+#29554 unk44 jingleEmitter
+#29555 unk50 world
+#29556 unk54 playerSlot
+#29557 unk58 currentScreen
+#29558 unk5C requestedScreen
+#29559 unk60 crashOdds
+#29560 unk64 crashOddsScale
+#29561 unk68 levelNotes
+#29562 unk7C lastUnlockedLevel
+#29563 unk80 lastWonLevel
+#29564 unk84 currentLevel
+#29565 unk88 canSkipCredits
+#29566 unk8C displayWidth
+#29567 unk90 displayHeight
+#29568 unk94 isWidescreen
+#29569 unk98 screenWidth
+#29570 unk9C screenHeight
+#29571 unkA0 scrollX
+#29572 unkA4 scrollSpeed
+#29573 unkA8 backgroundScroll
+#29574 unkAC backgroundScrollSpeed
+#29575 unkB0 spriteRects
+#29576 unkB4 renderDevice
+#29577 unkB8 cabinet
+#29578 unkBC gameTexture
+#29579 unkC0 gameTarget
+#29580 unkC4 spriteSheet
+#29581 unkC8 renderer
+#29582 unkCC levels
+#29583 unkE0 tileSprites
+#29584 unkF0 gameSprite
+#29585 unkF4 crashOverlay
+#29586 unkF8 crashSprite
+#29587 unkFC timeSinceCrash
+#29588 unk100 crashDialogDelay
+#29589 unk104 player
+#29590 unk108 levelBoss
+#29591 unk10C background
+#29592 unk110 isDialogOpen
+#29593 unk111 isPaused
+#29594 unk112 hasQuit
+#29595 unk114 minThrowSeconds
+#29596 unk118 maxThrowSeconds
+#29597 unk11C projectileSpeed
+#29598 unk120 levelWonDialog
+#29599 unk124 crashDialog
+
+== KlungosArcadeSplashScreen
+#29600 unkC0 arcadeGame
+#29601 unkC4 nextScreen
+#29602 unkC8 titleText
+#29603 unkCC copyrightText
+#29604 unkD0 pressStartText
+
+== KlungosArcadeMainMenu
+#29605 unkC0 arcadeGame
+#29606 unkC4 nextScreen
+#29607 unkC8 titleText
+#29608 unkCC acceptText
+#29609 unkD0 levelsButton
+#29610 unkD4 creditsButton
+#29611 unkD8 quitButton
+#29612 unkDC isClosing
+
+== KlungosArcadeLevelMenu
+#29613 unkC0 arcadeGame
+#29614 unkC4 nextScreen
+#29615 unkC8 titleText
+#29616 unkCC acceptText
+#29617 unkD0 backText
+#29618 unkD4 levelButtons
+#29619 unkE8 statusTexts
+#29620 unkFC skipsSelectionCue
+#29621 unk100 isClosing
+
+== KlungosArcadeCredits
+#29622 unkC0 arcadeGame
+#29623 unkC4 nextScreen
+#29624 unkC8 scrollSpeed
+#29625 unkCC creditsWindow
+#29626 unkD0 creditsScroll
+#29627 unkD4 theEndText
+#29628 unkD8 titleText
+#29629 unkDC creditsTexts
+#29630 unk11C theEndWindow

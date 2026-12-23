@@ -1,0 +1,338 @@
+== globals of src/fontcache/font_cache.cpp
+#26139 dword_82DE67E0 g_fontReadsInFlight
+
+== SavedStates
+#26140 unk2E54 blendEnable
+#26141 unk2E50 blendModes
+#26142 unk293C alphaTest
+#26143 unk2904 alphaReference
+#26144 unk2948 rasterMode
+#26145 unk2E6C depthEnabled
+#26146 unk2E70 stencilEnabled
+
+== Quad
+#26147 v0 -
+#26148 v1 -
+
+== SetConstants
+#26149 unk darkening
+#26150 unk2 filterWeights
+
+== GameFontRenderer_util_82BF2EA8
+#26151 unk darkening
+#26152 unk2 filterWeights
+
+== globals of src/game/font_cache_files.cpp
+#26153 dword_82D9E498 g_fontSectorSize
+#26154 dword_82DE67F8 g_fontReadStart
+
+== globals of src/game/font_renderer.cpp
+#26155 unk_821073E4 kFontFilterWeights
+#26156 unk_821073E0 -
+#26157 unk_821073DC -
+
+== DrawButton
+#26158 unk valign
+
+== XuiTypeface
+#26159 unk08 fallback
+#26160 unk0C baselineAdjust
+#26161 unk10 reserved
+
+== XuiFontMetrics
+#26162 unk00 lineHeight
+#26163 unk04 ascent
+#26164 unk08 descent
+#26165 unk0C -
+#26166 unk10 -
+#26167 unk14 -
+
+== GameFontChar
+#26168 unk04 shadowFlags
+
+== GameFontRenderer
+#26169 unk04 dotsPerInch
+#26170 unk08 capsMode
+#26171 unk0C fonts
+#26172 unk2C shadowMode
+
+== HealthIndicator
+#26173 unkC0 healthIdIndicator
+#26174 unkC4 healthIndicator
+
+== BanjoHealthIndicator
+#26175 unkC0 healthIndicator
+#26176 unkC4 containerBack
+#26177 unkC8 containerFront
+#26178 unkCC fluidColour
+#26179 unkD0 fluidSurface
+#26180 unkD4 bubble
+#26181 unkD8 framesFound
+#26182 unkDC frames
+#26183 unkF8 state
+#26184 unkFC request
+#26185 unk100 health
+#26186 unk104 previousHealth
+#26187 unk108 pulses
+
+== globals of src/game/html_text.cpp
+#26188 dword_82E1A0C8 g_htmlGlyphUses
+#26189 word_82E1A0E0 g_htmlPrefixes
+#26190 word_82E1A4E0 g_htmlPostfixes
+#26191 word_82E1A5E0 g_htmlNewlines
+#26192 word_82E1A660 g_htmlColours
+#26193 dword_82E1A810 g_htmlButtonTextures
+
+== HtmlText_ButtonGlyphCallback
+#26194 unk3 valign
+
+== HtmlTextBuffer
+#26195 unk0000 text
+#26196 unk1000 glyphs
+#26197 unk1014 openTags
+#26198 unk1028 -
+#26199 unk102C resources
+
+== HtmlGlyphUse
+#26200 unk00 glyph
+#26201 unk04 texture
+#26202 unk08 useCount
+
+== CheckInContainerMessage
+#26203 unk04 body
+#26204 unk08 object
+#26205 unk0C objectTag
+#26206 unk10 isInside
+
+== DrawIndicatorMessage
+#26207 unk04 -
+#26208 unk08 showsHealth
+#26209 unk0C indicatorType
+#26210 unk10 position
+#26211 unk20 drawsArrow
+
+== hud_draw.cpp|PositionMessage
+#26212 unk04 -
+#26213 unk10 position
+
+== Struct82E181F4_15B0_4AC0_04
+// each badge draws its object's health, on the round gauge or as an icon
+#26214 Struct82E181F4_15B0_4AC0_04 ObjectHealthBadges
+
+== globals of src/game/hud_indicators.cpp
+#26215 dword_82E0BC58 g_statusDialBaseClass
+#26216 dword_82E0BC5C g_statusDialClass
+
+== IndicatorOverrideMessage
+#26217 unk04 allowsHologram
+#26218 unk08 hologramObject
+#26219 unk0C hologramModel
+#26220 unk10 arrowRange
+
+== IndicatorsAsset
+#26221 unk00 arrowShader
+#26222 unk0C defaultArrowTexture
+#26223 unk14 sizesAndRanges
+
+== HudIndicators_Add
+#26224 unk groups
+
+== Common_util_821DB0D8
+#26225 unk state
+
+== WorldHook2_util_821ED900
+#26226 unk groups
+
+== SpecOSpyMessage
+#26227 unk04 specOSpy
+
+== Struct822289D8_Icon
+#26228 Struct822289D8_Icon MapIcon
+#26229 unk00 position
+#26230 unk10 object
+#26231 unk14 image
+#26232 unk18 arrowImage
+#26233 unk1C -
+#26234 unk20 halfWidth
+#26235 unk24 halfHeight
+#26236 unk28 opacity
+#26237 unk2C state
+#26238 unk30 needsSpecOSpy
+#26239 unk34 isUsed
+#26240 unk38 type
+#26241 unk3C onWholeMap
+#26242 unk40 isAboveOrBelow
+
+== StatusDial
+#26243 unk04 object
+#26244 unk10 needleTexture
+#26245 unk14 dialTexture
+#26246 unk18 needle
+#26247 unk1C previousNeedle
+#26248 unk20 targetNeedle
+#26249 unk24 band
+#26250 unk28 shadesToBandEnd
+#26251 unk2C easesNeedle
+#26252 unk30 hasLowLevel
+#26253 unk34 showsEmpty
+#26254 unk38 lowLevel
+#26255 unk3C needleTextureName
+#26256 unk82 compositeTextureName
+#26257 unkC8 thresholds
+#26258 unkE0 thresholdCount
+#26259 unkE4 typeName
+#26260 unkF4 textureHandles
+#26261 unk110 textureHandleCount
+#26262 unk114 width
+#26263 unk118 height
+#26264 unk11C diagonal
+#26265 unk120 compositeTexture
+#26266 unk124 compositeSurface
+#26267 unk128 shownState
+#26268 unk12C state
+#26269 unk130 framesFound
+#26270 unk134 frames
+#26271 unk158 shownTime
+#26272 unk15C pulses
+#26273 unk160 dialType
+
+== Struct822289D8
+#26274 Struct822289D8 MapScene
+#26275 unkC0 speedoCentre
+#26276 unkD0 mapImage
+#26277 unkD4 playerArrow
+#26278 unkD8 northMarker
+#26279 unkDC speedoDial
+#26280 unkE0 noSpeedoFrame
+#26281 unkE4 speedTarget
+#26282 unkE8 speedTargetAlternate
+#26283 unkEC policeActive
+#26284 unkF0 policeBribed
+#26285 unkF4 indicatorGroup
+#26286 unkF8 speedo
+#26287 unkFC mapTexture
+#26288 unk100 mapTextureHandle
+#26289 unk104 upArrowHandle
+#26290 unk108 upArrowTexture
+#26291 unk10C downArrowHandle
+#26292 unk110 downArrowTexture
+#26293 unk114 levelArrowHandle
+#26294 unk118 levelArrowTexture
+#26295 unk11C arrowOffset
+#26296 unk120 arrowWidth
+#26297 unk124 arrowHeight
+#26298 unk128 iconTextures
+#26299 unk44C iconTextureHandles
+#26300 unk770 typeNeedsSpecOSpy
+#26301 unkA94 mapTextureWidth
+#26302 unkA98 mapTextureHeight
+#26303 unkA9C fillScaleX
+#26304 unkAA0 fillScaleZ
+#26305 unkAA4 worldMinX
+#26306 unkAA8 worldMinZ
+#26307 unkAAC fillOffsetX
+#26308 unkAB0 fillOffsetY
+#26309 unkAB4 worldWidth
+#26310 unkAB8 worldDepth
+#26311 unkABC mapWidth
+#26312 unkAC0 mapHeight
+#26313 unkAC4 mapHalfWidth
+#26314 unkAC8 mapHalfHeight
+#26315 unkACC speedoWidth
+#26316 unkAD0 speedoHeight
+#26317 unkAD4 centreX
+#26318 unkAD8 centreY
+#26319 unkADC iconReach
+#26320 unkAE0 targetSpeed
+#26321 unkAE4 targetBlinkTimer
+#26322 unkAE8 wholeMapWidth
+#26323 unkAEC wholeMapHeight
+#26324 unkAF0 usesHideReasons
+#26325 unkAF4 hiddenByGame
+#26326 unkAF8 hiddenByPartyLink
+#26327 unkAFC hiddenWithoutAvatar
+#26328 unkB00 isRiding
+#26329 unkB04 targetBlinks
+#26330 unkB08 speedoFramesFound
+#26331 unkB0C speedoFrames
+#26332 unkB28 specOSpyActive
+#26333 unkB2C speedoState
+#26334 unkB30 upArrowImage
+#26335 unkD30 downArrowImage
+#26336 unkF30 levelArrowImage
+#26337 unk1130 icons
+#26338 unk2530 pauseMapIcons
+
+== MapState
+#26339 unk00 sceneIndex
+
+== Class820018F0
+#26340 Class820018F0 HologramEffect
+
+== HudIndicatorEntry
+#26341 unk00 object
+#26342 unk10 position
+#26343 unk20 type
+#26344 unk24 showsIcon
+#26345 unk28 icon
+#26346 unk2C groups
+#26347 unk30 hologram
+#26348 unk34 isHidden
+#26349 unk38 arrowRange
+#26350 unk3C iconRange
+#26351 unk40 health
+
+== HudIndicatorSet
+#26352 unk00 entries
+#26353 unk08 mode
+
+== HudIndicatorDef
+#26354 unk00 typeName
+#26355 unk40 iconTexture
+#26356 unk44 arrowTexture
+#26357 unk48 mapIconTexture
+#26358 unk4C -
+#26359 unk50 needsSpecOSpy
+#26360 unk54 hasHologram
+#26361 unk58 arrowRange
+#26362 unk5C iconRange
+#26363 unk60 hologramRangeIndex
+#26364 unk64 showsHealth
+
+== HudIndicatorType
+#26365 unk00 isLoaded
+#26366 unk04 iconTexture
+#26367 unk08 arrowTexture
+#26368 unk0C -
+#26369 unk10 arrowRange
+#26370 unk14 iconRange
+#26371 unk18 hologramRangeIndex
+#26372 unk1C hasHologram
+#26373 unk1D showsHealth
+
+== HudIndicators
+#26374 unk00 world
+#26375 unk04 asset
+#26376 unk08 sets
+#26377 unk0C levelSet
+#26378 unk10 types
+#26379 unk1930 arrowShader
+#26380 unk1934 defaultArrowTexture
+#26381 unk1938 -
+#26382 unk193C ownArrowSize
+#26383 unk1940 offScreenArrowSize
+#26384 unk1944 onScreenArrowSize
+#26385 unk1948 iconSize
+#26386 unk194C iconOffset
+#26387 unk1950 hologramRanges
+#26388 unk1960 isShown
+#26389 unk1964 mapTexture
+#26390 unk1968 mapIconTextures
+#26391 unk1C8C typeNeedsSpecOSpy
+
+== info_point_display.cpp|PositionMessage
+#26392 unk04 -
+#26393 unk10 position
+
+== ScaleMessage
+#26394 unk04 scale

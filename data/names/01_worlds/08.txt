@@ -1,0 +1,300 @@
+== WorldEnvironmentRecord
+#1646 unk00 ambientColor
+#1647 unk10 lightColor
+#1648 unk20 lightDirection
+#1649 unk30 secondLightColor
+#1650 unk40 secondLightDirection
+#1651 unk50 -
+#1652 unk54 intensity
+#1653 unk58 lightIntensity
+#1654 unk5C secondLightIntensity
+#1655 unk60 alternateAmbientColor
+// the fog in effect
+#1656 unk70 -
+#1657 unk74 desaturateStart
+#1658 unk78 desaturateEnd
+#1659 unk7C desaturation
+#1660 unk80 waterFogValues
+#1661 unk90 fogColor
+#1662 unkA0 waterFogColor
+#1663 unkB0 waterEffectColor
+#1664 unkC0 fogStart
+#1665 unkC4 fogEnd
+#1666 unkC8 fogAmount
+// the fog it blends to
+#1667 unkD0 -
+#1668 unkD4 targetDesaturateStart
+#1669 unkD8 targetDesaturateEnd
+#1670 unkDC targetDesaturation
+#1671 unkE0 targetWaterFogValues
+#1672 unkF0 targetFogColor
+#1673 unk100 targetWaterFogColor
+#1674 unk110 targetWaterEffectColor
+#1675 unk120 targetFogStart
+#1676 unk124 targetFogEnd
+#1677 unk128 targetFogAmount
+// and the blend of the two
+#1678 unk130 -
+#1679 unk134 blendedDesaturateStart
+#1680 unk138 blendedDesaturateEnd
+#1681 unk13C blendedDesaturation
+#1682 unk140 blendedWaterFogValues
+#1683 unk150 blendedFogColor
+#1684 unk160 blendedWaterFogColor
+#1685 unk170 blendedWaterEffectColor
+#1686 unk180 blendedFogStart
+#1687 unk184 blendedFogEnd
+#1688 unk188 blendedFogAmount
+#1689 unk190 fogBlendTime
+#1690 unk194 fogBlendTimer
+#1691 unk198 fogBlendBackTime
+#1692 unk19C fogBlendMode
+#1693 unk1A0 bloomValues
+#1694 unk1B4 bloomTint
+
+== WorldMovie
+#1695 unk00 movie
+#1696 unk04 openedMovies
+#1697 unk14 openedCount
+#1698 unk18 time
+#1699 unk1C lastTime
+#1700 unk20 state
+#1701 unk24 renderFlags
+#1702 unk28 isShowingIntro
+#1703 unk2C raisesButtonBar
+#1704 unk30 wantsPause
+#1705 unk34 overridesPause
+#1706 unk38 skipPromptShown
+#1707 unk3C frameRendered
+#1708 unk40 loops
+#1709 unk44 fadeInTime
+#1710 unk48 fadeOutStart
+#1711 unk4C storageData
+
+== FxFog
+#1712 unk00 vertexShader
+#1713 unk04 pixelShader
+#1714 unk08 desaturateShader
+#1715 unk0C desaturateStencilShader
+#1716 unk10 waterEffectsShader
+#1717 unk14 waterTransitionShader
+#1718 unk18 skyMarksStencil
+#1719 unk1C perturbationAsset
+#1720 unk20 perturbationTexture
+#1721 unk24 causticsTexture
+#1722 unk28 time
+
+== Struct822EDF50
+#1723 Struct822EDF50_Entry SortedBox
+#1724 unk00 lowCorner
+#1725 unk10 highCorner
+#1726 unk20 userValues
+#1727 unk30 isUsed
+#1728 Struct822EDF50_End SortedBoxEnd
+#1729 unk08 position
+#1730 Struct822EDF50 SortedBoxes
+#1731 unk00 needsSorting
+#1732 unk01 -
+#1733 unk04 capacity
+#1734 unk08 usedCount
+#1735 unk0C boxes
+#1736 unk10 -
+#1737 unk14 -
+#1738 unk18 -
+#1739 unk1C -
+#1740 unk20 ends
+#1741 unk2C endIndices
+#1742 unk38 lowestFreeSlot
+#1743 unk3C slotsEnd
+
+== WorldEnvironmentLight
+#1744 unk00 position
+#1745 unk10 color
+#1746 unk20 direction
+#1747 unk30 localPosition
+#1748 unk40 localDirection
+#1749 unk50 firstColor
+#1750 unk60 secondColor
+#1751 unk90 radius
+#1752 unk94 innerRadius
+#1753 unk98 coneCosine
+#1754 unk9C bone
+#1755 unkA0 changeMode
+#1756 unkA4 changeTime
+#1757 unkA8 lightId
+#1758 unkAC isOn
+#1759 unkBC changeProgress
+#1760 unkC0 hasChanged
+
+== WorldEnvironment_3B4
+#1761 unk00 environment
+#1762 unk04 boxes
+#1763 unk08 pairCount
+#1764 unk0C pairs
+
+== WorldEnvironment
+#1765 unk00 world
+#1766 unk10 records
+#1767 unk390 recordIndex
+#1768 unk394 isUnderwater
+#1769 unk39C usesOtherWaterColor
+#1770 unk3A4 challengeStarted
+#1771 unk3A8 usesAlternateAmbient
+#1772 unk3AC hasAlternateAmbient
+#1773 unk3B0 isApplied
+#1774 unk3B4 lightBoxes
+#1775 unk3C0 lights
+#1776 unk44C0 lightOfHandle
+#1777 unk4600 boxOfHandle
+#1778 unk4740 lightCount
+
+== Struct8233CAC0_Item
+#1779 Struct8233CAC0_Item BreakOffPart
+#1780 unk00 transform
+#1781 unk40 shapeKeys
+#1782 unk4C breakImpulse
+#1783 unk50 body
+
+== Struct82E181F4_04_6E0_Entry
+#1784 Struct82E181F4_04_6E0_Entry BreakOffBody
+#1785 unk00 partOfShapeKey
+#1786 unk0C body
+#1787 unk10 heldPartIndices
+#1788 unk1C parts
+
+== Struct82E181F4_04_6E0_Reference
+#1789 Struct82E181F4_04_6E0_Reference BrokenOffPart
+#1790 unk00 body
+#1791 unk04 shapeKey
+#1792 unk08 partBody
+
+== Struct8238DDD8_Object
+#1793 Struct8238DDD8_Object RigidBodyOwner
+#1794 unk4C -
+
+== Struct821BDA30_Body
+#1795 Struct821BDA30_Body OwnedRigidBody
+#1796 unk0C owner
+
+== Struct82E181F4_04_700
+#1797 Struct82E181F4_04_700 ImpactEffectSettings
+#1798 unk00 minImpactImpulse
+#1799 unk04 strongImpactImpulse
+#1800 unk08 longestImpactImpulse
+#1801 unk0C minImpactTime
+#1802 unk10 maxImpactTime
+#1803 unk14 minScrapeSpeed
+#1804 unk18 fastScrapeSpeed
+#1805 unk1C scrapeDelay
+#1806 unk20 sameScrapeDistance
+#1807 unk24 impactSpacing
+#1808 unk28 waterSplashId
+#1809 unk2C strongSplashId
+#1810 unk30 weakSplashId
+#1811 unk34 secondStrongSplashId
+#1812 unk38 secondWeakSplashId
+
+== Struct82E181F4_04_6D0
+#1813 unk00 resetsBreakables
+#1814 unk04 surfaceListener
+#1815 unk08 havokWorld
+#1816 unk0C breakOffUtil
+#1817 unk10 breakOffParts
+#1818 unk14 groupFilter
+#1819 unk18 border
+#1820 unk1C surfaceMaterials
+#1821 unk20 wheelmarksTable
+#1822 unk24 surfaceSfx
+#1823 unk28 surfaceFx
+#1824 unk2C -
+#1825 unk30 impactSettings
+#1826 unk34 contactListener
+#1827 unk3C isActive
+#1828 unk48 bodiesToAdd
+#1829 unk5C bodiesToRemove
+#1830 unk70 actionsToAdd
+#1831 unk84 actionsToRemove
+#1832 unk98 constraintsToAdd
+#1833 unkAC constraintsToRemove
+#1834 unkC0 phantomsToAdd
+#1835 unkD4 phantomsToRemove
+#1836 unkE8 stepFinished
+
+== Struct8223A330_Hit
+#1837 unk00 position
+#1838 unk10 normal
+#1839 unk20 -
+#1840 unk22 isHit
+#1841 unk23 surface
+#1842 unk24 surfaceFlags
+#1843 unk28 entity
+#1844 unk2C part
+#1845 unk30 shapeKind
+#1846 unk34 -
+#1847 unk38 -
+#1848 unk40 shapePoints
+#1849 unk70 contactFlags
+#1850 unk74 body
+#1851 unk78 shapeKey
+
+== Struct8223A330_08
+#1852 unk04 body
+#1853 unk08 hits
+
+== Struct8223A330_18C
+#1854 unk00 begin
+#1855 unk04 end
+
+== Struct8223A330
+#1856 unk00 world
+#1857 unk04 resultCount
+#1858 unk08 results
+#1859 unk188 slot
+#1860 unk18C ignored
+#1861 unk1A0 collisionLayers
+
+== Struct82E181F4_04_924
+#1862 Struct82E181F4_04_924 WorldQueries
+#1863 unk00 world
+#1864 unk04 queries
+
+== Struct82E181F4_04_B64
+#1865 Struct82E181F4_04_B64_Entry_08_1C MusicZoneCue
+#1866 unk00 zoneId
+#1867 unk04 cue
+#1868 Struct82E181F4_04_B64_Entry_08 MusicZones
+#1869 unk00 playingIndex
+#1870 unk04 cueCount
+#1871 unk08 checkDelay
+#1872 unk0C changeDelay
+#1873 unk10 zoneId
+#1874 unk18 zoneSource
+#1875 unk1C cues
+#1876 Struct82E181F4_04_B64_Entry MusicTrack
+#1877 unk00 cue
+#1878 unk04 sound
+#1879 unk08 zones
+#1880 unk0C volume
+#1881 unk10 unduckedVolume
+#1882 unk14 fadeStartVolume
+#1883 unk18 fadeEndVolume
+#1884 unk1C fadeTimer
+#1885 unk20 fadeTime
+#1886 unk24 isTaken
+#1887 unk25 isPlaying
+#1888 unk26 ducksBackground
+#1889 unk27 ducksMusic
+#1890 unk28 duckCount
+#1891 unk2A isPaused
+#1892 unk2B playsWhilePaused
+#1893 Struct82E181F4_04_B64 WorldMusic
+#1894 unk00 workspace
+#1895 unk04 tracks
+#1896 unk214 backgroundStack
+#1897 unk22C backgroundDepth
+#1898 unk230 musicStack
+#1899 unk248 musicDepth
+#1900 unk24C tracksToStart
+#1901 unk27C tracksToStartCount
+#1902 unk280 musicVolume
+#1903 unk284 backgroundVolume

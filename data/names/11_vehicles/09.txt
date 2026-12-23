@@ -1,0 +1,274 @@
+== VehicleBlockWheel
+#22550 unk480 steeringBone
+#22551 unk484 suspensionBone
+#22552 unk488 spinningBone
+#22553 unk48C secondSpinningBone
+#22554 unk490 suspensionClosingSpeed
+#22555 unk494 suspensionLength
+#22556 unk498 spinAngle
+#22557 unk49C steeringAngle
+#22558 unk4A0 shownSpinAngle
+#22559 unk4A4 shownSteeringAngle
+#22560 unk4A8 shownSuspensionLength
+#22561 unk4AC startsTrack
+#22562 unk4B0 lastTrackQuad
+#22563 unk4C0 lastMarkPosition
+#22564 unk4D0 contactPoint
+#22565 unk4E0 lastMarkNormal
+#22566 unk4F0 contactNormal
+#22567 unk500 groundVelocity
+#22568 unk510 lastMarkSide
+#22569 unk520 spinAxis
+#22570 unk530 lastSkidDirection
+#22571 unk540 sideForce // HavokVehicleWheelInfo 0xAC: hkpVehicleWheelInfo's m_sideForce by the fields around it
+#22572 unk544 contactFriction
+#22573 unk548 trackQuadLength
+#22574 unk54C surface
+#22575 unk54D lastMarkSurface
+#22576 unk550 surfaceFlags
+#22577 unk554 wheelIndex
+#22578 unk558 lastMarkSkid
+#22579 unk55C skid
+#22580 unk560 skidStartSlip
+#22581 unk564 fullSkidSlip
+#22582 unk568 skidTextureOffset
+#22583 unk56C landingCue
+#22584 unk570 landingRumble
+#22585 unk574 suspensionCue
+#22586 unk578 suspensionVolumeScale
+#22587 unk57C surfaceEffects
+#22588 unk590 makesEffects
+#22589 unk594 hitEffect
+#22590 unk598 hitSpeed
+#22591 unk59C rollingTime
+#22592 unk5A0 rollingEffect
+#22593 unk5A4 rollingEffectIsFast
+#22594 unk5A8 rollingEffectSurface
+#22595 unk5AC skidEffect
+#22596 unk5B0 skidEffectSurface
+#22597 unk5C0 wheelEntry
+#22598 unk6D0 car
+#22599 unk6D4 carSteps
+#22600 unk6D8 touchesGround
+#22601 unk6DC touchedGround
+#22602 unk6E0 groundIsFixed
+#22603 unk6E4 gripFlags
+#22604 unk6E8 lastWheelFlags
+#22605 unk6EC reducedGripTime
+#22606 unk6F0 modelValues
+#22607 unk700 trackQuads
+
+== VehicleBlockWingParams
+#22608 unk3C0 surfaceEntry
+#22609 unk404 folds
+#22610 unk408 unfoldSound
+#22611 unk448 foldSound
+#22612 unk488 hingeParams
+#22613 unk4B0 hingeRoot
+#22614 unk4BC hingeTurn
+#22615 unk4C0 -
+
+== VehicleBlockWing
+#22616 unk4F8 firstFlapTarget
+#22617 unk4FC secondFlapTarget
+#22618 unk500 flaps
+#22619 unk518 tipBones
+#22620 unk524 tipBend
+#22621 unk528 wobbleTime
+#22622 unk52C folds
+#22623 unk530 foldTimeLeft
+#22624 unk534 unfoldRequests
+#22625 unk538 isUnfolded
+#22626 unk53C countedSwitch
+#22627 unk540 isUpsideDown
+#22628 unk544 switchedOn
+#22629 unk548 hasStepped
+#22630 unk54C surfaceEntry
+#22631 unk590 unfoldSoundHandle
+#22632 unk594 foldSoundHandle
+#22633 unk598 unfoldSound
+#22634 unk5D8 foldSound
+#22635 unk620 hinges
+#22636 unk720 hingeRoot
+#22637 unk730 hingeTurn
+#22638 unk734 - // goes to the hinges' unkF0
+#22639 unk738 vapourTrail
+#22640 unk73C barrelRollVapourTrail
+#22641 unk740 roomHalfSize
+#22642 unk750 roomCentre
+#22643 unk760 roomPhantom
+
+== VehicleBlockWing's flaps
+#22644 unk00 bone
+#22645 unk04 angle
+
+== VehicleBoatRow
+#22646 unk00 topSpeed
+#22647 unk04 turnPushScale
+#22648 unk08 lowTurnSpeed
+#22649 unk0C lowSpeedTurn
+#22650 unk10 highTurnSpeed
+#22651 unk14 highSpeedTurn
+#22652 unk18 riseDamping
+#22653 unk1C downforce
+
+== Class82160A3C
+#22654 Class82160A3C VehicleBoatListener
+#22655 unk04 isEnabled
+#22656 unk08 isReversing
+#22657 unk0C steeringAngle
+#22658 unk10 stickPitch
+#22659 unk14 throttle
+#22660 unk18 sticks
+#22661 unk20 strength
+#22662 unk24 propulsion
+#22663 unk28 pushThrottle
+#22664 unk2C tuning
+#22665 unk30 hasDriver
+#22666 unk34 isLocal
+#22667 unk38 isOffGround
+#22668 unk3C isInWater
+#22669 unk40 wheelsTouch
+#22670 unk44 -
+#22671 unk48 steeringIsOff
+#22672 unk4C floatLift
+#22673 unk50 extraGravity
+#22674 unk54 isSinking
+#22675 unk58 submergedVolume
+#22676 unk5C dragScale
+#22677 unk60 forwardDragShare
+#22678 unk64 liftScale
+#22679 unk68 floatCount
+#22680 unk6C floatIds
+#22681 unkEC heldFloatCount
+#22682 unkF0 heldFloatIds
+#22683 unk100 alignMinSpeed
+#22684 unk120 turnStrength
+#22685 unk124 smoothedSpeed
+#22686 unk128 wasReversing
+#22687 unk12C reverseChanged
+
+== VehicleBoat1068
+#22688 unk0C tuningRows
+#22689 unkAC tuning
+#22690 unkCC hasTuning
+#22691 unkD0 steering
+#22692 unkD4 throttle
+#22693 unkD8 listener
+#22694 unkDC isReversing
+#22695 unkE4 steeringAngle
+#22696 unkE8 stickPitch
+#22697 unkEC wasMadeInWater
+#22698 unkF8 submergedVolume
+#22699 unkFC surfacingRate
+#22700 unk100 isSinking
+#22701 unk104 liftScale
+#22702 unk128 splashEffect
+#22703 unk12C wakeEffect
+#22704 unk130 propulsion
+#22705 unk134 -
+#22706 unk138 floatCount
+#22707 unk13C floatIds
+#22708 unk1BC heldFloatCount
+#22709 unk1C0 heldFloatIds
+#22710 unk1D0 topSpeed
+#22711 unk1D4 alignMinSpeed
+
+== ConstraintNotificationMessage
+#22712 unk04 heldEntity
+#22713 unk08 otherEntity
+#22714 unk0C isAttached
+#22715 unk10 holdPoint
+#22716 unk20 heldBlock
+#22717 unk24 isHandled
+
+== Vehicle_GetClass_callback_helper_825EF6B8, as avatar_util_822A98D0 uses them
+#22718 unk rightsItself
+#22719 unk2 evenIfHeld
+#22720 unk3 ignoresUpVector
+
+== VehicleParams
+#22721 unk1C0 driver
+#22722 unk1C4 secondRider
+#22723 unk1C8 passenger
+#22724 unk1D0 blueprint
+#22725 unk1D4 gripFadeCue
+#22726 unk1D8 gripLostCue
+
+== Class82160A08
+#22727 Class82160A08 VehicleImpulseListener
+#22728 unk04 isEnabled
+#22729 unk08 isOffGround
+#22730 unk20 linearPush
+#22731 unk30 angularPush
+
+== Class82160BE0
+#22732 Class82160BE0 VehicleBuoyancyListener
+#22733 unk04 buoyancyMode
+#22734 unk08 buoyancyScale
+
+== drawing
+#22735 unk avatars
+#22736 unk avatars
+
+== AngleSearch
+#22737 unk00 wantedAngle
+#22738 unk04 candidateCount
+#22739 unk08 bestIndex
+#22740 unk0C bestAngle
+
+== CollisionDamageTable
+#22741 unk00 columnCount
+#22742 unk04 names
+#22743 unk08 speedScaledRowCount
+#22744 unk0C minSpeed
+#22745 unk10 maxSpeed
+#22746 unk14 damages
+
+== Struct8262D040_Context
+#22747 Struct8262D040_Context EditorCursorRay
+#22748 unk00 editor
+#22749 unk10 -
+#22750 unk14 -
+#22751 unk18 -
+#22752 unk20 origin
+#22753 unk30 toCursor
+#22754 unk40 radius
+
+== Struct8262D128_Cue
+#22755 Struct8262D128_Cue VehicleEditorCue
+#22756 unk00 cue
+#22757 unk04 isPositional
+
+== Struct8262D128_274
+#22758 Struct8262D128_274 VehicleEditorNearbyVehicle
+#22759 unk00 vehicle
+#22760 unk04 angle
+#22761 unk08 distanceSquared
+
+== Struct8262D128_2F8
+#22762 Struct8262D128_2F8 VehicleEditorMirrorPlace
+#22763 unk00 cell
+#22764 unk04 turn
+#22765 unk08 score
+
+== Struct8262D128_Params
+#22766 unk00 cursorModel
+#22767 unk04 cueTable
+#22768 unk08 markerTexture
+#22769 unk0C startEffect
+#22770 unk10 reach
+#22771 unk14 turnRepeatDelay
+#22772 unk18 vertexShader
+#22773 unk1C firstPixelShader
+#22774 unk20 secondPixelShader
+#22775 unk24 minDamageDelay
+#22776 unk28 maxDamageDelay
+#22777 unk2C damage
+
+== Struct8262D128_Stick
+#22778 Struct8262D128_Stick VehicleEditorStick
+#22779 unk00 repeatDelay
+#22780 unk04 heldTime
+#22781 unk08 lastX
+#22782 unk0C lastY

@@ -1,0 +1,291 @@
+== VehicleBlockSpringParams
+#22076 unk3C0 fullLength
+#22077 unk3C4 strength
+#22078 unk3C8 damping
+#22079 unk3CC goInTime
+#22080 unk3D0 goOutTime
+#22081 unk3D4 outTime
+#22082 unk3D8 inTime
+#22083 unk3DC centreForceShare
+#22084 unk3E0 onCompression
+#22085 unk3E4 onExtension
+#22086 unk3E8 direction
+#22087 unk3F4 outSound
+#22088 unk434 hitSound
+#22089 unk474 backSound
+#22090 unk4B4 hitEffect
+#22091 unk4B8 startPush
+#22092 unk4BC endPush
+#22093 unk4C0 pushTime
+#22094 unk4C4 pushScales
+#22095 unk4D4 hitRumble
+
+== VehicleBlockSpring
+#22096 unk480 action // as VehicleBlockBootInABox's
+#22097 unk484 fullLength
+#22098 unk488 length
+#22099 unk48C targetLength
+#22100 unk490 hitLength
+#22101 unk494 centreForceShare
+#22102 unk4A0 vehicleDirection
+#22103 unk4B0 direction
+#22104 unk4C0 state
+#22105 unk4C4 hasHit
+#22106 unk4C8 padBone
+#22107 unk4CC perturbationTime
+#22108 unk4D0 stateTimeLeft
+#22109 unk4D4 goInTime
+#22110 unk4D8 goOutTime
+#22111 unk4DC outTime
+#22112 unk4E0 inTime
+#22113 unk4E4 strength
+#22114 unk4E8 outSoundHandle
+#22115 unk4EC outSound
+#22116 unk52C hitSoundHandle
+#22117 unk530 hitSound
+#22118 unk570 backSoundHandle
+#22119 unk574 backSound
+#22120 unk5B4 hitEffect
+#22121 unk5B8 -
+#22122 unk5BC countsInVehicle
+#22123 unk5C0 facesDown
+#22124 unk5C4 isPushing
+#22125 unk5C8 buttonReleased
+#22126 unk5CC startPush
+#22127 unk5D0 endPush
+#22128 unk5D4 pushTime
+#22129 unk5D8 pushTimeLeft
+#22130 unk5E0 pushDirection
+#22131 unk5F0 pushScales
+#22132 unk600 hitRumble
+
+== vehicle_block_stickyball.cpp
+#22133 unk04 winch
+#22134 unk sticks
+#22135 unk2 isDriven
+#22136 unk24 tau
+#22137 unk28 damping
+
+== VehicleBlockStickyBallParams
+#22138 unk3C0 ropeLength
+#22139 unk3C4 -
+#22140 unk3C8 motorForce
+#22141 unk3CC -
+#22142 unk3D0 ropeAsset
+#22143 unk3D4 windInSound
+#22144 unk414 allInSound
+#22145 unk454 runOutSound
+#22146 unk494 allOutSound
+#22147 unk4D4 -
+#22148 unk514 fireSound
+#22149 unk554 onlineHoldTime
+#22150 unk558 pulseStartTime
+#22151 unk55C pulseSpeed
+#22152 unk560 fireRumble
+
+== VehicleBlockStickyBall_480, its winch
+#22153 unk00 -
+#22154 unk04 motorForce
+#22155 unk08 -
+#22156 unk0C vehicle
+#22157 unk10 block
+#22158 unk14 rope
+#22159 unk18 segmentLength
+#22160 unk1C runOutTime
+#22161 unk20 windInTime
+#22162 unk24 pointHoldTime
+#22163 unk28 state
+#22164 unk2C motion
+#22165 unk30 constraint
+#22166 unk40 localPosition
+#22167 unk50 localRotation
+#22168 unk68 isWoundIn
+#22169 unk6C isAllOut
+#22170 unk70 awaitsFirstRun
+#22171 unk74 isStill
+#22172 unk78 -
+#22173 unk7C -
+#22174 unk80 usesSlide
+
+== VehicleBlockStickyBall
+#22175 unk480 winch
+#22176 unk510 -
+#22177 unk514 -
+#22178 unk540 rope
+#22179 unk544 needsWinchBody
+#22180 unk548 needsWindIn
+#22181 unk54C ropeAsset
+#22182 unk550 ropeLength
+#22183 unk554 windInSoundHandle
+#22184 unk558 windInSound
+#22185 unk598 allInSoundHandle
+#22186 unk59C allInSound
+#22187 unk5DC runOutSoundHandle
+#22188 unk5E0 runOutSound
+#22189 unk620 allOutSoundHandle
+#22190 unk624 allOutSound
+#22191 unk664 -
+#22192 unk668 -
+#22193 unk6A8 fireSoundHandle
+#22194 unk6AC fireSound
+#22195 unk6EC fireRumble
+#22196 unk6F0 soundMotion
+#22197 unk6F4 lastMotion
+#22198 unk6F8 motionChangeTime
+#22199 unk6FC wantsFire
+#22200 unk700 buttonIsHeld
+#22201 unk704 canWindIn
+#22202 unk708 hasFired
+#22203 unk70C fireIsRemote
+#22204 unk710 grabbedTimeLeft
+#22205 unk714 letGoTimeLeft
+#22206 unk718 holdTimeLeft
+#22207 unk71C onlineHoldTime
+#22208 unk720 pulseStartTime
+#22209 unk724 pulseSpeed
+#22210 unk730 tautPull
+#22211 unk740 tautPullTime
+#22212 unk744 phantom
+
+== vehicle_block_tools.cpp
+#22213 off_82D9F634 kReplenisherBoneHook
+#22214 unk -
+
+== VehicleBlockDetacherParams
+#22215 unk3C0 pointModelValue
+#22216 unk3C4 pushStrength
+#22217 unk3C8 detachSound
+#22218 unk408 emptySound
+
+== VehicleBlockDetacher
+#22219 unk480 pointModelValue
+#22220 unk484 pushStrength
+#22221 unk488 soundPlays
+#22222 unk48C stepsUntilCheck
+#22223 unk490 pointIsJoined
+#22224 unk494 detachedBlock
+#22225 unk498 detachedVehicle
+#22226 unk49C point
+#22227 unk4A0 detachSoundHandle
+#22228 unk4A4 detachSound
+#22229 unk4E4 emptySoundHandle
+#22230 unk4E8 emptySound
+
+== VehicleBlockChameleonParams
+#22231 unk3C0 chargeTime
+#22232 unk3C4 onSound
+#22233 unk404 offSound
+#22234 unk444 rechargeSound
+#22235 unk484 lightOnSounds
+#22236 unk5C4 lightOffSounds
+#22237 unk704 rechargeTime
+
+== VehicleBlockChameleon
+#22238 unk480 isOn
+#22239 unk484 charge
+#22240 unk488 drainRate
+#22241 unk48C rechargeRate
+#22242 unk490 onSoundHandle
+#22243 unk494 offSoundHandle
+#22244 unk498 rechargeSoundHandle
+#22245 unk49C lightOnSoundHandles
+#22246 unk4B0 lightOffSoundHandles
+#22247 unk4C4 onSound
+#22248 unk504 offSound
+#22249 unk544 rechargeSound
+#22250 unk584 lightOnSounds
+#22251 unk6C4 lightOffSounds
+#22252 unk804 needsRecharge
+
+== VehicleBlockSmokeSphereParams
+#22253 unk3C0 effectAsset
+#22254 unk3C4 effectTime
+#22255 unk3C8 rechargeTime
+#22256 unk3CC effectOffset
+#22257 unk3D8 smokeSound
+#22258 unk418 rechargeSound
+#22259 unk458 rechargedSound
+#22260 unk498 spinAcceleration
+#22261 unk49C topSpinSpeed
+#22262 unk4A0 spinDeceleration
+
+== VehicleBlockSmokeSphere
+#22263 unk480 effect
+#22264 unk484 effectAsset
+#22265 unk488 effectTime
+#22266 unk48C rechargeTime
+#22267 unk490 timeLeft
+#22268 unk4A0 effectOffset
+#22269 unk4B0 buttonIsHeld
+#22270 unk4B4 smokeSoundHandle
+#22271 unk4B8 smokeSound
+#22272 unk4F8 rechargeSoundHandle
+#22273 unk4FC rechargeSound
+#22274 unk53C rechargedSoundHandle
+#22275 unk540 rechargedSound
+#22276 unk580 spinBone
+#22277 unk584 spinAcceleration
+#22278 unk588 topSpinSpeed
+#22279 unk58C spinDeceleration
+#22280 unk590 spinSpeed
+#22281 unk594 spinAngle
+
+== VehicleBlockReplenisherParams
+#22282 unk3C0 refillShare
+#22283 unk3C4 startBelowShare
+#22284 unk3C8 -
+#22285 unk3CC sound
+
+== VehicleBlockReplenisher
+#22286 unk480 refillShare
+#22287 unk484 startBelowShare
+#22288 unk488 -
+#22289 unk48C turnTimeLeft
+#22290 unk490 -
+#22291 unk494 givesAmmo
+#22292 unk498 givesFuel
+#22293 unk49C soundHandle
+#22294 unk4A0 sound
+#22295 unk4E0 firstBone
+#22296 unk4F0 secondBone
+#22297 unk500 bonesTurn
+
+== VehicleBlockLiquidSquirterParams
+#22298 unk3C0 minSquirtTime
+#22299 unk3C4 tankTime
+#22300 unk3C8 tankShowTime
+#22301 unk3CC -
+#22302 unk3D0 squirtSound
+#22303 unk410 fillSound
+#22304 unk450 landSound
+#22305 unk490 emptySound
+#22306 unk4D0 reach
+#22307 unk4D4 hitRadius
+
+== VehicleBlockLiquidSquirter
+#22308 unk480 -
+#22309 unk488 liquid
+#22310 unk48C shownLiquid
+#22311 unk490 shownFillRate
+#22312 unk498 switchState // as VehicleBlockJetEngine's and Balloon's, set while its button is held
+#22313 unk49C squirtTime
+#22314 unk4A0 minSquirtTime
+#22315 unk4A4 tankTime
+#22316 unk4A8 drainRate
+#22317 unk4AC tankShowTime
+#22318 unk4B0 reach
+#22319 unk4B4 hitRadius
+#22320 unk4B8 isInFlubber
+#22321 unk4BC liquidEffect
+#22322 unk4C0 squirtSoundHandle
+#22323 unk4C4 fillSoundHandle
+#22324 unk4C8 landSoundHandle
+#22325 unk4CC emptySoundHandle
+#22326 unk4D0 squirtSound
+#22327 unk510 fillSound
+#22328 unk550 landSound
+#22329 unk590 emptySound
+#22330 unk5D0 landSoundTimeLeft
+#22331 unk5E0 landPosition
+#22332 unk5F0 tankEffect
+#22333 unk5F4 tankInstance

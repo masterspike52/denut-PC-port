@@ -1,0 +1,336 @@
+== globals of blueprint_preview.cpp
+#20572 dword_821000C0 kBlockModelSetups
+
+== Connection
+#20573 unk00 block
+#20574 unk04 cell
+#20575 unk08 face
+#20576 unk0C part
+
+== ComponentSelection_util
+#20577 unk -
+
+== Class82124C30
+#20578 Class82124C30 BlueprintPreview
+#20579 unk50 player
+#20580 unk54 blueprint
+#20581 unk58 challengeStartDisplay
+#20582 unk5C loadVehicleDisplay
+#20583 unk60 paperTexture
+#20584 unk64 pencilTexture
+#20585 unk68 colourMapTexture
+#20586 unk6C buildFailed
+#20587 unk70 isRetired
+#20588 unk74 textureSize
+#20589 unk78 blocks
+#20590 unk7C blockCount
+#20591 unk80 upTime
+#20592 unk84 paramsAssets
+#20593 unk46C modelAssets
+#20594 unk854 cellsAssets
+
+== Class82124C30::Block
+#20595 unk00 cell
+#20596 unk10 model
+#20597 unk14 angles
+#20598 unk20 lowCorner
+#20599 unk24 highCorner
+#20600 unk28 colour
+#20601 unk2C asset
+#20602 unk30 isHighlighted
+
+== entityMindPlayer_callback
+#20603 unk texture
+
+== BlueprintSaveState
+#20604 unk00 callbackState
+#20605 unk04 saveFinished
+#20606 unk08 saveSucceeded
+#20607 unk0C progressSceneId
+#20608 unk10 savingPlayer
+#20609 unk14 blueprints
+#20610 unk1C blueprintIds
+#20611 unk24 names
+#20612 unk124 heldEntities
+#20613 unk12C freedTimes
+#20614 unk134 isIdle
+#20615 unk138 overwriteSceneIds
+
+== BlueprintSaveSource
+#20616 unk00 blueprint
+#20617 unk04 size
+#20618 unk08 name
+
+== globals of common_shop.cpp
+#20619 dword_82E107E4 g_commonShopMenuListBaseClass
+#20620 dword_82E107E8 g_commonShopMenuListClass
+#20621 dword_82E107EC g_commonShopBaseClass
+#20622 dword_82E107F0 g_commonShopClass
+
+== CharacterInfoMapping
+#20623 unk00 characterId
+#20624 unk40 objectTypeName
+#20625 unk80 dialogActor
+
+== WorldMessageCanBribePikelet
+#20626 unk04 canBribe
+
+== WorldMessagePikeletBribed
+#20627 unk04 bribe
+
+== CommonShopRecord
+#20628 unk00 type
+#20629 unk04 size
+
+== CommonShopHeader
+#20630 unk08 shopkeeper
+#20631 unk0C tooFewNotesDialog
+#20632 unk10 timeBoughtDialog
+#20633 unk14 timeDeclinedDialog
+#20634 unk18 locText
+#20635 unk1C locTextSection
+#20636 unk48 showsNotes
+#20637 unk50 greetingDialog
+#20638 unk54 bribeDialog
+#20639 unk58 picksRandomMenus
+
+== CommonShopMenu
+#20640 unk00 type
+#20641 unk08 name
+#20642 unk31 titleKey
+#20643 unk5A subtitleKey
+#20644 unk84 openingDialog
+
+== CommonShopSubmenu
+#20645 unk08 menuName
+#20646 unk31 textKey
+#20647 unk5A neededFlag
+#20648 unk9C neededProgress
+
+== CommonShopCounterItem
+#20649 unk08 textKey
+#20650 unk31 counterName
+#20651 unk71 boughtFlag
+#20652 unkB1 neededFlag
+#20653 unkF4 neededProgress
+#20654 unkF8 price
+#20655 unkFC dialog
+
+== CommonShopFlagItem
+#20656 unk08 textKey
+#20657 unk31 boughtFlag
+#20658 unk71 neededFlag
+#20659 unkB4 neededProgress
+#20660 unkB8 price
+#20661 unkBC dialog
+
+== CommonShopOnceItem
+#20662 unk08 textKey
+#20663 unk31 boughtFlag
+#20664 unk74 neededProgress
+#20665 unk78 price
+#20666 unk7C focusDialog
+#20667 unk80 firstPurchaseFlag
+#20668 unkC0 firstPurchaseDialog
+
+== CommonShopBribeItem
+#20669 unk08 textKey
+#20670 unk34 price
+#20671 unk38 bribe
+#20672 unk3C paidDialog
+#20673 unk40 focusDialog
+
+== CommonShopValueItem
+#20674 unk08 textKey
+// buys time, or names a level or a script, by the item's type
+#20675 unk34 -
+#20676 unk64 addedSeconds
+
+== CommonShopTimeDialogs
+#20677 unk08 dialogs
+
+== CommonShopRequirement
+#20678 unk08 name
+#20679 unk48 neededValue
+#20680 unk4C canBribe
+
+== CommonShopMenuState
+#20681 unk00 selectedItem
+#20682 unk04 topItem
+#20683 unk08 itemCount
+#20684 unk0C menu
+
+== CommonShop_MenuList
+#20685 unk1C locText
+#20686 unk40 items
+#20687 unk140 title
+#20688 unk340 subtitle
+#20689 unk540 menuStates
+#20690 unk580 depth
+#20691 unk584 shopAsset
+#20692 unk588 firstMenu
+#20693 unk58C header
+
+== CommonShop
+#20694 unkC0 shopMenuList
+#20695 unkC4 backButton
+#20696 unkC8 titleText
+#20697 unkCC subtitleText
+#20698 unkD0 currentTimeText
+#20699 unkD4 timeElement
+#20700 unkD8 background
+#20701 unkDC cogs
+#20702 unkE0 locText
+#20703 unk110 camera
+#20704 unk1E0 menuList
+#20705 unk1E4 shopAsset
+#20706 unk1E8 header
+#20707 unk1EC needsFraming
+#20708 unk1F0 closesAfterPurchase
+#20709 unk1F4 requirementsMet
+#20710 unk1F8 shopkeeperDialogActor
+#20711 unk1FC shopkeeperType
+#20712 unk200 player
+#20713 unk204 state
+#20714 unk208 itemDialog
+#20715 unk20C secondsBought
+#20716 unk210 timePurchaseCount
+#20717 unk214 randomMenuCount
+#20718 unk218 randomMenusShown
+#20719 unk228 greetingDialog
+#20720 unk22C focusDialog
+#20721 unk230 bribeDialog
+#20722 unk234 canBribe
+#20723 unk238 hasShownMenu
+#20724 unk23C holdsNotesDisplay
+#20725 unk240 xButton
+#20726 unk244 levelToLoad
+#20727 unk248 scriptToRun
+
+== globals of component_info_display.cpp
+#20728 dword_82E105FC g_componentInfoListComponentsBaseClass
+#20729 dword_82E10600 g_componentInfoListComponentsClass
+#20730 dword_82E10604 g_componentInfoListSettingsBaseClass
+#20731 dword_82E10608 g_componentInfoListSettingsClass
+#20732 dword_82E1060C g_componentInfoListCategoriesBaseClass
+#20733 dword_82E10610 g_componentInfoListCategoriesClass
+#20734 dword_82E10614 g_componentInfoDisplayBaseClass
+#20735 dword_82E10618 g_componentInfoDisplayClass
+
+#20736 Struct824FA620_Asset GarageBlockAsset
+#20737 Struct82554288_Entry ComponentInfoEntry
+
+== ComponentInfoCategory
+#20738 unk00 property
+#20739 unk04 propertyKey
+#20740 unk24 levelKey
+
+== ComponentInfoDisplay_ListCategories
+#20741 unk1C itemCount
+#20742 unk20 categories
+
+== ComponentInfoDisplay_ListSettings
+#20743 unk1C itemCount
+#20744 unk20 settings
+
+== ComponentInfoDisplay_ListComponents
+#20745 unk1C itemCount
+#20746 unk20 showsCountInName
+#20747 unk24 showsCountColumn
+#20748 unk28 -
+#20749 unk2C components
+
+== ComponentInfoDisplay
+#20750 unkC0 numComponentsText
+#20751 unkC4 blockNameText
+#20752 unkC8 contentsTitle
+#20753 unkCC currentSettingText
+#20754 unkD0 currentSettingTitleText
+#20755 unkD4 componentsOwnedText
+#20756 unkD8 categoryList
+#20757 unkDC advancedSettingsList
+#20758 unkE0 componentsList
+#20759 unkE4 componentsList2
+#20760 unkE8 backButton
+#20761 unkEC toggleButton
+#20762 unkF0 blockPreview
+#20763 unkF4 notesHeader
+#20764 unkF8 callback
+#20765 unkFC colourCallback
+#20766 unk100 frameCallback
+#20767 unk104 currentSetting
+#20768 unk108 callbackData
+#20769 unk10C showsBlockClass
+#20770 unk110 listsSettings
+#20771 unk114 canToggleClass
+#20772 unk118 canPick
+#20773 unk11C components
+#20774 unk120 classComponents
+#20775 unk124 selectedComponent
+#20776 unk128 modelAngles
+#20777 unk134 model
+#20778 unk138 modelView
+#20779 unk13C buttonMenus
+#20780 unk140 paintColours
+#20781 unk144 blockAsset
+
+== globals of component_selection.cpp
+#20782 dword_82E10290 g_componentSelectionClass
+#20783 dword_82E1028C g_componentSelectionBaseClass
+#20784 dword_82E10288 g_componentSelectionListClass
+#20785 dword_82E10284 g_componentSelectionListBaseClass
+
+== ComponentEntry
+#20786 unk00 block
+#20787 unk04 blockEntry
+#20788 unk08 itemIndex
+#20789 unk0C assignedButtons
+#20790 unk10 modelAngles
+#20791 unk30 itemButtons
+#20792 unk40 model
+#20793 unk44 modelRadius
+#20794 unk50 modelCentre
+#20795 unk60 modelView
+
+== ComponentSelection_ListComponents
+#20796 unk1C itemCount
+#20797 unk20 entries
+#20798 unk24 assignedIcons
+#20799 unk30 assignedEntries
+#20800 unk3C shownTopItem
+
+== ComponentSelection
+#20801 unkC0 titleText
+#20802 unkC4 titleIcon
+#20803 unkC8 iconAsset
+#20804 unkCC backButton
+#20805 unkD0 aButton
+#20806 unkD4 bButton
+#20807 unkD8 xButton
+#20808 unkDC componentList
+#20809 unkE0 locText
+#20810 unk104 iconTexture
+#20811 unk108 canAssign
+#20812 unk10C buttonBar
+#20813 unk110 hiddenButtonBar
+#20814 unk114 listInstance
+
+== globals of garage_block_sets.cpp
+#20815 dword_82E19E38 g_garageBlockSetsLoaded
+#20816 dword_82E19E3C g_garageCount
+#20817 dword_82E19E40 g_garageClassGroupings
+#20818 dword_82E19E44 g_garageSub1Groupings
+#20819 dword_82E19E48 g_garageSub2Groupings
+#20820 dword_82E19E4C g_garageBlocks
+#20821 dword_82E19E60 g_garageClassGroups
+#20822 dword_82E19E74 g_garageSub1Groups
+#20823 dword_82E19E88 g_garageSub2Groups
+#20824 dword_82E19E9C g_garageClassBlocks
+#20825 dword_82E19EB0 g_garageSub1Blocks
+#20826 dword_82108278 kNoneDrawn
+#20827 dword_82E28CD4 kSeatBlocks
+
+== Class82158240_util_helper's entry
+#20828 unk00 asset
+#20829 unk04 weight
+#20830 unk10 flagName

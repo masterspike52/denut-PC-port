@@ -1,0 +1,269 @@
+== ChallengeCountdown_c_SetState's AlbumSceneParams
+#25019 unk08 picksEntry
+#25020 unk0C pickedEntry
+
+== ChallengeCountdown
+#25021 unkC0 elements
+#25022 unk184 leaderboard
+#25023 unk188 leaderboardErrorText
+#25024 unk18C state
+#25025 unk190 stepTimer
+#25026 unk194 -
+#25027 unk198 resultsDelay
+#25028 unk19C holdsAvatar
+#25029 unk19D resultsShowLeaderboard
+#25030 unk19E couldSaveReplay
+#25031 unk19F logIsEntering
+#25032 unk1A0 logIsLeaving
+#25033 unk1A1 logIsGone
+#25034 unk1A4 logModel
+#25035 unk1A8 logAnimPlayer
+#25036 unk1AC logAnimation
+#25037 unk1B0 logAppearAnim
+#25038 unk1B4 logDisappearAnim
+#25039 unk1B8 leaderboardIsShown
+#25040 unk1BC leaderboardWasPicked
+#25041 unk1C0 resultsPage
+#25042 unk1C4 awardStep
+#25043 unk1C8 awardStepDelay
+#25044 unk1CC skipsAwardWaits
+#25045 unk1D0 resultIsScore
+#25046 unk1D4 result
+#25047 unk1D8 bestResult
+#25048 unk1DC bestRating
+#25049 unk1E4 gameCounter
+#25050 unk1E8 rewardCount
+#25051 unk1EC timeTrophiesAwarded
+#25052 unk1F0 timeLimit
+#25053 unk1F4 lowerIsBetter
+#25054 unk1F8 awardDialog
+#25055 unk1FC notesFlag
+#25056 unk200 jiggyFlag
+#25057 unk204 timeTrophyFlag
+#25058 unk208 ratingIconWidth
+#25059 unk20C ratingIconHeight
+#25060 unk210 player
+#25061 unk214 endCallback
+#25062 unk218 world
+#25063 unk21C -
+#25064 unk220 endsByItself
+#25065 unk224 rating
+#25066 unk228 awardsAreRunning
+#25067 unk22C replaySaveState
+#25068 unk230 replaySaveTime
+#25069 unk234 savingBoxScene
+#25070 unk238 uploadStep
+#25071 unk23C uploadsReplay
+#25072 unk23D replayWasSent
+#25073 unk23E uploadStarted
+#25074 unk23F attachesBlueprint
+#25075 unk240 attachWasAnswered
+#25076 unk244 replay
+#25077 unk248 replaySize
+#25078 unk24C blueprint
+#25079 unk250 blueprintSize
+#25080 unk254 albumScene
+#25081 unk258 pickedAlbumEntry
+#25082 unk25C stateBeforeAlbum
+
+== Struct825AB388
+#25083 Struct825AB388 ChallengeInfoParams
+#25084 unk00 gameRecords
+#25085 unk04 dlcRecords
+#25086 unk08 entity
+#25087 unk0C extraHeight
+#25088 unk10 skipsRatings
+
+== ChallengeInfo
+#25089 unkC0 infoBox
+#25090 unkC4 worldNameText
+#25091 unkC8 gameNameText
+#25092 unkCC gameStyleText
+#25093 unkD0 bestTimeText
+#25094 unkD4 bestTimeTitleText
+#25095 unkD8 notesIcon
+#25096 unkDC jiggyIcon
+#25097 unkE0 timeTrophyIcon
+#25098 unkE4 ratingNotesIcon
+#25099 unkE8 ratingJiggyIcon
+#25100 unkEC ratingTimeTrophyIcon
+#25101 unkF0 entity
+#25102 unkF4 extraHeight
+#25103 unkF8 halfWidth
+#25104 unkFC halfHeight
+#25105 unk100 opacity
+#25106 unk104 worldName
+#25107 unk1A4 gameName
+#25108 unk244 gameStyle
+
+== ChallengeInfoDLC
+#25109 unk2F0 dlcGameStyleText
+#25110 unk2F4 dlcBestTimeText
+#25111 unk2F8 dlcBestTimeTitleText
+#25112 unk2FC dlcNotesIcon
+#25113 unk300 dlcJiggyIcon
+#25114 unk304 dlcTimeTrophyIcon
+#25115 unk308 dlcRatingNotesIcon
+#25116 unk30C dlcRatingJiggyIcon
+#25117 unk310 dlcRatingTimeTrophyIcon
+
+== globals of challenge_select.cpp
+#25118 dword_82E10280 g_challengeSelectClass
+#25119 dword_82E1027C g_challengeSelectBaseClass
+#25120 dword_82E10278 g_challengeSelectListClass
+#25121 dword_82E10274 g_challengeSelectListBaseClass
+
+== ChallengeSelect
+#25122 unkC0 challengeList
+#25123 unkC4 backButton
+#25124 unkC8 yButton
+#25125 unkCC titleText
+#25126 unkD0 locText
+
+== ChallengeSelect_ListChallenges
+#25127 unk1C itemCount
+#25128 unk20 autobeginList
+
+== globals of challenge_start.cpp
+#25129 dword_82E29220 g_e3Challenges
+#25130 dword_82E29254 g_e3TestVehicles
+#25131 dword_82E29278 g_e3BanjolandVehicles
+#25132 dword_82E1A908 g_e3UsesTestVehicles
+#25133 unk_82E105D4 g_challengeStartLock
+#25134 dword_82E1A8FC g_challengeStartDisplay
+
+== ChallengeStartDisplay::vf13
+#25135 unk -
+
+== ChallengeStartDisplay_c_SetSelectedVehicle
+#25136 unk updatesAvatar
+#25137 unk2 endsCover
+
+== ChallengeStartDisplay_c_SetChallenge
+#25138 unk opensWithDialog
+
+== ChallengeStartDisplay_c_FilterNavigation
+#25139 unk from
+
+== LevelElement4_util
+#25140 a2 savedVehicle
+#25141 a3 selectedVehicle
+
+== Class82159A48_util_825ADFC8
+#25142 unk alwaysShows
+
+== Struct82E29220
+#25143 Struct82E29220 E3DemoChallenge
+#25144 unk00 challenge
+#25145 unk04 usesTestVehicles
+
+== Struct82E181F4_15B0_1B64
+#25146 Struct82E181F4_15B0_1B64 ChallengeGameRecord
+
+== Struct82E28DF0_Entry
+#25147 Struct82E28DF0_Entry TurnedSpawnBlock
+#25148 unk00 blockParams
+#25149 unk10 turn
+
+== globals of challenges.cpp
+#25150 dword_82E28DF0 s_turnedSpawnBlocks
+
+== Struct8262D128
+#25151 Struct8262D128 VehicleEditor
+
+== ChallengesSlot
+#25152 unk00 entityPosition
+#25153 unk10 takenPosition
+#25154 unk20 entityAngles
+#25155 unk2C takenAngles
+#25156 unk40 cameraPosition
+#25157 unk50 cameraTarget
+#25158 unk60 cameraAngles
+#25159 unk6C usesCameraAngles
+#25160 unk70 cameraWasMoved
+#25161 unk74 modeTakesInput
+#25162 unk78 wasThereAtStart
+#25163 unk7C cameraDistance
+#25164 unk80 stickHeldAcross
+#25165 unk84 stickHeldUpDown
+#25166 unk88 cameraPitchStep
+#25167 unk8C cameraYawStep
+#25168 unk90 cameraDistanceStep
+#25169 unk94 cameraIsMoving
+#25170 unkA0 entity
+#25171 unkA4 previousMode
+#25172 unkA8 mode
+#25173 unkAC queuedMode
+#25174 unkB0 camera
+#25175 unk180 pad
+#25176 unk184 editor
+#25177 unk188 isEntering
+#25178 unk18C openedWithBlueprint
+#25179 unk190 isLeaving
+#25180 unk194 isLeavingToMultiplayer
+#25181 unk198 isLeavingToTestTrack
+#25182 unk19C placesBenchVehicle
+#25183 unk1A0 buttonHoldoffFrames
+#25184 unk1A4 partsDisplayIsBusy
+#25185 unk1A8 exitPage
+#25186 unk1AC lastExitPage
+#25187 unk1B0 waitsForStickCenter
+#25188 unk1B4 firstCutsceneDelay
+#25189 unk1B8 secondCutsceneDelay
+#25190 unk1BC firstCutscene
+#25191 unk1C0 secondCutscene
+#25192 unk1D0 spawnedVehicle
+#25193 unk1D4 benchVehicle
+#25194 unk1D8 otherVehicles
+#25195 unk1DC packedSize
+#25196 unk1E0 clearBenchHoldTime
+#25197 unk1E4 spawnBlend
+#25198 unk1F0 spawnPosition
+#25199 unk200 spawnDrawPosition
+#25200 unk210 blockGroupsAreStale
+#25201 unk214 blockGroupCount
+#25202 unk218 flashingGroup
+#25203 unk21C nextFlashTime
+#25204 unk220 blockGroupsAreJoined
+#25205 unk224 spawnBlock
+#25206 unk228 awaitsSpawnedVehicle
+#25207 unk22C -
+#25208 unk230 pickedColor
+#25209 unk23C blueprintId
+#25210 unk240 leaveSaveBlueprintId
+#25211 unk244 isSaving
+#25212 unk248 hasUnsavedChanges
+#25213 unk24C typedName
+#25214 unk2CC tutorialFlag
+#25215 unk2D0 tutorialAsset
+#25216 unk2D4 tutorialStep
+#25217 unk2D8 tutorialStepStarts
+#25218 unk2DC tutorialStepTime
+#25219 unk2E0 tutorialCursor
+#25220 unk2E4 hasTutorialCursor
+#25221 unk2E8 tutorialRunsFromMode
+#25222 unk2EC tutorialClass
+#25223 unk32C tutorialGrouping
+#25224 unk36C tutorialSubGrouping
+#25225 unk3AC tutorialTargetCell
+#25226 unk3B0 tutorialTurn
+#25227 unk3B4 tutorialOtherTurn
+#25228 unk3B8 tutorialChecksTurn
+#25229 unk3BC tutorialAllowsOtherTurn
+#25230 unk3C0 tutorialBlockWasPlaced
+#25231 unk3C4 tutorialPlaceDialog
+#25232 unk3C8 tutorialEffect
+#25233 unk3CC tutorialBlocksInput
+#25234 unk3D0 tutorialPage
+#25235 unk3D4 tutorialEditorBits
+
+== Class820017F8
+#25236 Class820017F8 SelectEffect
+
+== GarageTutorialEntry
+#25237 unk00 asset
+#25238 unk04 flagName
+
+== Challenges_148
+#25239 unk00 firstCutscene
+#25240 unk04 secondCutscene

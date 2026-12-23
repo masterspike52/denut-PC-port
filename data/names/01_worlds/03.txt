@@ -1,0 +1,295 @@
+== Element47Entry
+#503 unk00 dialogIndex
+#504 unk10 position
+#505 unk20 angles
+#506 unk2C width
+#507 unk30 depth
+#508 unk34 height
+#509 unk38 fillMargin
+#510 unk3C roamMargin
+#511 unk40 playerInside
+#512 unk44 placedCount
+#513 unk48 maxCount
+#514 unk4C -
+#515 unk50 fillerListId
+#516 unk60 gridEntry
+
+== Element38Entry
+#517 unk00 dialogId
+#518 unk10 position
+#519 unk20 eventRadius
+#520 unk24 eventDuration
+#521 unk28 interval
+#522 unk2C gameRef
+#523 unk30 nextEventTimer
+#524 unk34 waitTimer
+
+== Struct82E181F4_15B0_4780_2C
+#525 Struct82E181F4_15B0_4780_2C FillerPlacement
+#526 unk00 assetId
+#527 unk10 position
+#528 unk20 angles
+#529 unk2C region
+#530 unk30 -
+
+== Struct82E181F4_15B0_4730_Entry_80
+#531 Struct82E181F4_15B0_4730_Entry_80 TownsfolkSpotFollow
+#532 unk00 model
+#533 unk04 frame
+
+== Struct82E181F4_15B0_4730_Entry
+#534 unk00 kind
+#535 unk10 position
+#536 unk20 facing
+#537 unk30 halfDepth
+#538 unk40 halfWidth
+#539 unk50 center
+#540 unk60 width
+#541 unk64 depth
+#542 unk68 -
+#543 unk6C capacity
+#544 unk70 occupantCount
+#545 unk74 pickWeight
+// set on the spots code makes (a model's seats, a meeting), not on those of level elements
+#546 unk78 isMade
+#547 unk7C locator
+#548 unk80 follow
+#549 unk84 talker
+#550 unk90 gridEntry
+
+== Struct82E181F4_15B0_4730_2C
+#551 Struct82E181F4_15B0_4730_2C TownsfolkSpotMotion
+#552 unk00 makesKeyframed
+#553 unk04 spot
+
+== Struct82E181F4_15B0_4730
+#554 unk00 world
+#555 unk04 spots
+#556 unk18 madeSpots
+#557 unk2C queuedMotions
+#558 unk40 isInGrid
+
+== Struct82E181F4_15B0_4780_18
+#559 Struct82E181F4_15B0_4780_18 PlacedFiller
+#560 unk00 object
+#561 unk04 region
+
+== Struct82E181F4_15B0_4780
+#562 unk00 world
+#563 unk04 regions
+#564 unk18 placedFillers
+#565 unk2C queuedFillers
+#566 unk40 isInGrid
+#567 unk44 usesPlayerPosition
+#568 unk48 -
+#569 unk4C maxFillers
+#570 unk50 countScale
+
+== Struct82E181F4_15B0_4AB8_0C
+#571 Struct82E181F4_15B0_4AB8_0C DialogQueueTimer
+#572 unk00 dialogId
+#573 unk04 timeLeft
+#574 unk08 priority
+#575 unk0C -
+
+== Struct82E181F4_15B0_4AB8_1E0
+#576 Struct82E181F4_15B0_4AB8_1E0 DialogActorSlot
+#577 unk00 actorId
+#578 unk04 objectType
+
+== Struct82E181F4_15B0_4AB8
+#579 unk08 lastDialogId
+#580 unk0C timers
+#581 unk30 camera
+#582 unk100 cameraDialogId
+#583 unk110 cutsceneCamera
+#584 unk1E0 actorSlots
+#585 unk2E8 levelLoadEntity
+#586 unk2EC isPaused
+
+== Struct82E181F4_15B0_4AC4_Entry
+#587 Struct82E181F4_15B0_4AC4_Entry LooseBlockEntry
+#588 unk00 -
+#589 unk04 gameRef
+#590 unk08 block
+
+== Struct82E181F4_15B0_4AC4
+#591 Struct82E181F4_15B0_4AC4 LooseBlocks
+#592 unk00 world
+#593 unk04 blocks
+
+== Struct82E181F4_15B0_4AC8_Item
+#594 unk00 position
+#595 unk0C angleAndLower
+#596 unk0E indexAndMoved
+#597 unk10 elementId
+
+== Struct82E181F4_15B0_4AC8_Entry
+#598 Struct82E181F4_15B0_4AC8_Entry QueuedCollectables
+#599 unk00 paramsId
+#600 unk04 gameRef
+#601 unk08 staysAfterGame
+#602 unk0C placements
+
+== Struct82E181F4_15B0_4AC8
+#603 unk00 world
+#604 unk04 entryCount
+#605 unk08 entries
+
+== Struct82E181F4_15B0_1B64
+#606 unk00 type
+#607 unk04 combineMode
+#608 unk08 groupId
+#609 unk0C size
+#610 unk10 worldNameKey
+#611 unk30 nameKey
+#612 unk50 styleKey
+#613 unk70 gameRef
+#614 unk74 resetGroups
+#615 unk78 vehicleId
+#616 unk7C playerCount
+#617 unk80 seatsPlayerInVehicle
+#618 unk84 playerElementId
+#619 unk88 usesPlayersVehicle
+#620 unk8C holdsGroupsAtCountdown
+#621 unk90 endlessResources
+#622 unk94 wheelsNotDriven
+#623 unk98 finishLimit
+#624 unk9C usesCustomFinishLimit
+#625 unkA0 blockLimitsId
+#626 unkA4 objectParamsId
+#627 unkA8 secondObjectParamsId
+#628 unkAC gruntbotSetup
+#629 unkB4 soundTableId
+#630 unkBC startDialogId
+#631 unkC0 wonStartDialogId
+#632 unkC4 objectivesDialogId
+#633 unkC8 passDialogId
+#634 unkCC failDialogId
+#635 unkD0 introDialogId
+#636 unkD4 endDialogId
+#637 unkD8 skipIntroFlagName
+#638 unk118 -
+#639 unk158 notesFlagName
+#640 unk198 jiggyFlagName
+#641 unk1D8 trophyFlagName
+#642 unk218 winCounterName
+#643 unk258 jiggyCount
+#644 unk25C bestResultCounterName
+#645 unk29C finishedFlag
+#646 unk2A0 awardsBingoCard
+#647 unk2A4 hidesBestScore
+#648 unk2A8 rankMode
+#649 unk2AC lowerIsBetter
+#650 unk2B0 sideScoreRule
+#651 unk2B4 sidePlaceRule
+#652 unk2B8 -
+#653 unk2BC -
+#654 unk2C0 -
+#655 unk2C4 -
+#656 unk2C8 medalMarks
+#657 unk2D8 isTimeLimited
+#658 unk2DC -
+#659 unk2E0 hasNoMedals
+#660 unk2E4 passScore
+#661 unk2E8 -
+#662 unk2EC timeLimit
+#663 unk2F0 targetScoreRule
+#664 unk2F4 targetScore
+#665 unk2F8 timeUpRule
+#666 unk2FC challengeId
+#667 unk300 hasRounds
+#668 unk304 roundCount
+#669 unk308 movieId
+#670 unk30C objectTypeName
+#671 unk34C indicatorTypeName
+#672 unk38C secondObjectTypeName
+#673 unk3CC secondIndicatorTypeName
+#674 unk40C removedObjectTypeNames
+
+== Struct82E181F4_15B0_20F0
+#675 Struct82E181F4_15B0_20F0 ChallengePlayerScores
+#676 unk00 isPlaying
+#677 unk04 score
+#678 unk08 time
+#679 unk0C shownTime
+#680 unk10 medal
+#681 unk14 result
+#682 unk20 startPosition
+#683 unk30 startAngles
+#684 unk3C hadEntity
+#685 unk40 vehicleId
+#686 unk44 gameEnded
+#687 unk48 place
+#688 unk4C startEnclosedArea
+#689 unk50 finishWait
+
+== Struct82E181F4_15B0_1B98
+#690 Struct82E181F4_15B0_1B98 ChallengeCue
+#691 unk00 cueHash
+#692 unk04 soundHandle
+#693 unk08 -
+#694 unk0C -
+
+== Struct82E181F4_15B0_23F0
+#695 Struct82E181F4_15B0_23F0 ChallengePlayer
+#696 unk00 sideScores
+#697 unk08 hasFinished
+#698 unk0C side
+#699 unk10 color
+#700 unk14 profile
+#701 unk18 place
+#702 unk1C finishedRound
+#703 unk20 finishTime
+#704 unk28 vehicle
+#705 unk30 position
+#706 unk40 angles
+#707 unk4C seatKind
+#708 unk50 endCountdownShown
+#709 unk51 endCountdownDone
+#710 unk52 finishScoreSent
+#711 unk53 allowsScoreScenes
+#712 unk54 scoreTimeShown
+#713 unk55 wantsFinishPositions
+#714 unk56 refreshesFinishPositions
+#715 unk57 finishPositionsShown
+#716 unk58 finishPositionsTime
+
+== Struct82E181F4_15B0_1AD4_Point
+#717 Struct82E181F4_15B0_1AD4_Point LevelPolePoint
+#718 unk00 position
+#719 unk10 directionAndLength
+#720 unk20 angles
+
+== Struct82E181F4_15B0_1AD4_Entry
+#721 unk00 lowCorner
+#722 unk10 highCorner
+#723 unk20 nextPosition
+#724 unk30 radius
+#725 unk34 -
+#726 unk38 kind
+#727 unk3C -
+#728 unk40 pointCount
+#729 unk44 pointCapacity
+#730 unk48 points
+#731 unk4C continues
+
+== Struct82E181F4_15B0_1AE8_Entry
+#732 Struct82E181F4_15B0_1AE8_Entry LevelTube
+#733 unk00 from
+#734 unk10 to
+#735 unk20 tube
+#736 unk24 body
+
+== Struct82E181F4_15B0_4700
+#737 Struct82E181F4_15B0_4700 LevelPlace
+#738 unk00 position
+#739 unk10 rotation
+#740 unk20 tag
+#741 unk24 placeId
+#742 unk28 kind
+#743 unk29 isUsed
+#744 unk2C avatar
+
+== Struct82E181F4_04_C28
+#745 unk00 quadLists

@@ -1,0 +1,197 @@
+== globals of display.cpp
+#5070 dword_82E19AC8 g_device
+#5071 dword_82E19ACC g_commandBufferDevice
+#5072 dword_82E0BC90 g_frontBuffers
+#5073 dword_82E0BC98 g_tileColourTarget
+#5074 dword_82E0BC9C -
+#5075 dword_82E0BCA0 g_screenColourTarget
+#5076 dword_82E0BCA4 g_halfScreenColourTarget
+#5077 dword_82E0BCA8 g_tileDepthTarget
+#5078 dword_82E0BCAC g_screenDepthTarget
+#5079 dword_82E0BCB0 g_frontBufferIndex
+#5080 unk_82E0BCB4 g_screenTiles
+#5081 dword_82E0BD34 g_tileWidth
+#5082 dword_82E0BD38 g_tileHeight
+#5083 unk_82E0BC70 g_viewportCallbacks
+#5084 dword_82E0BD3C g_changesScreenSaver
+#5085 dword_82E0BD40 g_drawsBloom
+#5086 dword_82E0BD44 g_clearColour
+#5087 dword_82E0BD84 g_displayModePending
+#5088 dword_82E0BD8C g_usesReversedDepth
+#5089 dword_82E0BD90 g_splitIsStacked
+#5090 dword_82E0BD94 g_wantsStackedSplit
+#5091 dword_82E0BD98 g_clearsBeforePresent
+#5092 dword_82E0BD9C -
+#5093 dword_82E0BDA0 g_frameTileCount
+#5094 unk_82E0BDB0 g_safeAreas
+
+#5095 unk2A9C -
+#5096 unk depthFunction
+#5097 unk2E54 -
+#5098 unk351C -
+#5099 unk enablesViewport
+
+// texture coordinates of the triangle's corners, named as intended already
+#5100 v0 -
+#5101 v1 -
+#5102 v2 -
+#5103 v2 -
+
+== DisplaySettings
+#5104 unk14 -
+#5105 unk18 -
+#5106 unk1C -
+#5107 unk20 -
+#5108 unk28 -
+#5109 unk2C -
+#5110 unk30 widensSafeArea
+#5111 unk34 multisampleMode
+
+== SafeAreas
+#5112 unk10 height90Copy
+#5113 unk14 width90Copy
+#5114 unk48 centerX90Copy
+#5115 unk4C centerY90Copy
+
+== RenderCallbackSlot
+#5116 unk00 draw
+#5117 unk04 drawArg
+
+== globals of draw_context.cpp
+#5118 dword_82E1996C g_sharedEnvMapTexture
+#5119 dword_82E19970 g_sharedEnvMap
+#5120 dword_82E19974 -
+#5121 dword_82E19978 g_sharedEnvMapUsers
+#5122 dword_82E1997C g_heldAssets
+#5123 dword_82E19994 g_heldAssetFrames
+#5124 flt_82D90C14 -
+#5125 flt_82D90C18 -
+
+== TextureBinding
+#5126 unk04 texture
+#5127 unk06 fallbackTexture
+#5128 unk08 addressU
+#5129 unk0C addressV
+
+== Class82159308_util_823743A0
+#5130 unk usesOwnLights
+#5131 unk2 viewLightDirection
+#5132 unk3 lightDirection
+#5133 unk4 lightColour
+#5134 unk5 secondLightDirection
+#5135 unk6 secondLightColour
+#5136 unk7 ambientRed
+#5137 unk8 ambientGreen
+#5138 unk9 ambientBlue
+#5139 unk10 ambientRest
+
+== Class82159308_util_824A0F50
+#5140 unk lightDirection
+
+== Group82374858
+#5141 unk size
+
+== Common_util_822E4EE0
+#5142 unk needsId
+#5143 unk2 requiredId
+
+== Group821DFFF0_822E4F98
+#5144 unk needsId
+#5145 unk2 requiredId
+
+== Group821DFFF0_82373F70
+#5146 unk needsId
+#5147 unk2 requiredId
+
+== Group821DFFF0
+#5148 unk ambientRed
+#5149 unk2 ambientGreen
+#5150 unk3 ambientBlue
+#5151 unk4 ambientRest
+
+== DrawSettings
+#5152 unk00 scalesPass
+#5153 unk04 passCount
+#5154 unk08 pass
+#5155 unk0C -
+#5156 unk10 passSpread
+#5157 unk14 -
+#5158 unk18 -
+#5159 unk1C -
+#5160 unk20 -
+#5161 unk24 -
+#5162 unk28 -
+#5163 unk2C -
+#5164 unk30 passOffset
+#5165 unk34 -
+#5166 unk38 -
+#5167 unk3C -
+#5168 unk40 -
+#5169 unk50 -
+#5170 unk54 -
+#5171 unk5C -
+
+== DrawContext
+#5172 unk10 -
+#5173 unk14 boundStreamSet
+#5174 unk18 boundVertexShader
+#5175 unk1C boundPixelShader
+#5176 unk20 boundBlendColour
+#5177 unk24 boundConstantSet
+#5178 unk28 boundTextureSet
+#5179 unk2C boundMatrix
+#5180 unk30 needsId
+#5181 unk34 requiredId
+#5182 unk38 batchesMatrices
+#5183 unk3C matrixCount
+#5184 unk40 matricesPerDraw
+#5185 unk44 fullDrawCount
+#5186 unk48 leftoverMatrices
+#5187 unk50 matrices
+#5188 unk8050 vertexConstantCache
+#5189 unk9050 pixelConstantCache
+#5190 unkA050 boolConstantCache
+#5191 unkA450 settings
+#5192 unkA4B0 shadowConstants
+#5193 unkA4C0 cascadeStarts
+#5194 unkA4D0 shadowMaps
+#5195 unkA4DC rotationNoise
+#5196 unkA4E0 view
+#5197 unkA520 inverseViewTransposed
+#5198 unkA560 projection
+#5199 unkA5A0 viewTransposed
+#5200 unkA5E0 viewProjection
+#5201 unkA620 viewProjectionTransposed
+#5202 unkA660 eye
+#5203 unkA670 viewDirection
+#5204 unkA680 cascadeMatrices
+#5205 unkA744 usesOwnLights
+#5206 unkA750 viewLightDirection
+#5207 unkA760 lightDirection
+#5208 unkA770 lightColour
+#5209 unkA780 secondLightDirection
+#5210 unkA790 secondLightColour
+#5211 unkA7A0 ambientRed
+#5212 unkA7C0 ambientGreen
+#5213 unkA7E0 ambientBlue
+#5214 unkA800 ambientRest
+#5215 unkA820 ambientColour
+#5216 unkA830 sineWaves
+#5217 unkA840 fadePoint
+#5218 unkA850 -
+#5219 unkA854 -
+#5220 unkA858 objectBitsSlot
+#5221 unkA85C time
+#5222 unkA860 animationSpeed
+#5223 unkA864 -
+#5224 unkA868 -
+#5225 unkA86C nearPlane
+#5226 unkA870 farPlane
+#5227 unkA874 aspect
+#5228 unkA878 fieldOfView
+#5229 unkA87C indicesDrawn
+#5230 unkA880 drawCallCount
+#5231 unkA884 filtersAnisotropic
+
+== TextureRecord
+#5232 unk1C kind

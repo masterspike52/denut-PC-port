@@ -1,0 +1,96 @@
+== ModelShadowBall
+#6665 unk00 centre
+#6666 unk0C radius
+#6667 unk10 fadeShare
+#6668 unk14 firstPixelShare
+#6669 unk18 secondPixelShare
+
+== ModelShadowBalls
+#6670 unk00 ballCount
+#6671 unk04 balls
+
+== RenderSpatialFrustum
+#6672 unk00 planes
+#6673 unk60 frustum
+
+== RenderOcclusionBlock
+#6674 unk00 nearest
+#6675 unk04 furthest
+#6676 unk08 depths
+
+== RenderOcclusionBuffer
+#6677 unk00 view
+#6678 unk40 projection
+#6679 unk80 viewProjection
+#6680 unkC0 eye
+#6681 unkD0 blocks
+
+== RenderSpatial
+#6682 unk00 levelLow
+#6683 unk10 levelHigh
+#6684 unk40 cameraPosition
+#6685 unk60 frustums
+#6686 unk4A0 levelModel
+#6687 unk4A4 grids
+#6688 unk4B0 occluders
+#6689 unk5CB0 occluderCount
+#6690 unk5CB4 drawnOccluders
+#6691 unk5CB8 occlusionBuffer
+
+== globals of texture_mip_colors.cpp
+#6692 dword_82DC6350 s_mipPaintMode
+
+== globals of tone_mapping.cpp
+#6693 dword_82DF0860 g_adaptsExposure
+#6694 flt_82DF0864 g_targetLuminance
+#6695 flt_82DF0868 g_luminanceAdaptRate
+#6696 flt_82DF086C g_luminancePower
+#6697 flt_82DF0870 g_neutralExposure
+#6698 flt_82DF0874 g_exposureStrength
+// also turns the pass on; bool constant 1 of the final shader, whose two floats (087C, 0880) aren't known
+#6699 dword_82DF0878 g_secondToneSwitch
+#6700 flt_82DF087C -
+#6701 flt_82DF0880 -
+#6702 dword_82DF0884 g_usesToneShares
+#6703 flt_82DF0888 g_toneShares
+#6704 flt_82DF08B0 g_adaptedLuminance
+#6705 flt_82DF08B4 g_toneRunningShares
+#6706 dword_82DF08DC g_toneTargetIndex
+#6707 dword_82DF08E0 g_toneTextures
+#6708 dword_82DF08E8 g_toneTargets
+#6709 dword_82E18748 g_hasToneTargets
+
+== Entity_AC0Background
+#6710 unk00 skipsColourClear
+#6711 unk04 boundsBelow
+#6712 unk08 boundsAbove
+#6713 unk14 fixesBodies
+
+// Direct3D stand-ins, never used
+#6714 unk -
+#6715 unk2 -
+#6716 unk -
+#6717 unk -
+#6718 unk6 -
+#6719 unk7 -
+#6720 unk8 -
+#6721 unk -
+#6722 unk2 -
+
+== render::RenderStates
+#6723 unk2934 depthStencil
+#6724 unk293C alphaTest
+#6725 unk2944 clipping
+#6726 unk2948 rasterMode
+#6727 unk294C viewportTransform
+#6728 unk2E50 blendModes
+#6729 unk2E54 blendEnable
+#6730 unk28DC colourWriteMasks
+#6731 unk2E58 scissorTest
+#6732 unk29C0 halfPixelOffset
+#6733 unk2900 stencilMasks
+#6734 unk28E0 blendFactor
+#6735 unk2904 alphaReference
+#6736 unk2A50 slopeDepthBias
+#6737 unk2A54 depthBias
+#6738 unk2820 clipPlane

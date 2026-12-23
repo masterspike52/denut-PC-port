@@ -1,0 +1,432 @@
+#include "render/geometry_cache.h"
+
+#include <algorithm>
+#include <bit>
+#include <cstddef>
+#include <cstring>
+#include <iterator>
+
+namespace render
+{
+namespace
+{
+constexpr uint64_t kSweepFrames = 60;
+constexpr uint64_t kUnusedFrames = 600;
+constexpr uint32_t kWord = 4;
+constexpr uint32_t kCompareBytes = 256;
+constexpr size_t kMostReads = 3;
+constexpr uint32_t kLeastTriangles = 1024;
+constexpr uint32_t kLeastPatches = 64;
+constexpr uint32_t kQuadLevel = 15; // the greatest the hardware has, which the game asks for
+constexpr uint32_t kTriangleLevel = 8;
+
+struct PatchVertex
+{
+    float first[3];
+    float second;
+};
+static_assert(sizeof(PatchVertex) == kPatchVertexSize && offsetof(PatchVertex, second) == kPatchSecondOffset);
+
+uint32_t AddressOf(const uint8_t* data)
+{
+    return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
+}
+
+// Vertices that come with a draw are in an arena, which can be anywhere.
+bool IsInLowHeap(const uint8_t* data)
+{
+    return reinterpret_cast<uintptr_t>(data) <= UINT32_MAX;
+}
+
+// Calls add with the three places in the draw of each triangle's vertices.
+template <typename Add>
+void ForEachTriangle(uint32_t primitive, uint32_t triangles, Add add)
+{
+    for (uint32_t i = 0; i < triangles; ++i)
+    {
+        const uint32_t half = i & 1;
+        if (primitive == kTriangleFan)
+        {
+            add(0, i + 1, i + 2);
+        }
+        else if (primitive == kQuadList)
+        {
+            const uint32_t quad = i / 2 * 4;
+            add(quad, quad + 1 + half, quad + 2 + half);
+        }
+        else
+        {
+            const uint32_t quad = i / 2 * 2;
+            if (half)
+                add(quad, quad + 3, quad + 2);
+            else
+                add(quad, quad + 1, quad + 3);
+        }
+    }
+}
+
+void AddQuadPatch(uint32_t patch, std::vector<PatchVertex>& vertices, std::vector<uint32_t>& indices)
+{
+    constexpr uint32_t kEdge = kQuadLevel + 1;
+    const auto base = static_cast<uint32_t>(vertices.size());
+    for (uint32_t y = 0; y < kEdge; ++y)
+    {
+        for (uint32_t x = 0; x < kEdge; ++x)
+            vertices.push_back({{static_cast<float>(patch), static_cast<float>(x) / kQuadLevel,
+                                 static_cast<float>(y) / kQuadLevel},
+                                0.0f});
+    }
+    for (uint32_t y = 0; y < kQuadLevel; ++y)
+    {
+        for (uint32_t x = 0; x < kQuadLevel; ++x)
+        {
+            const uint32_t corner = base + y * kEdge + x;
+            indices.insert(indices.end(),
+                           {corner, corner + 1, corner + kEdge + 1, corner, corner + kEdge + 1, corner + kEdge});
+        }
+    }
+}
+
+// The shaders weigh the patch's first corner by z, the second by y and the third by x.
+void AddTrianglePatch(uint32_t patch, std::vector<PatchVertex>& vertices, std::vector<uint32_t>& indices)
+{
+    const auto base = static_cast<uint32_t>(vertices.size());
+    const auto at = [&](uint32_t second, uint32_t third)
+    { return base + third * (kTriangleLevel + 1) - third * (third - 1) / 2 + second; };
+    for (uint32_t third = 0; third <= kTriangleLevel; ++third)
+    {
+        for (uint32_t second = 0; second + third <= kTriangleLevel; ++second)
+        {
+            const uint32_t first = kTriangleLevel - second - third;
+            vertices.push_back({{static_cast<float>(third) / kTriangleLevel, static_cast<float>(second) / kTriangleLevel,
+                                 static_cast<float>(first) / kTriangleLevel},
+                                static_cast<float>(patch)});
+        }
+    }
+    for (uint32_t third = 0; third < kTriangleLevel; ++third)
+    {
+        for (uint32_t second = 0; second + third < kTriangleLevel; ++second)
+        {
+            indices.insert(indices.end(), {at(second, third), at(second + 1, third), at(second, third + 1)});
+            if (second + third + 1 < kTriangleLevel)
+                indices.insert(indices.end(),
+                               {at(second + 1, third), at(second + 1, third + 1), at(second, third + 1)});
+        }
+    }
+}
+} // namespace
+
+GeometryCache::ExportBuffer* GeometryCache::FindExport(uint32_t address)
+{
+    auto found = m_exports.upper_bound(address);
+    if (found == m_exports.begin())
+        return nullptr;
+    --found;
+    return address - found->first < found->second.size ? &found->second : nullptr;
+}
+
+BufferSlice GeometryCache::Slice(const Memory& memory, uint32_t offset, uint32_t size, UploadKind kind)
+{
+    if (!memory.data || offset >= memory.size || !size)
+        return {};
+    const uint8_t* const data = memory.data + offset;
+    size = std::min(size, memory.size - offset);
+
+    if (ExportBuffer* const target = IsInLowHeap(data) ? FindExport(AddressOf(data)) : nullptr)
+    {
+        const uint32_t at = AddressOf(data) - AddressOf(target->data);
+        Synchronize(*target);
+        if (kind != UploadKind::Raw || at % kRawAlignment == 0)
+            return {target->buffer, at, std::min(size, target->size - at)};
+    }
+    else if (memory.revision && (kind != UploadKind::Raw || offset % kRawAlignment == 0))
+    {
+        StaticBuffer& buffer = m_buffers[memory.revision];
+        buffer.frame = m_frame;
+        if (buffer.buffer == BufferId::None)
+        {
+            m_allowance.Use(
+                [&]
+                {
+                    buffer.buffer = m_backend.CreateBuffer(memory.size);
+                    if (buffer.buffer != BufferId::None)
+                        m_backend.WriteBuffer(buffer.buffer, 0, memory.data, memory.size);
+                });
+            if (buffer.buffer == BufferId::None)
+                return {};
+        }
+        return {buffer.buffer, offset, size};
+    }
+    return m_backend.Upload(kind, data, size);
+}
+
+bool GeometryCache::IsOnGpu(const Memory& memory) const
+{
+    if (!memory.data || memory.revision)
+        return true;
+    if (!IsInLowHeap(memory.data))
+        return false;
+    const uint32_t address = AddressOf(memory.data);
+    const auto after = m_exports.upper_bound(address);
+    return after != m_exports.begin() && address - std::prev(after)->first < std::prev(after)->second.size;
+}
+
+BufferSlice GeometryCache::Export(uint32_t address)
+{
+    ExportBuffer* const target = FindExport(address);
+    if (!target)
+        return {};
+    Synchronize(*target);
+    const uint32_t offset = address - AddressOf(target->data);
+    if (offset % kRawAlignment)
+        return {};
+    return {target->buffer, offset, target->size - offset};
+}
+
+void GeometryCache::Drop(ExportBuffer& target)
+{
+    for (const Read& read : target.reads)
+        m_backend.DropRead(read.id);
+    m_backend.DestroyBuffer(target.buffer);
+}
+
+void GeometryCache::NoteExport(const uint8_t* data, uint32_t size)
+{
+    size &= ~(kWord - 1);
+    if (!data || !size)
+        return;
+    const uint32_t address = AddressOf(data);
+    const auto found = m_exports.find(address);
+    if (found != m_exports.end())
+    {
+        if (found->second.size >= size)
+            return;
+        Drop(found->second);
+        m_exports.erase(found);
+    }
+    const BufferId buffer = m_backend.CreateBuffer(size);
+    if (buffer == BufferId::None)
+        return;
+    m_backend.WriteBuffer(buffer, 0, data, size);
+    m_exports[address] = {const_cast<uint8_t*>(data), size, buffer, {data, data + size}, {}, false};
+}
+
+void GeometryCache::WriteRun(ExportBuffer& target, uint32_t offset, uint32_t size)
+{
+    std::memcpy(target.shadow.data() + offset, target.data + offset, size);
+    m_backend.WriteBuffer(target.buffer, offset, target.shadow.data() + offset, size);
+    for (Read& read : target.reads)
+        read.writes.emplace_back(offset, size);
+}
+
+// Gives the GPU the words the game has written since the last time.
+void GeometryCache::Synchronize(ExportBuffer& target)
+{
+    const uint8_t* const shadow = target.shadow.data();
+    uint32_t start = 0;
+    bool running = false;
+    for (uint32_t block = 0; block < target.size; block += kCompareBytes)
+    {
+        const uint32_t end = std::min(block + kCompareBytes, target.size);
+        if (!std::memcmp(target.data + block, shadow + block, end - block))
+        {
+            if (running)
+                WriteRun(target, start, block - start);
+            running = false;
+            continue;
+        }
+        for (uint32_t at = block; at < end; at += kWord)
+        {
+            const bool same = !std::memcmp(target.data + at, shadow + at, kWord);
+            if (running && same)
+                WriteRun(target, start, at - start);
+            else if (!running && !same)
+                start = at;
+            running = !same;
+        }
+    }
+    if (running)
+        WriteRun(target, start, target.size - start);
+}
+
+// What has come goes to the words the game hasn't written itself since.
+void GeometryCache::CollectReads(ExportBuffer& target, bool wait)
+{
+    while (!target.reads.empty())
+    {
+        Read& read = target.reads.front();
+        m_read.resize(target.size);
+        const ReadState state = m_backend.FinishRead(read.id, wait && !target.hasRead, m_read.data(), target.size);
+        if (state == ReadState::Pending)
+            return;
+        if (state == ReadState::Done)
+        {
+            for (const auto& [offset, size] : read.writes)
+                std::memcpy(m_read.data() + offset, target.shadow.data() + offset, size);
+            for (uint32_t at = 0; at < target.size; at += kWord)
+            {
+                if (!std::memcmp(target.data + at, target.shadow.data() + at, kWord))
+                    std::memcpy(target.data + at, m_read.data() + at, kWord);
+            }
+            std::memcpy(target.shadow.data(), m_read.data(), target.size);
+            target.hasRead = true;
+        }
+        target.reads.pop_front();
+    }
+}
+
+void GeometryCache::RequestExport(const uint8_t* data)
+{
+    ExportBuffer* const target = FindExport(AddressOf(data));
+    if (!target)
+        return;
+    if (target->reads.size() >= kMostReads)
+        CollectReads(*target, false);
+    if (target->reads.size() >= kMostReads)
+        return;
+    const ReadId read = m_backend.BeginReadBuffer(target->buffer, 0, target->size);
+    if (read != ReadId::None)
+        target->reads.push_back({read, {}});
+}
+
+void GeometryCache::ReadBackExport(const uint8_t* data)
+{
+    ExportBuffer* const target = FindExport(AddressOf(data));
+    if (!target)
+        return;
+    if (!target->hasRead && target->reads.empty())
+        RequestExport(data);
+    CollectReads(*target, true);
+}
+
+bool GeometryCache::NeedsTriangles(uint32_t primitive)
+{
+    return primitive == kTriangleFan || primitive == kQuadList || primitive == kQuadStrip;
+}
+
+uint32_t GeometryCache::TriangleCount(uint32_t primitive, uint32_t count)
+{
+    switch (primitive)
+    {
+    case kTriangleFan:
+        return count < 3 ? 0 : count - 2;
+    case kQuadList:
+        return count / 4 * 2;
+    case kQuadStrip:
+        return count < 4 ? 0 : (count - 2) / 2 * 2;
+    default:
+        return 0;
+    }
+}
+
+BufferSlice GeometryCache::TriangleIndices(uint32_t primitive, uint32_t count, uint32_t* indices)
+{
+    const uint32_t triangles = TriangleCount(primitive, count);
+    *indices = triangles * 3;
+    if (!triangles)
+        return {};
+    Pattern& pattern = m_patterns[primitive];
+    if (pattern.count < triangles)
+    {
+        const uint32_t room = std::bit_ceil(std::max(triangles, kLeastTriangles));
+        m_indices.clear();
+        ForEachTriangle(primitive, room, [&](uint32_t a, uint32_t b, uint32_t c)
+                        { m_indices.insert(m_indices.end(), {a, b, c}); });
+        const auto bytes = static_cast<uint32_t>(m_indices.size() * sizeof(uint32_t));
+        m_backend.DestroyBuffer(pattern.buffer);
+        pattern = {m_backend.CreateBuffer(bytes), room};
+        if (pattern.buffer == BufferId::None)
+        {
+            pattern = {};
+            return {};
+        }
+        m_backend.WriteBuffer(pattern.buffer, 0, m_indices.data(), bytes);
+    }
+    return {pattern.buffer, 0, *indices * static_cast<uint32_t>(sizeof(uint32_t))};
+}
+
+BufferSlice GeometryCache::TriangleIndices(uint32_t primitive, const uint8_t* source, uint32_t indexSize,
+                                           uint32_t count, uint32_t* indices)
+{
+    const uint32_t triangles = TriangleCount(primitive, count);
+    *indices = triangles * 3;
+    if (!triangles)
+        return {};
+    const auto at = [&](uint32_t place)
+    {
+        uint32_t index = 0; // little-endian, so a 16-bit one goes to its low half
+        std::memcpy(&index, source + size_t{place} * indexSize, indexSize);
+        return index;
+    };
+    m_indices.clear();
+    ForEachTriangle(primitive, triangles, [&](uint32_t a, uint32_t b, uint32_t c)
+                    { m_indices.insert(m_indices.end(), {at(a), at(b), at(c)}); });
+    return m_backend.Upload(UploadKind::Geometry, m_indices.data(),
+                            static_cast<uint32_t>(m_indices.size() * sizeof(uint32_t)));
+}
+
+PatchMesh GeometryCache::Patches(uint32_t primitive, uint32_t count)
+{
+    const bool quads = primitive == kQuadPatch;
+    const uint32_t level = quads ? kQuadLevel : kTriangleLevel;
+    const uint32_t verticesPerPatch = (level + 1) * (quads ? level + 1 : level + 2) / (quads ? 1 : 2);
+    const uint32_t indicesPerPatch = level * level * (quads ? 6 : 3);
+    auto& [vertices, indices] = m_patches[primitive];
+    if (vertices.count < count)
+    {
+        const uint32_t room = std::bit_ceil(std::max(count, kLeastPatches));
+        std::vector<PatchVertex> corners;
+        m_indices.clear();
+        for (uint32_t patch = 0; patch < room; ++patch)
+        {
+            if (quads)
+                AddQuadPatch(patch, corners, m_indices);
+            else
+                AddTrianglePatch(patch, corners, m_indices);
+        }
+        const auto vertexBytes = static_cast<uint32_t>(corners.size() * sizeof(PatchVertex));
+        const auto indexBytes = static_cast<uint32_t>(m_indices.size() * sizeof(uint32_t));
+        m_backend.DestroyBuffer(vertices.buffer);
+        m_backend.DestroyBuffer(indices.buffer);
+        vertices = {m_backend.CreateBuffer(vertexBytes), room};
+        indices = {m_backend.CreateBuffer(indexBytes), room};
+        if (vertices.buffer == BufferId::None || indices.buffer == BufferId::None)
+        {
+            m_backend.DestroyBuffer(vertices.buffer);
+            m_backend.DestroyBuffer(indices.buffer);
+            vertices = {};
+            indices = {};
+            return {};
+        }
+        m_backend.WriteBuffer(vertices.buffer, 0, corners.data(), vertexBytes);
+        m_backend.WriteBuffer(indices.buffer, 0, m_indices.data(), indexBytes);
+    }
+    return {vertices.buffer, indices.buffer, verticesPerPatch, indicesPerPatch};
+}
+
+void GeometryCache::Forget(uint32_t address, uint32_t size)
+{
+    auto found = m_exports.lower_bound(address);
+    while (found != m_exports.end() && found->first - address < size)
+    {
+        Drop(found->second);
+        found = m_exports.erase(found);
+    }
+}
+
+void GeometryCache::EndFrame(bool ages)
+{
+    for (auto& [address, target] : m_exports)
+        CollectReads(target, false);
+    if (!ages || ++m_frame % kSweepFrames)
+        return;
+    std::erase_if(m_buffers,
+                  [&](const auto& entry)
+                  {
+                      if (m_frame - entry.second.frame < kUnusedFrames)
+                          return false;
+                      m_backend.DestroyBuffer(entry.second.buffer);
+                      return true;
+                  });
+}
+} // namespace render

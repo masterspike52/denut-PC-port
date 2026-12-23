@@ -1,0 +1,295 @@
+== Entity_AC0BanjolandTargetzan
+#19826 unk00 state
+#19827 unk04 stateTime
+#19828 unk08 riseHeight
+#19829 unk0C riseTime
+#19830 unk10 sinkTime
+#19831 unk14 aimTime
+#19832 unk18 spitTime
+#19833 unk20 moveStart
+#19834 unk30 moveTarget
+#19835 unk40 moveTimeLeft
+#19836 unk44 moveDuration
+#19837 unk50 downPosition
+#19838 unk60 startRotation
+#19839 unk70 upPosition
+#19840 unk80 mouthLocator
+#19841 unk84 spitAsset
+#19842 unk88 wantsRise
+#19843 unk8C spatScale
+#19844 unk90 spatRadius
+#19845 unk94 spitSpeed
+#19846 unk98 flightTime
+#19847 unk9C growingSpat
+#19848 unkA0 hasSaidOut
+#19849 unkA4 maxSpitCount
+#19850 unkA8 -
+#19851 unkAC isSwitchedOn
+#19852 unkB0 wasLookedAt
+#19853 unkB4 isLookedAt
+#19854 unkB8 awaitsChallengeStart
+#19855 unkBC dusts
+#19856 unkD0 spatEntities
+
+== Entity_AC0BanjolandClankerEye
+#19857 unk100 blinkDelay
+#19858 unk104 isFirstEye
+#19859 unk108 turnAngle
+#19860 unk10C targetAngle
+#19861 unk110 hasReleasedTargetBox
+#19862 unk114 defeatedDialog
+#19863 unk118 targetGoneDialog
+#19864 unk11C hitDialog
+#19865 unk120 targetSeenDialog
+#19866 unk124 lastDialog
+#19867 unk128 lastDialogId
+#19868 unk12C timeSinceDialog
+#19869 unk130 quietTimeLeft
+#19870 unk134 minQuietTime
+#19871 unk138 maxQuietTime
+#19872 unk13C hasSaidDefeated
+#19873 unk140 isChallengeRunning
+#19874 unk144 watchedType
+#19875 unk148 minHitDamage
+
+== Entity_AC0BanjolandSecurityCamera
+#19876 unk100 state
+#19877 unk104 stateTime
+#19878 unk10C -
+#19879 unk110 -
+#19880 unk114 -
+#19881 unk12C -
+#19882 unk130 turnOnBlinkTime
+#19883 unk134 onBlinkTime
+#19884 unk138 isBoltHeadActive
+#19885 unk13C lastIndicatorStatus
+#19886 unk140 hasBegun
+#19887 unk144 placedAsset
+#19888 unk148 timeSinceBlink
+#19889 unk14C boltHeadWaitTime
+#19890 unk150 -
+#19891 unk154 -
+#19892 unk158 -
+#19893 unk164 -
+#19894 unk168 placedAvatar
+
+== Entity_AC0ContactDetector
+#19895 unk00 -
+#19896 unk04 inactiveDelay
+#19897 unk08 timeSinceContact
+#19898 unk0C isInactive
+#19899 unk10 hasFirstContact
+#19900 unk14 wasHitHard
+#19901 unk18 firstEntity
+#19902 unk1C firstPart
+#19903 unk20 driverType
+#19904 unk24 reportInterval
+#19905 unk28 reportDelayLeft
+#19906 unk2C reportCount
+#19907 unk30 contactEntity
+#19908 unk34 stickyBallOwner
+#19909 unk38 flippedBy
+#19910 unk3C snapsToLevelShape
+#19911 unk40 contactKind
+#19912 unk44 contactCue
+#19913 unk48 cueEmitter
+#19914 unk54 cueInterval
+#19915 unk58 cueImpulse
+#19916 unk5C cueDelayLeft
+
+== Entity_AC0AirGate_30
+#19917 unk00 trailAngle
+#19918 unk04 colour
+#19919 unk08 isShown
+#19920 unk0C isFadingOut
+#19921 unk10 opacity
+#19922 unk14 state
+
+== Entity_AC0AirGate
+#19923 unk00 trails
+#19924 unk14 isRectangle
+#19925 unk18 radius
+#19926 unk1C halfHeight
+#19927 unk20 trailSize
+#19928 unk24 time
+#19929 unk28 trailSpeed
+#19930 unk2C gateEffect
+#19931 unk30 playerLooks
+
+== Entity_AC0TimedGate
+#19932 unk00 levelShape
+#19933 unk04 phantom
+#19934 unk08 -
+#19935 unk0C openScript
+#19936 unk10 waterBackScript
+#19937 unk14 waterDropScript
+#19938 unk18 shutDialog
+#19939 unk1C visitor
+#19940 unk20 state
+#19941 unk24 openFlag
+#19942 unk28 startOpenFlag
+#19943 unk2C requests
+#19944 unk30 liftAction
+#19945 unk38 gateRise
+#19946 unk3C isRising
+#19947 unk40 waterId
+#19948 unk44 waterBody
+#19949 unk48 waterDrop
+#19950 unk4C waterDropTime
+#19951 unk50 waterDownTime
+#19952 unk54 waterDownTimeLeft
+#19953 unk58 isWaterDown
+#19954 unk5C dialogDelay
+
+== Entity_AC0WaterDetector
+#19955 unk00 -
+#19956 unk04 hasBeenInWater
+#19957 unk08 hasSetCurrent
+#19958 unk0C currentTime
+#19959 unk10 currentRadius
+#19960 unk14 currentStrength
+
+== Entity_AC0CPUBrightnessControlUnit
+#19961 unk00 isTurnedUp
+#19962 unk04 brightnessChange
+#19963 unk08 initialColour
+#19964 unk0C boltHead
+
+== Entity_AC0CPUBugZapper_Slot
+#19965 unk00 bolts
+#19966 unk04 isZapping
+#19967 unk08 target
+#19968 unk0C lastZapped
+#19969 unk10 zapTimeLeft
+
+== Entity_AC0CPUBugZapper
+#19970 unk00 boxPhantom
+#19971 unkD0 zappedType
+#19972 unkD4 switchEffects
+#19973 unk13C state
+#19974 unk140 zapTime
+#19975 unk144 slots
+#19976 unk148 slotCount
+#19977 unk14C boxSizeX
+#19978 unk150 boxSizeY
+#19979 unk154 boxSizeZ
+#19980 unk160 zapPoint
+
+== Entity_AC0CPUConsoleAccessHatch
+#19981 unk10 startPosition
+#19982 unk20 movedPosition
+#19983 unk30 challengeBits
+
+== Entity_AC0CPUFlubberFall
+#19984 unk00 bounds
+#19985 unk20 phantom
+#19986 unk30 halfExtents
+
+== Entity_AC0CPUFlubberSponge
+#19987 unk00 ropeAnchorOnSponge
+#19988 unk10 ropeAnchorOnMount
+#19989 unk34 ropeLength
+#19990 unk38 challengeRopeLength
+#19991 unk3C normalRopeLength
+#19992 unk40 respawnDepth
+#19993 unk44 -
+#19994 unk48 calloutRange
+#19995 unk4C releaseForce
+#19996 unk50 ropeAsset
+#19997 unk54 rope
+#19998 unk58 mountAsset
+#19999 unk5C spongeAsset
+#20000 unk60 mount
+#20001 unk64 sponge
+#20002 unk6C -
+#20003 unk70 -
+#20004 unk74 -
+#20005 unk78 -
+#20006 unk7C hasRope
+#20007 unk80 areBothInWorld
+#20008 unk84 challengeBits
+#20009 unk88 isSpongeHeld
+#20010 unk8C spongeEffects
+
+== Entity_AC0CPUFlubberSpongeSponge
+#20011 unk00 fillTimeLeft
+#20012 unk04 fillTime
+#20013 unk08 isInEnclosedArea
+#20014 unk0C isInFlubber
+#20015 unk10 isStuckToBall
+#20016 unk14 isInChallenge
+#20017 unk18 fullColour
+
+== Entity_AC0CPUFlubberUnit
+#20018 unk00 tabletState
+#20019 unk04 startsWithTablet
+#20020 unk08 tabletLocator
+#20021 unk0C tabletBody
+#20022 unk10 tablet
+#20023 unk14 tabletAsset
+#20024 unk20 tabletPosition
+#20025 unk30 tabletRotation
+
+== Entity_AC0CPUGamePlayCreatorLocator
+#20026 unk00 isHologramShown
+#20027 unk04 challengeBits
+#20028 unk08 -
+#20029 unk0C blueprint
+#20030 unk10 wantedVehicle
+#20031 unk20 shapeCentre
+#20032 unk30 wantedRotation
+#20033 unk40 lastVisitor
+#20034 unk48 isHoldDone
+#20035 unk4C holdTimeLeft
+#20036 unk50 holdTime
+#20037 unk54 levelShape
+#20038 unk58 pulseSpeed
+#20039 unk5C pulseAngle
+#20040 unk60 -
+#20041 unk64 shapePhantom
+#20042 unk70 rockAction
+#20043 unk80 holdPosition
+#20044 unk90 holdRotation
+#20045 unkA0 heldVehicle
+#20046 unkB0 state
+
+== Entity_AC0CPULift
+#20047 unk00 state
+#20048 unk04 waitTime
+#20049 unk08 travel
+#20050 unk0C speed
+#20051 unk10 motorStrength
+#20052 unk14 motorDamping
+#20053 unk20 bodyPosition
+#20054 unk30 liftAction
+#20055 unk34 body
+#20056 unk38 moveCue
+#20057 unk3C stopCue
+#20058 unk40 cueEmitter
+#20059 unk4C cueState
+#20060 unk50 animation
+#20061 unk54 animationShare
+#20062 unk60 previousPosition
+#20063 unk70 animationTravel
+
+== Entity_AC0CPUSpinningDisk
+#20064 unk00 actSpeeds
+#20065 unk1C currentSpeed
+#20066 unk20 diskPart
+#20067 unk24 cueEmitter
+#20068 unk30 cue
+
+== Entity_AC0TerroriumButton
+#20069 unk00 spawnedAsset
+#20070 unk04 spawned
+#20071 unk08 switchId
+#20072 unk0C stayInTime
+#20073 unk10 timeIn
+#20074 unk14 requiredPush
+#20075 unk20 pushAxis
+#20076 unk30 travel
+#20077 unk34 pressedShare
+#20078 unk38 wantedShare
+#20079 unk40 outPosition
+#20080 unk50 tellsOnlySpawned
+#20081 unk54 isHeldIn

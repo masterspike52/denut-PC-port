@@ -1,0 +1,172 @@
+library,status,pattern
+Compiler,compiler,^__(savevmx|restvmx|savegprlr|restgprlr|savefpr|restfpr)
+Compiler,compiler,^EH_
+Compiler,compiler,^Common_util_82C14400$
+Compiler,compiler,^(UIMessage_CopyCtor|MultiplayerPrompts_util_824CEBC8)$
+STL,library,^(Class8210D418_dtor_deleting|UIStringAllocator_Allocate|UIStringVector_(Buy|Clear|Assign))$
+STL,library,^(j_)?(Std[A-Z]|ReleasedTextureModelSet_[A-Za-z]+$|ModelOverrides_ApplyIfRegistered$)
+STL,library,^(Class82110CE4_vf1|Class8214848C_dtor_deleting|Class82110CC0_dtor_deleting|Class82110CE4_DeletingDtor|IoChannel_vf0|SeriesSlotVector_[A-Za-z0-9]+|SeriesSlotRange_Destroy|SeriesSlot_(CopyCtor|Assign)|(PlayerListEntry|PartyListEntry|StartLobbyEntry)Vector_[A-Za-z]+|(PlayerListEntry|PartyListEntry|StartLobbyEntry)Range_Destroy|PartyListEntryRange_Equal|(PartyListEntry|StartLobbyEntry)_Allocate|StatusLineDeque_[A-Za-z]+|(PlayerListEntry|PartyListEntry|StartLobbyEntry)_(CopyCtor|Assign))$
+STL,library,^(AudioVarMap_[A-Za-z]+|R1_Audio_util_(82B49B48|82B4C6A0|82B4DBD8|82B4E0A0|82B539E0|82B56040|82B6C508)|R1_Audio_util_helper_(82266150|82B4DE98|82B4E1E0|82B55B70|82B60A48)|R1_Audio_shared_helper_82B6C678|Class82003DF8_shared_helper_82B6C8F8|AllocInfo_Init_wrapper_wrapper|Class82005280_util_helper_82B62910)$
+STL,library,^(NetObjNewOwner_util_82681B50|NetObjNewOwner_util_82682DB8|NetObjNewOwner_util_helper_82683D40|NetObjNewOwner_util_helper_82686598|NetObjNewOwner_util_826A2538|SharedVf0_util_82259BB8)$
+Havok,library,^(j_)?hk[a-zA-Z]
+Havok,library,^PtrArray16_RemoveNulls$
+PathEngine,library,^(PathEngine_InitialiseAndObtainRootInterface|PathEngine_InitialiseAndObtainRootInterface_helper|PathEngine_Error|Class82006018_util_82BC8090|Level_Destroy_helper_82BC8000|Level_Destroy_helper_82BC80A0)$
+Havok,library,^(UsesStr_havokParams_helper|World_StepState_helper_8295F340|World_StepState_helper_829D9608|World_StepState_helper_82961510|World_util_829614A0|World_StepState_helper_829610B0|World_StepState_helper_82961430|Level_Destroy_helper_8295FDD8|SharedVf0_82979CA0|EmptyFunction_82979720)$
+Havok,library,^(WorldHook7_util_829D9B88|DataRef_82004758|ReturnArg_r4|SharedVf7|SharedVf6_82350AE8|SharedVf5_82929780|SharedVf4_82929790|SharedVf6_829297C0|SharedVf5_829315E8|SharedVf6_util_8291F278|Common_util_8296B108|Common_util_8296B078|Common_util_8296B0C0|RigidBodyPhysics_util|ReturnConst_1_829673A8|ReturnConst_0_8296BA40|SharedVf6_8296BA48|Class82115548_util|SharedVf8_8296BDE8|SharedVf9_8296BEB0|SharedVf12|Common_util_82274FB8)$
+Havok,library,^(Get32_0|Get32_8_8291F470|HavokAsset_util_829F1E50|HavokAsset_util_helper|World_Update_helper_8295F148|Physics_StepMultithreaded_helper|Physics_StepMultithreaded_helper_8295F1B0|Physics_StepMultithreaded_helper_8295F1C0|UsesStr_TtWatchDog_FreeMem_8295FFA8|UsesStr_TtWatchDog_FreeMem_829600A0|Common_util_8295F158|Common_util_82967110|Transform_CopyOutSetHomogeneousW|Common_util_8296A518|vehicleBlockWing_util_8296E678|Class8211E62C_vf3_helper|Class8211E62C_vf3_helper_829DD710|Class8211E62C_vf3_helper_829DC8F0)$
+Havok,library,^(Group8292E308|Class82115AAC_util|Class82115AAC_util_829E5E68|Class820037CC_util|Common_util_8296FBA0|Vehicle_util_829E97E0|SharedVf0_util_829E6268|SharedVf8_829E6610|Vehicle_util_8291EB70|SharedVf13|SharedVf12_829E6120)$
+XUI,library,^(j_)?(Xui(?!_Ingame|Class_(?!Xui)|ClassList_c|Package_|Resources_|Asset_GetPaths|Typeface_Register|Element_GetOwnerScene)|XUI|Xur)
+XUI,library,^CXuiModule_
+XUI,library,^(Common_util_82A26C68|App_util_82A27098|CXuiModule_util|Common_util_82A25780|Common_util_821E81A0|FontCache_Update|Game_util_821CB380|ComObject_CallVf23|ComObject_CallVf24|ReplaySaving_util_82A27270|Class82004560_util|BanjoHealthIndicator_util|Object_GetFloat14|StatusDial_util|MultiPlayerCollectPoints_util|Common_util_82A257D0|Common_util_821CC990|Object_GetFieldE4)$
+Direct3D,library,^(j_)?(D3D|Direct3D|XG[A-Z]|MicrocodeAsm|ShaderCompiler|Preprocessor|Vd[A-Z]|AtiSSM|XMVector)
+Direct3D,library,^CubicSpline_Evaluate$
+Direct3D,library,^(Common_util_827E2BD8|Common_util_827E2C70|Common_util_82258778|Game_util_821EFD38|Game_shared_821F1A78|Game_util_82640818|Game_util_82640DE8|Game_util_821DFFF0|Class8206BFB0_util_821DE438|Device_util|World_util_8263E420|TextureResource_util_827E5428|TextureResource_util_827E51C8|TextureResource_util_827E4CE8|TextureResource_util_827E2D78|Common_util_8223D118)$
+Direct3D,library,^(WorldEnvironment_util|WorldEnvironment_util_helper)$
+Direct3D,library,^(Common_util_826FE018|Class82121B88_util_826FE130|Class82121B88_util_826FE200|Class82121B88_util_826FDF70|Group82700178)$
+Direct3D,library,^(Class82156DB0_util_826FE628|Class82156DB0_util_82701740|Class82156DB0_util_82700B38|Texture_SaveToImageWriter|Class82157F48_util_827018E0|Class82156DB0_util_827E7260)$
+Direct3D,library,^(ScriptCommand_shared_82701950|Texture_CreateFromFileInMemoryCore|UsesStr_fxFogPixelShader_helper|RenderGraphInstance_MipTailBaseLevel|Class82113B60_util|Common_util_826FDEC0|Common_util_helper_822371C0)$
+Direct3D,library,^(GameFontRenderer_util_82636938|Common_util_helper_826367D8|Common_util_helper_826366F8|Common_util_helper_82636B10|Group821DFFF0_82637138|Common_util_8225D188|Game_util_helper_82246798|LoadingScreen_util_helper|PathEngine_util|Game_RenderFrame_helper_82634B90|Game_RenderFrame_helper_821FF958|XuiDevice_util_826370E8)$
+Audio,library,^(j_)?(XACT|XAudio|XMA[A-Z]|X3DAudio|WmaDec|XMP[A-Z])
+Audio,library,^(AudioDSP_LockedVf8|AudioDSP_LockedVf7|AudioDSP_LockedVf5|AudioDSP_SetLocked|Object_util|Object_Forward82231668)$
+Audio,library,^(Common_util_821DFD90|GlobalLock_Control|Common_util_8264E7B0|R1_Audio_util_helper_8264BE00|R1_Audio_util_helper_8264BE98|R1_Audio_util_82224038|R1_Audio_util_821D1AE0|R1_Audio_util_821D5590|Class82002FC4_util)$
+Audio,library,^(Common_util_8264BD00|R1_Audio_util_8264BBF0|Class82003E58_util_8264BBF8|Common_util_8264BD80|Class82005280_vf23_helper)$
+Audio,library,^Audio_PitchCentsToOctaves$
+Audio,library,^Class82002FC4_
+PathEngine,library,^Class82006018_
+STL,library,^(AssetNames_Map|PendingBundleSet_|NetObjMap_|FontCacheFileMap_|LocTextLanguageMap_|LocTextMap_|StaticMapU32_|NetBlockEntrySort_|Class8210F338_(Entr|util_helper$))
+STL,library,^LivePartyParams_(Subscript|InsertHint|LowerBound|InsertUnique|EraseRange|InsertNode|EraseAt|RotateLeft|RotateRight|EraseSubtree)$
+STL,library,^((BundleDatabase|IndexedAssetDatabase|StreamBundleDatabase)_(EntriesInsert|util_helper)|NetBlockEntryVec_Insert(At|Impl)|NetBlockEntry_(UninitFillN|UninitCopy|AllocArray|Swap)|Class82160CC8_shared_helper(_825F3558|_825F3A38)?)$
+Audio,library,^Class8200(0B78|0BA0|0BD8|1490|184C|1A5C|2EDC|3668|3740|39C8|3A50|3D58|3E58|3F48|4078|4138|4D50|4E30|5180|53A0|5438|5530|58E8|5990|5AE0)_
+Audio,library,^(Class82004438_(ctor|util|vf23|init|vf15|util_822440F8|util_82259D38)|Class820042B8_vf23)$
+Audio,library,^Class821(62F0C|62F68|63088|630E0|63140|68098|68140|68528|68574|68710|687E8|68800)_
+Audio,library,^(Class821D4338|SimpList|SoundBank|WaveBankEntry|Xact|Rng|Music)_
+Audio,library,^(Group821CBA18(_82233750)?|FnTable82003A84_[01]|Class8264EF70_ThisAdjust_4|String_HashModulo|Time_GetMilliseconds)$
+Audio,library,^DataRef_(helper(_8225D098|_82233200|_82233650)?|82000B78|82000BF0|82001A70|8216845C)$
+Audio,library,^SharedVf(0_util_helper_821DDEB0|0_util_82251BF8|0_8225A510|0_82264378|1_821B3590|2_821CE2F8|2_822601C8|3_821CE4F0|3_82243D58|3_8225DB08|3_util|4_8224CD38|5_8223E100|6_822717A0|7_821E2878)$
+Audio,library,^SharedVf(8_821E28C0|9_helper_821B3370|9_821D6198|9_helper|9_8220F960|9_util|10_82201A68|12_822522E8|12_util|12_82264828|13_8225AE28|13_82260118|13_82264708|14_util|14_821DAA48|14_82253098|14_82257118)$
+Audio,library,^SharedVf(15|15_util|16_82274ED0|17_82276E08|18_82233A18|19_821DA8C0|19_82251418|20_821B4ED0|20_util|20_82233A90|20_helper|20_82274870|20_shared|21_821ED4D8|23_util|23_82251738|23_82251940|25_822759D8|26_821B88D0|26_helper|28_82271958|33_|34_821B5CF8)$
+Audio,library,^(SharedVf33|Common_util_821C1D58|Common_util_helper_821EAF70|Common_util_helper_821EB8D8|Group821EAE98|Class8206BAD0_util)$
+PathEngine,library,^Class8200(1260|29C0|38A4|4EA8|5088)_
+PathEngine,library,^(PathEngine_(Agent_WarnDeleteInObstacleSet|LineSideOfPoint|WarnImplicitObstacle)|iPathEngine__newShape|RefPtrArray_[A-Za-z]+|RefPtr_dtor|RefCountedPtr_Assign|RefCounted4_Release|PtrVector_InitZeroed|PtrArray_SwapRemoveAt|IntPoint2List_GetBounds|Pair_Set)$
+Network and Live,library,^(TSTransportClient|TSConnection|TSService|TransactedServiceMgr|ProtocolQueue|Connection|KeepAliveObject|ServerMessage|SendContext|IoContext|Segment|TickStamp|LogTarget|WebRefreshCache|Lock|CritSecLock|RefCountedA0|RefCounted490)_
+Network and Live,library,^(Class820(BB070|BD524|C25D4|C10C0|C177C|BAF98|BECD0)|Class82001714|Class821B1020|Class82B739D0|Class82B99578)_
+Network and Live,library,^(Log_Print|Socket_(Send|Recv)|String256_CopyOrClear|SharedVf(2_util_821B03F8|2_82250CA0|2_82251F30|2_8225F808|2_8225F998|2_82274AD8|2_82277F80|3_821C9AA8|3_82273F40|4_821BA5E8|8_util|9_821B75B0|9_822726A8|27_util|27_821C8208|39_821B13E8))$
+XUI,library,^(SharedVf1_821E14D0|SharedVf5_821C24D8|Vector2_TransformCoord|Matrix44_Transpose|Object_GetField8OrNull|ComObject_CallVf9|Class8206BFB0_util|Common_util_821D5060)$
+Direct3D,library,^(PerfView|DataCache|Pix)_
+Direct3D,library,^(Game_util_821F2460|Game_util_helper_821F97C8|Game_util_helper_821FADD0|Game_util_821FAF10|Game_util_helper_821E1C90|Game_util_821DD898|Game_util_821DEA40|Game_util_helper_821DEB98|Game_util_821DED78|Game_util_821DFC08|Game_util_helper_8225EB58|Game_util_8225EC30)$
+Direct3D,library,^(Common_util_helper_821C8B80|Common_util_helper_821D3A90|Common_util_helper_821D3D20|Common_util_helper_821DBFC8|Common_util_helper_821F2750|LoadingScreen_util_(821DE9F8|helper_821DF678|821DFB30|821DFDF8|82246420))$
+Havok,library,^(Common_util_helper_821D3338|Group82201470|Group82209910|Group82209910_82209990|Group8225AF98|TtCriticalLock_Enter|Class82000FB0_IsCollisionEnabledContainerPair)$
+Kernel and XAPI,library,^(WaitForSingleObjectEx|BaseFormatTimeOut|GetTickCount_wrapper_821CB920|QueryPerformanceFrequency|SwitchToThread|ReleaseSemaphore|ReleaseSemaphoreHResult|XLockFree[A-Za-z]+|Mem_SetAligned128)$
+C runtime and STL,library,^(Math_Double[A-Za-z]+|strcpy_s|CStr_Less|CStrLess_Invoke|VectorConstructorIterator|WorldHook4_util_helper|Class82003DF8_shared_helper_(822573B0|82276898|82276948)|Class82005280_util_helper_826C9638|Class82004C00_shared_826855C0)$
+Audio,library,^(DataRef_82D883D4|DataRef_82D883D8|Unreferenced_822615C0|Unreferenced_821D1CF0|Unreferenced_8264F998|Class82162FF0_Create|Unreferenced_8264FD28|Class82163048_Create)$
+Network and Live,library,^(SharedVf0_util_826EFDE0|Presence_util_826EFDE8|Group824AD130_826EFE78|Presence_util_826EFD50|Class8210F338_vf2_helper_826F0D58|Class8210F338_vf2_helper_826F1128|Class8210F338_vf2_helper_826F0C10)$
+Kernel and XAPI,library,^(j_)?(GetCurrentThreadId_inline|QueryPerformanceCounter|CreateEventW|FindFirstFileA|FindNextFileA|CreateFileA|SetFilePointer|ReadFile|WriteFile|GetOverlappedResult|GetFileSize|GetLastError|SetEvent_|WaitForSingleObject_)$
+Video,library,^(j_)?(Wmv|XMedia|Asf_)
+Video,library,^(Movie_shared|Game_util_82A67B00|Common_util_82A67DC0|UsesStr_debug_helper|Common_util_helper_82A67D48|World_util_82A67D58|Class8206C208_vf26|CommonSharedVideo_vf4_helper|CommonSharedVideo_vf4_helper_82A67AD0)$
+Network and Live,library,^(j_)?(NetDll|XNet|XOnline|Xam|XUser|XContent|XNotify|XMsg|ContentManager_|WSAStartup|WSACleanup)
+Network and Live,library,^(WSASendTo|Socket_RecvFrom|setsockopt)$
+Network and Live,library,^(ByteBuffer_[A-Za-z0-9]+|ReplaySaving_shared_82A0[0-9A-F]{4}|ReplaySaving_util_helper_82A0[0-9A-F]{4}|ReplaySaving_util_82A053A8|SharedVf0_util_82A0[0-9A-F]{4}|SharedVf0_util_callback_82A050F8|SharedVf0_util_helper_82A0[0-9A-F]{4})$
+Network and Live,library,^(UsesStr_V_3i_OSInfo_helper_82A04770|Group82A057D0|Group82A04C88|Group826C60D8_82A057C8|Group826C60D8_82A069C8|Profile_GetSigninInfo|ReplaySaving_util_helper_82C52200|Group824AD130_82A05900)$
+Kernel and XAPI,library,^(lstrcmpW|ResetEvent|WideCharToMultiByte|WideCharToMultiByte_helper|MultiByteToWideChar|MultiByteToWideChar_Utf8ToUtf16)$
+C runtime and STL,library,^(bsearch|UserStatusCache_util)$
+C runtime and STL,library,^(Common_util_82281060|DataRef_8210D524|Common_util_82C0C3A8|Common_util_helper_82C0C278|Common_util_82C0DF00|Common_util_helper_82C18070|free_wrapper_82C0C5E0|UsesStr_Unknown_exception|UsesStr_bad_cast|UsesStr_bad_cast_helper|DataRef_820D3CB4|start_util)$
+C runtime and STL,library,^(Class820D3CBC_[A-Za-z0-9_]+|Class82006184_[A-Za-z0-9_]+|Class82110CC0_(util|shared)[A-Za-z0-9_]*)$
+C runtime and STL,library,^(free|malloc|fwrite|fseek|fclose|fflush|flsall|flsall_helper|fsetpos|fgetpos|setvbuf|ungetc|raise)$
+Kernel and XAPI,library,^GetProcessHeap$
+Network and Live,library,^Class82003608_(util_82C51750|shared_helper|shared_helper_82C519C0|vf1_helper|vf1_helper_82C51E00|vf1_helper_82C51EA0)$
+Kernel and XAPI,library,^(j_)?XeCrypt
+Network and Live,library,^(ReplaySaving_util_helper_82A05868|ReplaySaving_util_82A04490|UsesStr_leaderboard_upload_replay_helper_82A049F8|ContentService_util_82A05190|ContentService_util_helper|ContentService_util_helper_82A05E68)$
+Network and Live,library,^(Class82125134_(Construct|Dtor|CloseTask|AddRef|Release)|SharedVf6_824A8FA0|SharedVf2_824A9258|SharedVf4_824A92D8|SharedVf7_824AA040|SharedVf7_824AA7B0|SharedVf7_824AAE60|SharedVf7_824AB270|SharedVf8_824AADC8|Class820BD524_Construct|Class821251F4_(Construct|dtor|DeletingDtor)|Class821251(54|A4|F8|7C|CC)_DeletingDtor|Class821252(48|20|70)_DeletingDtor)$
+Network and Live,library,^(Class8212504C_vf4_helper|Class82125070_vf4_helper|Class821250A8_vf4_helper|Class82125114_vf4_helper|Class82125088_util|Class82125088_util_824AAF70|Class821250F4_util|Class821250F4_util_824AB880|Unreferenced_helper_824A9980|Unreferenced_helper_824A9E88)$
+Network and Live,library,^(Common_util_8225D578|XTS_TaskClose|SharedVf2_util|Class82157F48_util_82BF7320|Class82125114_util_82BF73F0|Class82125114_util_helper|Class82125114_util_helper_82BF6F08|DataRef_helper_82BF6CE8|ContentTransfer_Update_helper|LocalAlbum_util_helper|Class82156DB0_util_helper_82BF6FD8|Class82125114_util_82A03EF8|Class82156DB0_util_82BF7258|Class82156DB0_util_82BF74D8|UsesStr_SubmitRating|UsesStr_FlagForAdminInvestigation)$
+Network and Live,library,^(Class82166D20_shared|Class82166D60_vf2_helper|Class82166D80_vf2_helper)$
+Network and Live,library,^SharedVf0_util_82C0B3C8$
+Network and Live,library,^SharedVf0_util_helper_82C51(A70|B20|BD0|C78)$
+Network and Live,library,^SharedVf0_shared_82C522C0$
+STL,library,^(Class82163F38_util_826B2E40|Class82163F38_util_826B2EA0|Class82163F38_util_826B3390|Class82163F38_util_826B3958|Class82163F38_util_826B3CC8|Class82163F38_shared_826B33F8|Class82163F38_shared_826B31C0|Class82165E8C_DestroyRange|Class82165E8C_DeletingDtor)$
+Network and Live,library,^(Class821656F4_vf9_helper_82C51F50|Class821656F4_vf9_helper_82C52038|Class821656F4_vf9_helper_82C52120|UsesStr_invitesend_helper_82A04188)$
+C runtime and STL,library,^(Set32_18|Common_util_82C0C5C8|Class8216571C_(DisposeObject|DeleteSelf)|Class8216572C_DeletingDtor|SharedPtr_Assign)$
+Kernel and XAPI,library,^(GetLocalTime|SystemTimeToFileTime|FileTimeToSystemTime|Class8212503C_util_826F4388|OutputDebugStringA|OutputDebugStringA_helper)$
+Kernel and XAPI,library,^(j_)?(Nt[A-Z]|Ke[A-Z]|Kf[A-Z]|Ex[A-Z]|Ob[A-Z]|Mm[A-Z]|Rtl|Xex|Xapi|XMem|XPhysical|XGet|XInput|XFileCache|Interlocked|SetLastError)
+Compression and images,library,^(j_)?(inflate|deflate|zlib|Zlib_|adler32|png_|Jpeg|Lzx)
+Kernel and XAPI,library,^(j_)?(CloseHandle|XCancelOverlapped|GetModuleHandleA)$
+Kernel and XAPI,library,^(Mem_CopyVmx|Mem_CopyVmxUnalignedSrc)$
+C runtime and STL,library,^start$
+C runtime and STL,library,^(Math_Sin|Math_Cos)$
+C runtime and STL,library,^(ceil|log)$
+C runtime and STL,library,^Common_util_82C0EE48$
+C runtime and STL,library,^Common_util_821DCFB0$
+C runtime and STL,library,^(srand|rand)$
+C runtime and STL,library,^banjoactorNetObjVDTStateKnockDown_util_821EB6C8$
+C runtime and STL,library,^Common_util_82C107B0$
+C runtime and STL,library,^Common_util_824E5098$
+C runtime and STL,library,^Common_util_8268D5F8$
+C runtime and STL,library,^wcscat_s$
+Kernel and XAPI,library,^GetTickCount$
+XUI,library,^(Common_util_82A25808|Class82155C60_util_82A256B0|Common_util_82A53258|AudioSettings_util_82A25868|Display_ApplyPendingMode_helper)$
+C runtime and STL,library,^AssetNameFilter_util$
+STL,library,^NetObjRefCountMap_EraseKey$
+C runtime and STL,library,^ObjectSet_(Insert|InsertNode|EraseKey|EraseRange|EraseAt|RotateLeft|RotateRight)$
+C runtime and STL,library,^(UIString_Destroy|UIString_Begin|UIString_util_825099C8|UIString_util_8250B0E8|Common_util_82C0DBD0)$
+C runtime and STL,library,^(UIString_DestroyRange|UIString_ConstructFromWcs|UIString_AssignWcsN|wcscpy_s|strncpy_s|MultiplayerPrompts_util_823F01D8|UIString_FromName)$
+C runtime and STL,library,^(Group824D5700_824D5890|Group824D5700_824D59F8|Class821508E8_shared_824D8270|Class821508E8_shared_824D8678|Class821508E8_shared_826A6600|Class821508E8_shared_826A6730)$
+C runtime and STL,library,^(j_)?(_|std_|Std|pow|atexit|qsort$|mem(cpy|set|move|cmp|chr)|str(len|cpy|ncpy|cat|ncat|cmp|ncmp|icmp|nicmp|chr|rchr|str|tok|tol|toul|tod|dup|spn|cspn|pbrk)\b|wcs[a-z]+\b|(v?s|v?sn|v?sw)printf)
+Network and Live,library,^(Object_ForwardVf(27|37|39)|SharedVf50(_822509A0)?|Object_HasVf50|SharedVf2_822521D0|Object_SetField64|SharedVf2|SharedVf10_822727B8)$
+XUI,library,^(ComObject_CallVf(8|10|11|21|31|32|33)|Object_Forward82244B18|Object_GetPair58|DeviceWrapper_(Vf3|SetState9|SetState10)|Common_util_helper_8223FA38)$
+PathEngine,library,^(Object_ForwardVf(22|24)|Object_CopyPair48|Object_SetPair4_14)$
+Havok,library,^(Float_SignFlag8|Object_CallChildVf5|Quaternion_GetAngle|UsesStr_subtype|UsesStr_subtype_callback|UsesStr_subtype_82D00270)$
+Audio,library,^(SharedVf8_821B4AF8|Flags28_SetBit5|Unreferenced|j_Object_SetNameChecked|Object_CallVf28_0|Default_InitResult6|Object_SetByte1A|ComObject_GetByteFromVf1|SharedVf22_82263758|SharedVf28|Object_GetField1CPlus10|UsesStr_E_OUTOFMEMORY(_callback)?)$
+STL,library,^(SharedVf0_util_helper_(82674508|82674DB0)|SharedVf0_util_82674FC0|SharedVf0_helper_(826894A8|8268A070|82683168|82685B90)|Network_InitSessions_helper_(82688C68|82689978)|DeferredElementIds_(Insert|InsertValue)|NetBlockEntryVec_At)$
+STL,library,^(SharedVf2_util_8227F8F0|SharedVf6_util_8236C3A0|String_Length|Random_ParkMiller|Math_IntMod|AsyncCore_util_826CE710|AsyncCore_util_helper|AssetStreamer_MoveToReloading_helper)$
+C runtime and STL,library,^(OperatorDelete|OperatorDelete_Impl|malloc_wrapper_82BC7E08|free_wrapper_82BC7E10)$
+Kernel and XAPI,library,^QueryPerformanceFrequency_wrapper_wrapper$
+Compiler,compiler,^(SharedVf0_util_82674030|SharedVf0_util_helper_826740E8|NetBlockEntry_Assign|Group822811A8|ReturnConst_0|ReturnConst_22529|ReturnConst_33)$
+Compiler,compiler,^(Common_util_callback_8234E648|DataRef_8211A8A0|Common_util_helper_824CEAD8|Mem_Free_wrapper_824DB548|Common_util_callback_helper_(824DB720|824E6DD8)|MultiplayerPrompts_util_824E5FC8|MultiplayerPrompts_util_helper_824E7658|Class821654B0_CopyCtor|Class821654AC_CopyCtor|Class82165E8C_(CopyCtor|Dtor))$
+STL,library,^(FnTable821007C8_util_helper_82276D48|Common_util_8227F8C0|actor_util_(helper_)?(822B5B00|822B6490|822B6878|822B7640)|StreamedTexture_util_helper|Group82358F98|DataRef_helper_(8237B268|8237B818)|Group823DD9B0(_823DDA68)?|UIMessageList_(PushBack|Erase|Clear)|Group823C0DC0_825195E0)$
+STL,library,^(UsesStr_mpVehicleSpawn_helper_(825F3350|825F33D0)|Group8267B940_826818D8|FWNetObjSpamMessage_shared_helper_(82685658|82686900)|Common_shared_82685748|Common_util_helper_82685C58|Class82004C00_util_helper_826861E0|FnTable82165218_util_(8269E3D8|8269E5F0)|Class82004C00_util_826A0E58|Class82165E8C_Uninit(FillN|CopyRange)|Class82163F38_shared|Class82163F38_shared_helper_826B4880)$
+Direct3D,library,^(Game_util_helper|Common_util_82239418|Common_util_helper_8223A388|Pose_util|TextureResource_util(_827E3560|_827E3D28)?|Common_util_8263E888|Vehicle_util_helper_82701F28)$
+Kernel and XAPI,library,^Common_util_(8220DAC0|8220DFA0)$
+Audio,library,^Common_util_(8222D780|82233998|82233B88|82264408|82267230|822673E0|822632D8)$
+XUI,library,^(Common_util_(8222E0F8|82235D38|8223F9D8)|Common_util_helper_(82570C58|82570CE8)|FontCache_.*|GameFontRenderer_(util.*|shared|Term_helper(_82BECF58|_82BED0A0)?|Precache_helper))$
+Havok,library,^(Common_util_(82231290|822740C0)|Common_util_helper_8233F0E0|UsesStr_TtPenetration_helper_82209C78)$
+Havok,library,^(Transform_CopyInSetHomogeneousW|Class82115894_util(_8296AEF8)?|Common_util_(8295DB70|829784F8|829D40F0|829DBDC0)|Class82110924_vf1_helper|ConstraintModifier_SetMassChange|Class8211598C_util|actorBody_HandleMessage_helper_8296A600|avatar_util_8296AEA8|SetF32_F8|SetF32_1C|Get32_C_829761B8|UsesStr_activation_table_helper_(82976E78|829786D8|82979070|829D98B8)|UsesStr_Unsupported_type_of_constraint_in_prepar|Rope_util_829D67F8)$
+PathEngine,library,^Common_util_8223A1D0$
+Network and Live,library,^Common_util_(8224FD48|822501D8|8225FD78|82263418)$
+Compression and images,library,^huft_build$
+Compiler,compiler,^(ReturnConst_(72|100|128|160|208|448|608|624|640|1104|1120|1136|1184)|Class820042B8_vf31|Class82004438_vf(29|53|55)|j_.*|InlineArray_Free_thunk_(823F8BE0|8242F108)|UsesStr_aid_replay_banjox_replay0)$
+Havok,library,^(DataRef_82000C84|DataRef_82000D08|Common_util_8223CDE0|vehicleBlockStickyBall_util_(8296D8A0|8296DA10)|vehicleBlockStickyBall_InitClass_callback_helper_8296DC08|UsesStr_PART_s_helper_829F5020|EntityAvatarTerroriumFungusBall_util|GetPtr_50)$
+STL,library,^(FileStreamer_shared_826D2720|SharedVf17_shared_824B0878|UsesStr_mpmenus_ComponentOptionsSummary_helper_825695E8|banjoactor_util_helper_(824DA770|824DACA0|824DAFE8)|banjoactor_util_(824DA8A0|824DAE78|824DAEE8)|banjoactor_shared_824DB248|Unreferenced_callback_helper_824DB0F8)$
+Compiler,compiler,^(entityStrategyGruntbotMrPatch_(HandleMessage|Slot8)|vehicleBlockEnergyShield_InitClass_callback_8260C708)$
+Game,unreferenced,^Compare_S32At512(Descending|Ascending)$
+Direct3D,library,^Unreferenced_(821B0660|821CAF70|821CB040|821DB8C8)$
+XUI,library,^Unreferenced_(821C21A8|821D5078|82247BF8|8224A530)$
+Audio,library,^Unreferenced_(821B2968|821CB968|821CBC80|82261588)$
+Network and Live,library,^Unreferenced_(821B0830|821B0838)$
+Havok,library,^Unreferenced_82263710$
+Video,library,^Unreferenced_(829FB018|829FB108)$
+PathEngine,library,^Unreferenced_helper_82BC7E18$
+Compiler,compiler,^Unreferenced_callback_helper(_(82288B40|824AC8E0|824ACA00|824ACAE8|824ACB38))?$
+Static initializers,compiler,@82CED3D8-82CF28B8
+Library static initializers,library,@82CF28B8-82D00540
+Compiler,compiler,@82D00540-82D021CC
+Direct3D,library,@826D5CC0-826D9028
+Audio,library,@826D9028-826EE2C8
+Kernel and XAPI,library,@826EE2C8-826FDC08
+Direct3D,library,@826FDC08-8291ADA8
+Havok,library,@8291ADA8-829FA1A0
+Network and Live,library,@82A03E60-82A07280
+XUI,library,@82A07280-82A66B70
+Video,library,@82A66B70-82B48640
+Network and Live,library,@82B6E608-82BC32D0
+PathEngine,library,@82BC8078-82BEAD90
+XUI,library,@82BEAD98-82BF3C38
+Network and Live,library,@82BF4050-82C0B7D0
+C runtime and STL,library,@82C0B7D0-82C2A618
+Havok,library,@82C2A618-82C4EA08
+Network and Live,library,@82C51750-82C52400
+Audio,library,@82C52400-82C635D8
+Network and Live,library,@82C635D8-82C68398
+PathEngine,library,@82C68760-82CED3D8
+Video,library,@82D03408-82D5C4C8
+Direct3D,library,@82634678-8264B930
+Audio,library,@8264B930-8266A098

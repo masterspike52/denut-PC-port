@@ -1,0 +1,189 @@
+== LevelScript::scoreTimeAward, what IngameView_ShowScoreTimeAward was given
+#26011 unk00 isShown
+#26012 unk04 scoreColour
+#26013 unk08 score
+#26014 unk0C time
+#26015 unk10 -
+#26016 unk14 showsTime
+#26017 unk18 showsScore
+#26018 unk1C scoreIsPosition
+#26019 unk20 showsHealth
+#26020 unk24 showsRanking
+#26021 unk28 rankMode
+#26022 unk2C barValues
+#26023 unk3C -
+
+== ScriptHandleCursor
+#26024 unk00 entryCursor
+#26025 unk08 pool
+
+== ScriptHandleMapCursor
+#26026 unk00 iterator
+#26027 unk08 type
+
+== DataRef_82004B5C
+#26028 unk sendsNow
+
+== LevelShapes_Add
+#26029 unk08 elementId
+#26030 unk1C cameraMode
+#26031 unk1D cameraDistanceKind
+#26032 unk1E -
+#26033 unk1F -
+#26034 unk18 -
+#26035 unk10 amount
+
+== LevelElement8_Run_helper
+#26036 unk08 elementId
+#26037 unk1C cameraMode
+#26038 unk1D cameraDistanceKind
+#26039 unk1E -
+#26040 unk1F -
+#26041 unk18 -
+#26042 unk10 amount
+
+== LevelShapeVertex
+#26043 unk00 x
+#26044 unk04 y
+#26045 unk08 z
+#26046 unk0C edgeSlope
+#26047 unk10 edgeIntercept
+
+== LevelShape
+#26048 unk08 elementId
+#26049 unk0C owner
+#26050 unk10 amount
+#26051 unk14 objectType
+#26052 unk18 -
+#26053 unk1C cameraMode
+#26054 unk1D cameraDistanceKind
+#26055 unk1E -
+#26056 unk1F -
+#26057 unk20 center
+#26058 unk30 extents
+#26059 unk44 lowestY
+#26060 unk48 highestY
+#26061 unk4C boundingRadius
+
+== LevelShapes
+#26062 unk00 world
+#26063 unk04 shapes
+#26064 unk18 secondShapes
+#26065 unk2C allFlags
+
+== globals of script_commands.cpp
+#26066 dword_82E0B5D4 g_scriptCommandHandlerCount
+#26067 dword_82E0B5D8 g_scriptCommandHandlers
+#26068 off_82D9D474 kActorStrategyActionNames
+#26069 flt_82E2B730 kZeroPosition
+
+== LevelElement12, where a script puts the players' cameras
+#26070 unk34 cameraPlaceId
+
+== ArrayPushQuery
+#26071 unk00 entities
+#26072 unk04 objectType
+
+== ScriptCommand_Rumble, set while the world's scene begin event is there
+#26073 unk sceneHasBegun
+
+== ScriptCommand_Flow
+#26074 unk sceneHasBegun
+
+== ScriptCommand_Ui
+#26075 unk sceneHasBegun
+
+== ScriptCommand_World
+#26076 unk sceneHasBegun
+#26077 unk2C -
+
+== FindEvent
+#26078 unk04 assetOrId
+
+== globals of script_conditions.cpp
+#26079 dword_82D990C0 g_scriptConditionTypes
+#26080 dword_82E0B5C8 g_isReachableHook
+
+== Script_CountDown, which without it stands still while the clock's holds are on
+#26081 unk ignoresHolds
+
+== World_util_8239DBB8
+#26082 unk seeker
+
+== EntityAvatarShowDownTownPoliceSpawner_util_8239DD90
+#26083 unk seeker
+
+== Common_util_8239D8C8
+#26084 unk seeker
+
+== EntityAvatarShowDownTownPoliceSpawner_util_8239D980
+#26085 unk seeker
+
+== ScriptCondition
+#26086 unk04 nextCommand
+#26087 unk08 isRemovedOnceMet
+#26088 unk0C firstArg
+#26089 unk10 secondArg
+#26090 unk14 thirdArg
+#26091 unk18 fourthArg
+
+== WorldEntityQuery
+#26092 unk10 seeker
+#26093 unk14 objectType
+#26094 unk18 radiusSq
+#26095 unk1C filterFlags
+#26096 unk20 extraFilter
+#26097 unk24 nearest
+#26098 unk28 nearestDistanceSq
+
+== WorldChallenge
+#26099 unk00 actId
+#26100 unk04 name
+#26101 unkA4 challengeAsset
+#26102 unkA8 levelAsset
+#26103 unkAC noteFlag
+#26104 unkB0 jiggyFlag
+#26105 unkB4 trophyFlag
+#26106 unkB8 -
+#26107 unkBC bestCounter
+#26108 unkC0 scoreKind
+#26109 unkC4 lowerIsBetter
+#26110 unkC8 leaderboardOrder
+#26111 unkCC jiggyCount
+
+== WorldChallengeExtra, a Jinjo's game
+#26112 unk00 actId
+#26113 unk04 name
+#26114 unkA4 challengeAsset
+#26115 unkA8 levelAsset
+#26116 unkAC wonFlag
+#26117 unkB0 -
+#26118 unkB4 jinjoCounter
+#26119 unkB8 scoreKind
+
+== WorldChallengesAct
+#26120 unk00 actId
+#26121 unk04 challengeCount
+#26122 unk08 extraCount
+#26123 unk0C challenges
+#26124 unk10 extras
+#26125 unk14 jiggyTotal
+
+== WorldChallenges
+#26126 unk00 acts
+#26127 unk04 worldName
+#26128 unkA4 actCount
+#26129 unkA8 challengeCount
+#26130 unkAC extraCount
+#26131 unkB0 jiggyTotal
+
+== Entity_7B0_04_Entry, a ragdoll body
+#26132 unk00 rigidBody
+#26133 unk04 parent
+#26134 unk08 source
+#26135 unk10 jointFrame
+#26136 unk50 pose
+
+== Entity_7B0_08_Entry
+#26137 unk00 pose
+#26138 unk30 bone

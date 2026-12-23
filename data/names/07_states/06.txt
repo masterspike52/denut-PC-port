@@ -1,0 +1,299 @@
+== EntityStateLedgeGrabParams
+#12703 unkA8 dropState
+#12704 unkE8 grabAnimation
+#12705 unk128 hangAnimation
+#12706 unk168 hangDistance
+#12707 unk16C hangHeight
+#12708 unk170 bodyBack
+#12709 unk174 bodyUp
+#12710 unk178 reachPart
+#12711 unk17C stickDelay
+#12712 unk180 maxLedgeSpeed
+#12713 unk184 climbState
+#12714 unk1C4 climbButtons
+#12715 unk1C8 waterState
+#12716 unk24C interactions
+#12717 unk35C dropButtons
+
+== EntityStateTightRope::Animations
+#12718 unk00 animation
+#12719 unk04 buddyAnimation
+
+== EntityStateTightRope
+#12720 unk60 phase
+#12721 unk64 tightrope
+#12722 unk70 startPoint
+#12723 unk80 endPoint
+#12724 unk90 ropeYaw
+#12725 unk94 along
+#12726 unk98 facesEnd
+#12727 unk9C turnStickAmount
+#12728 unkA0 lean
+#12729 unkA4 maxLean
+#12730 unkA8 minStickLeanSpeed
+#12731 unkAC maxStickLeanSpeed
+#12732 unkB0 leansBack
+#12733 unkB4 swayTimer
+#12734 unkB8 minSwayTime
+#12735 unkBC maxSwayTime
+#12736 unkC0 minSwaySpeed
+#12737 unkC4 maxSwaySpeed
+#12738 unkC8 saveTime
+#12739 unkCC saveTimeLeft
+#12740 unkD0 savedLeanPart
+#12741 unkD4 secondRumble
+#12742 unkD8 firstRumble
+#12743 unkDC fallSpeed
+#12744 unkE0 buddyHoldsCarry
+#12745 unkE4 holdsEntity
+#12746 unkE8 phaseAnimations
+#12747 unk108 wobbleSound
+#12748 unk10C pressState
+#12749 unk118 endState
+#12750 unk11C fallState
+#12751 unk120 interactions
+
+== EntityStateTightRopeParams
+#12752 unkA8 standAnimation
+#12753 unkE8 walkAnimation
+#12754 unk128 wobbleAnimation3
+#12755 unk168 wobbleAnimation4
+#12756 unk1A8 turnStickAmount
+#12757 unk1AC maxLean
+#12758 unk1B0 minStickLeanSpeed
+#12759 unk1B4 maxStickLeanSpeed
+#12760 unk1B8 minSwayTime
+#12761 unk1BC maxSwayTime
+#12762 unk1C0 minSwaySpeed
+#12763 unk1C4 maxSwaySpeed
+#12764 unk1C8 saveTime
+#12765 unk1CC savedLeanPart
+#12766 unk1D0 secondRumble
+#12767 unk1D4 firstRumble
+#12768 unk1D8 wobbleSound
+#12769 unk1DC fallSpeed
+#12770 unk1E0 pressState
+#12771 unk220 pressButtons
+#12772 unk224 endState
+#12773 unk264 fallState
+#12774 unk2A4 interactions
+
+== EntityStateSit
+#12775 unk60 phase
+#12776 unk64 getOnAnimation
+#12777 unk68 sitAnimation
+#12778 unk6C getOffAnimation
+#12779 unk70 outOfReachState
+#12780 unk74 afterState
+#12781 unk78 bodyUp
+#12782 unk7C -
+#12783 unk80 sitDepth
+#12784 unk84 getOnTimeLimit
+#12785 unk88 maxSeatDistance
+#12786 unk8C maxSeatHeight
+#12787 unk90 gravityScaleBefore
+#12788 unk94 gravityIsOff
+#12789 unkA0 seatPosition
+#12790 unkB0 startPosition
+#12791 unkC0 startAngles
+#12792 unkCC getOnTime
+#12793 unkD0 hopStartTime
+
+== EntityStateSitParams
+#12794 unkA8 outOfReachState
+#12795 unkE8 afterState
+#12796 unk128 bodyUp
+#12797 unk12C -
+#12798 unk130 sitDepth
+#12799 unk134 getOnTimeLimit
+#12800 unk138 maxSeatDistance
+#12801 unk13C maxSeatHeight
+#12802 unk140 getOnAnimation
+#12803 unk180 sitAnimation
+#12804 unk1C0 getOffAnimation
+
+== EntityStateDizzy
+#12805 unk60 afterState
+#12806 unk64 -
+#12807 unk68 fastTimeLeft
+#12808 unk6C fastTime
+#12809 unk70 fastScale
+#12810 unk74 tiltsWithGround
+#12811 unk7C timeLeft
+#12812 unk80 forceBefore
+#12813 unk90 -
+#12814 unk94 restoresForce // nothing sets it in the port
+#12815 unkA0 -
+#12816 unkA4 effect
+#12817 unkA8 activeFlag
+#12818 unkAC pullsDown
+#12819 unkB0 downForce
+#12820 unkB4 dampsMoving
+#12821 unkB8 moveDamping
+#12822 unkBC dampsTurning
+#12823 unkC0 turnDamping
+
+== EntityStateDizzyParams
+#12824 unkA8 afterState
+#12825 unkE8 -
+#12826 unk128 tiltsWithGround
+#12827 unk12C sound
+#12828 unk130 -
+#12829 unk134 buddyAnimation
+#12830 unk174 fastTime
+#12831 unk178 fastScale
+#12832 unk17C activeFlag
+#12833 unk1BC dampsMoving
+#12834 unk1C0 moveDamping
+#12835 unk1C4 dampsTurning
+#12836 unk1C8 turnDamping
+#12837 unk1CC pullsDown
+#12838 unk1D0 downForce
+
+== entityStateDizzy_Init_helper
+#12839 unk17 -
+
+== EntityStateFlipped
+#12840 unk60 pushImpulse
+#12841 unk64 upImpulse
+#12842 unk68 turnImpulse
+#12843 unk6C minTime
+#12844 unk70 minTimeLeft
+#12845 unk74 needsThrow
+#12846 unk78 afterState
+
+== EntityStateFlippedParams
+#12847 unkA8 lowMass
+#12848 unkAC lowMassPush
+#12849 unkB0 lowMassUp
+#12850 unkB4 lowMassTurn
+#12851 unkB8 highMass
+#12852 unkBC highMassPush
+#12853 unkC0 highMassUp
+#12854 unkC4 highMassTurn
+#12855 unkC8 minTime
+#12856 unkCC afterState
+
+== EntityStateFlyback
+#12857 unk60 afterState
+#12858 unk64 deadState
+#12859 unk70 flyDirection
+#12860 unk80 pushScale2 // by the body's unk358
+#12861 unk84 pushScale3
+#12862 unk88 pushScale4
+#12863 unk8C otherPushScale
+#12864 unk90 pushImpulse
+#12865 unk94 upImpulse
+#12866 unk98 turnImpulse
+#12867 unk9C timeLeft
+#12868 unkA4 isThrown
+#12869 unkA8 stepsBeforeThrow
+#12870 unkAC fallingTimeLeft
+#12871 unkB8 calloutDelay
+
+== EntityStateFlybackParams
+#12872 unkA8 afterState
+#12873 unkE8 deadState
+#12874 unk128 lowMass
+#12875 unk12C lowMassPush
+#12876 unk130 lowMassUp
+#12877 unk134 lowMassTurn
+#12878 unk138 highMass
+#12879 unk13C highMassPush
+#12880 unk140 highMassUp
+#12881 unk144 highMassTurn
+#12882 unk148 pushScale2
+#12883 unk14C pushScale3
+#12884 unk150 pushScale4
+#12885 unk154 otherPushScale
+#12886 unk158 duration
+#12887 unk15C fallingTime
+
+== FrozenShake
+#12888 unk00 lastStick
+#12889 unk08 shakeAmount
+#12890 unk0C breakOutAmount
+#12891 unk10 switchDelay
+#12892 unk14 shakeWay
+
+== EntityStateFrozen
+#12893 unk60 afterState
+#12894 unk64 waterState
+#12895 unk70 waterTopState
+#12896 unk74 offFloorState
+#12897 unk80 thawSpeed
+#12898 unk84 breakCue
+#12899 unk88 freezeCue
+#12900 unk8C breakCuePlayed
+#12901 unk90 riseAcceleration
+#12902 unk94 startSticks
+#12903 unkA4 shake
+#12904 unkBC gravityScaleBefore
+#12905 unkC0 mediumBefore
+
+== EntityStateFrozenParams
+#12906 unkA8 afterState
+#12907 unk128 thawSpeed
+#12908 unk138 riseAcceleration
+#12909 unk13C waterGravityScale
+#12910 unk140 waterState
+#12911 unk1C4 offFloorState
+#12912 unk204 offFloorIgnoresMovable
+#12913 unk208 offFloorIgnoresTarget
+#12914 unk20C waterTopState
+
+== FrozenHitByFireMessage
+#12915 unk04 thawTime
+
+== EntityStateGetUp
+#12916 unk60 steerTime
+#12917 unk64 offFloorTime
+#12918 unk68 isLocked
+#12919 unk6C holdsCounters
+#12920 unk70 activeFlag
+#12921 unk74 waterState
+#12922 unk80 slideState
+#12923 unk84 fallState
+
+== EntityStateGetUpParams
+#12924 unkA8 steerTime
+#12925 unkAC offFloorTime
+#12926 unkB0 holdsCounters
+#12927 unkB4 activeFlag
+#12928 unkF4 waterState
+#12929 unk178 slideState
+#12930 unk1B8 fallState
+
+== EntityStateHit
+#12931 unk60 afterState
+#12932 unk64 deadState
+#12933 unk68 waterState
+#12934 unk74 wasPushed
+#12935 unk78 pushScale
+#12936 unk7C locksTargetCylinder
+#12937 unk80 stickEndTime
+
+== EntityStateHitParams
+#12938 unkA8 afterState
+#12939 unkE8 deadState
+#12940 unk128 locksTargetCylinder
+#12941 unk12C stickEndTime
+#12942 unk130 pushScale
+#12943 unk134 waterState
+
+== EntityStateHitFreeze
+#12944 unk60 afterState
+#12945 unk64 -
+#12946 unk6C duration
+#12947 unk70 timeLeft
+#12948 unk80 awayFromAttacker
+#12949 unkA8 followsAttacker
+#12950 unkB0 attackerOffset
+#12951 unkC0 scaleBefore
+#12952 unkC4 shrinkScale
+#12953 unkC8 shrinkTime
+#12954 unkCC shrinkTimeLeft
+#12955 unkD0 isShrinking
+#12956 unkD4 attacker
+#12957 unkD8 animation
+#12958 unkDC facesCamera

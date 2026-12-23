@@ -1,0 +1,269 @@
+== XuiTabSceneData
+#27674 unk00 object
+#27675 unk04 flags
+#27676 unk08 tabCount
+#27677 unk0C currentTab
+#27678 unk10 tabElement
+#27679 unk14 defaultTab
+#27680 unk00 focusChanged
+#27681 unk04 hasFocus
+
+== text runs
+#27682 unk00 first
+#27683 unk04 last
+#27684 unk08 backgroundColour
+#27685 unk0C colour
+
+== the text and image messages
+#27686 unk00 itemIndex
+#27687 unk04 association
+#27688 unk08 isItem
+#27689 unk0C text
+#27690 unk10 pointSize
+#27691 unk14 forDisplay
+#27692 unk18 scroll
+#27693 unk1C style
+#27694 unk20 runCount
+#27695 unk24 runs
+#27696 unk00 itemIndex
+#27697 unk04 association
+#27698 unk08 isItem
+#27699 unk0C needsReload
+#27700 unk10 path
+#27701 unk14 brush
+#27702 unk18 imageObject
+#27703 unk00 revision
+#27704 unk04 itemIndex
+#27705 unk08 association
+#27706 unk10 text
+
+== the press and navigation messages
+#27707 unk00 wasPressed
+#27708 unk04 user
+#27709 unk08 isKeyPress
+#27710 unk00 itemIndex
+#27711 unk04 path
+#27712 unk08 staysVisible
+#27713 unk0C sourceTransition
+#27714 unk10 destinationTransition
+#27715 unk00 itemIndex
+#27716 unk04 isCurrent
+#27717 unk08 width
+#27718 unk0C height
+
+== scrolling
+#27719 unk00 -
+#27720 unk04 isSmooth
+#27721 unk08 baseSpeed
+#27722 unk0C acceleration
+#27723 unk10 maxSpeed
+#27724 unk14 currentSpeed
+#27725 unk00 total
+#27726 unk04 firstInView
+#27727 unk08 inViewCount
+
+== XuiControlData
+#27728 unk00 object
+#27729 unk04 classOverride
+#27730 unk08 visualName
+#27731 unk0C tabIndex
+#27732 unk10 flags
+#27733 unk14 navLeft
+#27734 unk18 navRight
+#27735 unk1C navUp
+#27736 unk20 navDown
+#27737 unk24 navTabForward
+#27738 unk28 navTabBackward
+#27739 unk2C text
+#27740 unk30 pointSize
+#27741 unk34 imagePath
+#27742 unk38 pressUser
+#27743 unk3C textRevision
+
+== the common list's fields and item sizes
+#27744 unk00 object
+#27745 unk04 layout
+#27746 unk08 flags
+#27747 unk0C selectedSize
+#27748 unk18 itemSpacing
+#27749 unk24 scrollBaseSpeed
+#27750 unk28 scrollMaxSpeed
+#27751 unk2C scrollAcceleration
+#27752 unk00 itemIndex
+#27753 unk04 width
+#27754 unk08 height
+#27755 unk0C isCurrent
+#27756 unk10 needsMeasure
+#27757 unk00 sizes
+#27758 unk08 count
+#27759 unk0C first
+
+== XuiListData
+#27760 unk00 object
+#27761 unk04 isCheckable
+#27762 unk08 keepsSizeUnfocused
+#27763 unk0C hasFocus
+#27764 unk10 currentIsHigher
+#27765 unk14 currentIsWider
+#27766 unk18 hasItemSizes
+#27767 unk1C focusDidNotFit
+#27768 unk20 scrollEndLast
+#27769 unk24 scrollEndFirst
+#27770 unk28 scrollBar
+#27771 unk2C itemGroup
+#27772 unk30 watermark
+#27773 unk34 skinItemWidth
+#27774 unk38 skinItemHeight
+#27775 unk3C itemWidth
+#27776 unk40 itemHeight
+#27777 unk44 skinCurrentHeight
+#27778 unk48 skinCurrentWidth
+#27779 unk4C currentHeight
+#27780 unk50 currentWidth
+#27781 unk54 spacingDown
+#27782 unk58 spacingAcross
+#27783 unk64 scrollsSmoothly
+#27784 unk68 scrollBaseSpeed
+#27785 unk6C scrollMaxSpeed
+#27786 unk70 scrollAcceleration
+#27787 unk74 scrollState
+#27788 unk78 scrollSpeed
+#27789 unk7C scrollTarget
+#27790 unk80 scrollTime
+#27791 unk84 elapsedTime
+#27792 unk88 marginRight
+#27793 unk8C marginBottom
+#27794 unk90 firstItemPosition
+#27795 unk9C itemAnchor
+#27796 unkA0 layout
+#27797 unkA4 makesItemsToFit
+#27798 unkA8 skinItem
+#27799 unkB0 items
+#27800 unkB8 scrollItems
+#27801 unkBC topSizes
+#27802 unkCC lastPageSizes
+#27803 unkDC currentControlIndex
+#27804 unkE0 itemsPerColumn
+#27805 unkE4 itemsPerRow
+#27806 unkE8 topItem
+#27807 unkEC currentItem
+#27808 unkF0 itemCount
+#27809 unkF4 flags
+
+== class globals
+#27810 dword_82DA8F90 g_xuiTextPresenterClass
+#27811 dword_82DA8FA0 g_xuiListItemClass
+#27812 dword_82DA8FA4 g_xuiScrollEndClass
+#27813 dword_82DA8FA8 g_xuiScrollBarClass
+#27814 dword_82DA8FAC g_xuiListClass
+#27815 dword_82DA8FB0 g_xuiCommonListClass
+#27816 dword_82DA8FBC g_xuiEditClass
+#27817 dword_82DA8FC0 g_xuiCaretClass
+#27818 dword_82DA8FC8 g_xuiImagePresenterClass
+#27819 dword_82DA8FCC g_xuiImageClass
+#27820 dword_82DA8FD4 g_xuiNineGridClass
+#27821 dword_82DAAE28 g_xuiVideoClass
+#27822 dword_82D83058 g_usersShareFocus
+#27823 dword_82DA9070 g_xuiInitFlags
+
+== XuiChildTimeline
+#27824 unk00 flags
+#27825 unk04 start
+#27826 unk08 end
+#27827 unk0C loop
+#27828 unk10 notifyStart
+#27829 unk14 notifyEnd
+#27830 unk18 target
+#27831 unk24 lastFrame
+#27832 unk28 pending
+#27833 unk2C offset
+#27834 unk30 time
+
+== the edit control's messages
+#27835 unk00 first
+#27836 unk04 second
+#27837 unk00 index
+#27838 unk04 text
+#27839 unk00 kind
+#27840 unk04 count
+#27841 unk08 countsFromCurrent
+#27842 unk00 element
+#27843 unk04 shownState
+#27844 unk08 nextState
+#27845 unk0C hasShownScrolling
+
+== XuiEditFields
+#27846 unk00 object
+#27847 unk04 scrollLeft
+#27848 unk14 scrollRight
+#27849 unk24 scrollUp
+#27850 unk34 scrollDown
+#27851 unk54 caret
+#27852 unk58 textElement
+#27853 unk5C hasText
+#27854 unk60 textStyle
+#27855 unk64 allowedChars
+#27856 unk68 passwordChar
+#27857 unk6C caretOffset
+#27858 unk70 firstLine
+#27859 unk74 firstCharacter
+#27860 unk78 lineStarts
+#27861 unk7C lineCount
+#27862 unk80 lineSpacing
+#27863 unk84 fontLineHeight
+#27864 unk88 lineHeight
+#27865 unk90 textLimit
+#27866 unk94 flags
+#27867 unk9C scroll
+#27868 unkA0 scrollTarget
+#27869 unkA4 maxScroll
+#27870 unkA8 scrollSpeed
+#27871 unkAC scrollBaseSpeed
+#27872 unkB0 scrollAcceleration
+#27873 unkB4 scrollMaxSpeed
+#27874 unkB8 scrollTime
+#27875 unkBC isTimerRunning
+#27876 unkC0 viewWidth
+#27877 unkC4 viewHeight
+#27878 unkC8 textHeight
+#27879 unkCC textWidth
+
+== sound and effect classes
+#27880 dword_82DA8F98 g_xuiSoundClass
+#27881 dword_82DA8FD8 g_xuiEffectClass
+#27882 dword_82DA8FDC g_xuiTextureEffectClass
+#27883 dword_82DA8FE0 g_xuiGrayscaleEffectClass
+#27884 dword_82DA8FE4 g_xuiRecolorEffectClass
+#27885 dword_82DA8FE8 g_xuiBrightPassEffectClass
+#27886 dword_82DA8FEC g_xuiEdgeEffectClass
+#27887 dword_82DA8FF0 g_xuiHVBlurEffectClass
+#27888 dword_82DA8FF4 g_xuiHBlurEffectClass
+#27889 dword_82DA3498 g_xuiVBlurEffectClass
+#27890 unk04 state
+#27891 unk08 flags
+#27892 unk0C volume
+#27893 unk00 object
+#27894 unk04 id
+#27895 dword_82DA8F70 g_xuiFigureClass
+#27896 unk00 object
+
+== XuiHtmlStyle
+#27897 unk00 flags
+#27898 unk04 font
+#27899 unk08 typeface
+#27900 unk0C colour
+#27901 unk10 size
+#27902 unk14 backgroundColour
+#27903 unk18 shadowColour
+#27904 unk1C alignment
+
+== XuiHtmlValues
+#27905 unk1C font
+#27906 unk20 metrics
+#27907 unk38 fontFlags
+#27908 unk3C size
+#27909 unk40 typeface
+#27910 unk44 colour
+#27911 unk48 shadowColour
+#27912 unk4C textStyle
+#27913 unk50 alignment

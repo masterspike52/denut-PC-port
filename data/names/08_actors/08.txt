@@ -1,0 +1,294 @@
+== Entity_AE0
+#15639 unk00 particles
+#15640 unk0C soundCue
+#15641 unk10 gridKind
+#15642 unk14 gridSpread
+#15643 unk18 gridWindow
+
+== Entity_758_180
+#15644 unk00 probe
+#15645 unk10 probeAction
+
+== Entity_758
+#15646 unk00 offsetMatrix
+#15647 unk40 boneFrame
+#15648 unk80 scale
+#15649 unk90 velocity
+#15650 unkA0 angularVelocity
+#15651 unkB0 boxMin
+#15652 unkC0 boxMax
+#15653 unkD0 mass
+#15654 unkD4 body
+#15655 unkD8 spareBody
+#15656 unkDC entity
+#15657 unkE0 boneSets
+#15658 unkE4 attachment
+#15659 unkE8 attachmentNameId
+#15660 unkEC hasBone
+#15661 unkF0 worldState
+#15662 unkF4 bone
+#15663 unkF8 navigation
+#15664 unk100 actuator
+#15665 unk110 actuatorHold
+#15666 unk180 probe
+#15667 unk194 totalVolume
+#15668 unk198 submergedVolume
+#15669 unk19C -
+#15670 unk1A0 -
+#15671 unk1A4 isInWater
+#15672 unk1A8 isPartlySubmerged
+#15673 unk1B0 probePoints
+#15674 unk2D0 collisionInfo
+#15675 unk3E0 -
+#15676 unk3E4 probeDragLevel
+#15677 unk3E8 keepsBoxOnce
+#15678 unk3EC isReplayed
+
+== Entity_156C
+#15679 unk1C specospyParams
+#15680 unkCC gameWorld
+#15681 unkD0 throttle
+#15682 unkD4 strafe
+#15683 unkD8 lift
+#15684 unkDC yaw
+#15685 unkE0 pitch
+#15686 unkE4 roll
+#15687 unkE8 worldYaw
+#15688 unkEC worldLift
+#15689 unkF0 holdsWeight
+#15690 unkF4 lastYaw
+#15691 unkF8 lastPitch
+#15692 unkFC lastRoll
+#15693 unk100 lastWorldYaw
+#15694 unk104 stillness
+#15695 unk108 bobPhase
+#15696 unk10C pitchSpeed
+#15697 unk110 yawSpeed
+#15698 unk114 bankSpeed
+#15699 unk120 addedAngularVelocity
+#15700 unk130 buoyancyPoint
+#15701 unk140 waterState
+#15702 unk144 submergedVolume
+#15703 unk148 totalVolume
+#15704 unk14C waterHeight
+#15705 unk150 waterPlane
+#15706 unk160 waterCurrent
+#15707 unk170 density
+#15708 unk174 isFlying
+#15709 unk178 teleports
+#15710 unk180 teleportPosition
+#15711 unk190 teleportRotation
+#15712 unk1A0 hasInput
+#15713 unk1A4 stepsWithoutInput
+#15714 unk1A8 startsFlying
+#15715 unk1B0 firstInertia
+
+== Entity_630
+#15716 unk00 blockId
+#15717 unk02 flags
+#15718 unk04 radius
+#15719 unk08 waterHeight
+#15720 unk0C depth
+#15721 unk10 position
+
+== Entity_1A0
+#15722 unk00 attachMode
+#15723 unk01 parentedAttachMode
+#15724 unk02 -
+#15725 unk04 parentPoint
+#15726 unk08 ownPoint
+#15727 unk0C parent
+#15728 unk10 parentFrame
+#15729 unk50 inverseParentFrame
+
+== Entity_9B0_00
+#15730 unk04 job
+
+== HavokCharacterRigidBodyCinfo
+#15731 unk00 filterInfo
+#15732 unk04 shape
+#15733 unk10 position
+#15734 unk20 rotation
+#15735 unk30 mass
+#15736 unk34 friction
+#15737 unk38 maxLinearVelocity
+#15738 unk3C allowedPenetration
+#15739 unk40 up
+#15740 unk50 maxSlope
+#15741 unk54 maxForce
+#15742 unk58 -
+#15743 unk5C -
+#15744 unk60 -
+#15745 unk64 debugColour
+
+== Struct823CD070
+#15746 unk00 position
+#15747 unk10 normal
+#15748 unk20 impulse
+#15749 unk30 direction
+// unk44 is who gets the hit; contacts only fill in unk40, which stands in when there's no unk44
+#15750 unk40 hitter
+#15751 unk44 attacker
+#15752 unk48 -
+#15753 unk50 -
+#15754 unk54 tellsAttacker
+#15755 unk58 damageRow
+#15756 unk5C damageScale
+#15757 unk60 surface
+#15758 unk70 attackKind
+#15759 unk71 hitBone
+#15760 unk74 -
+#15761 unk78 countsKnockDown
+#15762 unk7C alwaysHits
+#15763 unk80 throwsTarget
+#15764 unk84 tellsListenersOnly
+#15765 unk88 isThrowContact
+#15766 unk8C hits
+
+== Struct823CD070_Out
+#15767 unk00 damage
+#15768 unk04 tookEffect
+#15769 unk08 isKnockDown
+
+== HavokPhysicsSystemBase
+#15770 unk08 bodies
+#15771 unk14 constraints
+#15772 unk20 actions
+#15773 unk2C phantoms
+#15774 unk38 name
+#15775 unk3C userData
+#15776 unk40 isActive
+
+== HavokBreakableData_SetUnk24
+#15777 unk24 removesWhenBroken
+
+== HavokConvexConnectivity
+#15778 unk00 faceVertices
+#15779 unk04 faceVertexCounts
+#15780 unk08 faceCount
+
+== HavokRagdollLimits_SetLimits
+#15781 unkA0 coneMax
+#15782 unkB0 planeMin
+#15783 unkB4 planeMax
+#15784 unk88 twistMin
+#15785 unk8C twistMax
+#15786 unk90 tau
+
+== HavokRagdoll_SetLimits
+#15787 unk11C coneMax
+#15788 unk12C planeMin
+#15789 unk130 planeMax
+#15790 unk104 twistMin
+#15791 unk108 twistMax
+#15792 unk10C tau
+
+== HavokConstraintChainInstance
+#15793 unk08 instance
+#15794 unk0C chainData
+#15795 unk14 firstEntity
+#15796 unk18 secondEntity
+#15797 unk2C entities
+
+== HavokBallSocketLink
+#15798 unk00 pivotA
+#15799 unk10 pivotB
+
+== HavokPoweredLink
+#15800 unk00 pivotA
+#15801 unk10 pivotB
+#15802 unk20 targetA
+#15803 unk30 targetB
+#15804 unk40 motors
+#15805 unk4C switchesTarget
+
+== the chains' setters
+#15806 unk24 tau
+#15807 unk28 damping
+#15808 unk30 maxErrorDistance
+#15809 unk2C cfm
+#15810 unk38 angularCfmScale
+#15811 unk30 linearCfmScale
+
+== constraint data
+#15812 unk20 limit
+#15813 unk20 limit
+#15814 unk -
+
+== physics::ConstraintInstance
+#15815 unk1D wantsRuntime
+#15816 unk24 -
+
+== HavokAction
+#15817 unk08 world
+#15818 unk10 userData
+#15819 unk14 name
+
+== FrictionCinfo
+#15820 unk00 axleCentres
+#15821 unk20 centreOfMass
+#15822 unk30 spinAxis
+#15823 unk40 forward
+#15824 unk50 up
+#15825 unk60 inverseInertia
+#15826 unk90 inverseMass
+#15827 unk94 axleMassRadii
+#15828 unk9C axleRadii
+#15829 unkA4 loadSharing
+
+== AxleDescription
+#15830 unk00 forwardCurve
+#15831 unk40 sideGrowth
+#15832 unk44 sideStart
+#15833 unk48 wheelMass
+#15834 unk4C inverseWheelMass
+#15835 unk50 wheelMassShare
+#15836 unk54 radius
+#15837 unk58 inverseRadius
+#15838 unk5C ownLoadShare
+#15839 unk60 sharedLoadShare
+
+== FrictionDescription
+#15840 unk00 wheelbase
+#15841 unk04 inverseMass
+#15842 unk08 axles
+
+== FrictionInput
+#15843 unk00 axles
+#15844 unkC0 slipResetSpeed
+#15845 unkD0 chassis
+#15846 unk150 chassisMoved
+
+== AxleStatus
+#15847 unk00 forwardSlide
+#15848 unk04 sideSlide
+#15849 unk08 limitLoss
+#15850 unk0C sideForce
+#15851 unk10 forwardImpulse
+#15852 unk14 sideSlip
+#15853 unk18 forwardSlip
+#15854 unk1C sideLimitShare
+#15855 unk20 forwardLimitShare
+
+== AxleSolver
+#15856 unk00 forward
+#15857 unk10 forwardOnChassis
+#15858 unk20 forwardOnGround
+#15859 unk30 side
+#15860 unk40 sideOnChassis
+#15861 unk50 sideOnGround
+#15862 unk60 forwardVelocity
+#15863 unk64 wantedForwardVelocity
+#15864 unk68 sideVelocity
+#15865 unk6C load
+#15866 unk70 sideMass
+#15867 unk74 inverseSideMass
+#15868 unk78 forwardMass
+#15869 unk7C inverseForwardMass
+#15870 unk80 forwardImpulse
+#15871 unk84 sideImpulse
+#15872 unk88 maxForwardImpulse
+#15873 unk8C maxSideImpulse
+#15874 unk90 inverseMaxForwardImpulse
+#15875 unk94 inverseMaxSideImpulse
+#15876 unk98 forwardImpulseLost

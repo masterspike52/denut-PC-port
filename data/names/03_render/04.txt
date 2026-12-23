@@ -1,0 +1,288 @@
+== globals of global_shaders.cpp
+#5233 dword_82E18600 g_pixelShaders
+#5234 dword_82E18750 g_vertexShaders
+#5235 dword_82E1874C g_vertexDeclarationsMade
+#5236 dword_82E18404 g_shadersMade
+#5237 dword_82E18758 g_textureVertexShader
+#5238 dword_82E18764 g_textureX2VertexShader
+#5239 dword_82E187D4 g_textureAndDepthVertexShader
+#5240 dword_82E18728 g_regionBorderPixelShader
+#5241 dword_82E1872C g_lightRingTexturePixelShader
+#5242 dword_82E18734 g_lightRingTopPixelShader
+#5243 dword_82E1876C g_textureX4VertexShader
+#5244 dword_82E18774 g_textureZOverrideVertexShader
+#5245 dword_82E18778 g_diffuseVertexShader
+#5246 dword_82E1877C g_textureX2ScreenVertexShader
+#5247 dword_82E18784 g_positionVertexShader
+#5248 dword_82E187A4 g_perturbVertexShader
+#5249 dword_82E187A8 g_perturbScreenVertexShader
+#5250 dword_82E187AC g_pollenVertexShader
+#5251 dword_82E187BC g_textureOffsetVertexShader
+#5252 dword_82E187C4 g_butterflyVertexShader
+#5253 dword_82E187CC g_positionTextureLitVertexShader
+#5254 dword_82E18608 g_solidConstantPixelShader
+#5255 dword_82E1860C g_texturePixelShader
+#5256 dword_82E18614 g_textureDiffusePixelShader
+#5257 dword_82E18618 g_textureConstantPixelShader
+#5258 dword_82E1861C g_textureDiffuseConstPixelShader
+#5259 dword_82E18630 g_gaussianBlurPixelShader
+#5260 dword_82E1863C g_perturbPixelShader
+#5261 dword_82E18640 g_perturbScreenPixelShader
+#5262 dword_82E18644 g_pollenPixelShader
+#5263 dword_82E18738 g_healthLiquidPixelShader
+#5264 dword_82E18648 g_alphaConstColourPixelShader
+#5265 dword_82E1864C g_blendToWhitePixelShader
+#5266 dword_82E18650 g_blendConst2UvsPixelShader
+#5267 dword_82E186C8 g_scoreboardPixelShader
+#5268 dword_82E186CC g_corruptFullscreenPixelShader
+#5269 dword_82E186D0 g_corruptBlockPixelShader
+#5270 dword_82E18690 g_dxt1AsAlphaPixelShader
+#5271 dword_82E186D4 g_textureAndDepthPixelShader
+#5272 dword_82E18704 g_hologramPixelShader
+#5273 dword_82E18708 g_hologramRaysPixelShader
+#5274 dword_82E18710 g_downsamplePixelShader
+#5275 dword_82E18714 g_hdrAndBloomFinalPixelShader
+#5276 dword_82E18628 g_depthOfFieldPixelShader
+#5277 dword_82E1862C g_depthOfFieldFogPixelShader
+#5278 dword_82E18664 g_quickBlurPixelShader
+#5279 dword_82E18668 g_quickBlurOffsetPixelShader
+#5280 dword_82E18754 g_texture25dVertexShader
+#5281 dword_82E187B4 g_particle3dVertexShader
+#5282 dword_82E187B8 g_sprite3dSpatialVertexShader
+#5283 dword_82E18658 g_sprite3dPixelShader
+#5284 dword_82E1865C g_sprite3dSpatialPixelShader
+#5285 dword_82E187B0 g_particleNormalMapVertexShader
+#5286 dword_82E18654 g_spriteNormalMapPixelShader
+#5287 dword_82E18638 g_separableBlurPixelShader
+#5288 dword_82E18674 g_extractGlowPixelShader
+#5289 dword_82E1867C g_twoTextureBlendPixelShader
+#5290 dword_82E18684 g_glowCompositePixelShader
+#5291 dword_82E18688 g_glowAntiWhitingPixelShader
+#5292 dword_82E1868C g_statusDialPixelShader
+#5293 dword_82E187A0 g_waterDensityVertexShader
+#5294 dword_82E18604 g_solidPixelShader
+#5295 dword_82E186A0 g_waterAdvectScalarPixelShader
+#5296 dword_82E186A4 g_waterAdvectVectorPixelShader
+#5297 dword_82E186A8 g_waterDiffuseScalarPixelShader
+#5298 dword_82E186AC g_waterDiffuseVectorPixelShader
+#5299 dword_82E186B0 g_waterEvictionPixelShader
+#5300 dword_82E186B4 g_waterAttenuationPixelShader
+#5301 dword_82E186B8 g_waterDensityPixelShader
+#5302 dword_82E186BC g_waterDensityFixPixelShader
+#5303 dword_82E186C0 g_waterNormalPixelShader
+#5304 dword_82E186C4 g_waterCopyPixelShader
+#5305 dword_82E18760 g_untransformedVertexShader
+#5306 dword_82E18768 g_textureX3VertexShader
+#5307 dword_82E18624 g_addTwoTexturesPixelShader
+#5308 dword_82E18634 g_gaussianBlurGainPixelShader
+#5309 dword_82E186D8 g_selectEdgeDetectPixelShader
+#5310 dword_82E186DC g_selectDarkeningPixelShader
+#5311 dword_82E186E0 g_selectDarkenWaterPixelShader
+#5312 dword_82E186E4 g_selectOutlinePixelShader
+#5313 dword_82E186E8 g_selectOutlineWaterPixelShader
+#5314 dword_82E186EC g_selectOutlineSolidPixelShader
+#5315 dword_82E186F0 g_selectCombinePixelShader
+#5316 dword_82E186F4 g_selectCombineFirstPixelShader
+#5317 dword_82E186F8 g_selectBlurCombinePixelShader
+#5318 dword_82E186FC g_selectQuickFixPixelShader
+#5319 dword_82E18700 g_selectFixApplyPixelShader
+#5320 dword_82E1871C g_depthToSilhouettePixelShader
+#5321 dword_82E18720 g_addFourTexturesPixelShader
+#5322 dword_82E18780 g_textureX2ColourVertexShader
+#5323 dword_82E187C8 g_positionLitVertexShader
+#5324 dword_82E1873C g_checkpointCirclePixelShader
+#5325 dword_82E18740 g_checkpointTrailPixelShader
+#5326 dword_82E1875C g_textureNormaliseVertexShader
+// Vertex declarations: position is FLOAT3, position2 FLOAT2.
+#5327 off_82D9B9F0 g_vertexDeclarations
+#5328 dword_82D9B9F4 g_positionDecl
+#5329 dword_82D9BA04 g_position2ColourTextureDecl
+#5330 dword_82D9BA0C g_position2ColourDecl
+#5331 dword_82D9BA14 g_positionTextureDecl
+#5332 dword_82D9BA1C g_positionTextureX2Decl
+#5333 dword_82D9BA24 g_positionTextureX3Decl
+#5334 dword_82D9BA34 g_packedPositionTextureDecl
+#5335 dword_82D9BA44 g_position2TextureX2Decl
+#5336 dword_82D9BA4C g_position2TextureX4Decl
+#5337 dword_82D9BA7C g_positionTextureColourDecl
+#5338 dword_82D9BA84 g_positionTextureColourX2Decl
+#5339 dword_82D9BA8C g_positionTextureX2ColourDecl
+#5340 dword_82D9BAB4 g_positionNormalDecl
+#5341 dword_82D9BA94 g_halfPackedPositionColourDecl
+#5342 dword_82D9BAA4 g_position2TextureDecl
+#5343 dword_82D9BABC g_positionNormalTextureDecl
+
+== VertexDeclarationEntry
+#5344 unk00 elements
+#5345 unk04 declaration
+
+== ProbeRegion
+#5346 unk00 low
+#5347 unk10 high
+#5348 unk20 columns
+#5349 unk24 rows
+#5350 unk2C firstProbe
+#5351 unk30 cellSize
+
+== globals of misc_textures.cpp
+#5352 byte_82DF09E0 g_watermarkText
+#5353 dword_82DF0A60 g_watermarkLastCharacter
+#5354 unk_82DF0A64 g_bannerText
+#5355 dword_82DF0AE8 g_watermarkTexture
+#5356 flt_82DF0AEC g_watermarkTwoOverWidth
+#5357 flt_82DF0AF0 g_watermarkOneOverWidth
+#5358 dword_82DF0AF4 g_watermarkLeft
+#5359 dword_82DF0AF8 g_watermarkRight
+#5360 dword_82DF0AFC g_watermarkTop
+#5361 dword_82DF0B00 g_watermarkBottom
+#5362 dword_82E294C8 s_watermarkTextureId
+
+== globals of model_instance.cpp
+#5363 flt_82D9BB60 g_membraneWindStrength
+#5364 flt_82D9BB64 g_membraneWindJitter
+#5365 flt_82D9BB68 g_membraneGravity
+#5366 unk_82D9BB90 g_membraneWind
+#5367 dword_82E18284 g_membraneSimulationVertexShader
+#5368 dword_82E18288 g_membraneMatrixVertexShader
+#5369 dword_82E1828C g_membraneDummyPixelShader
+#5370 dword_82E18290 g_membraneNoiseAsset
+#5371 dword_82E18294 g_membraneNoiseTexture
+#5372 dword_82E1B920 g_trophyHouseModel
+#5373 dword_82E1B924 g_goldTtHouseModel
+#5374 unk_82D9BB30 kMembraneIdentityRows
+#5375 dword_82E1B900 g_modelsWithoutMips
+
+== ModelChunk35
+#5376 unk00 membraneCount
+#5377 unk04 vertexCount
+
+== ModelChunk35Membrane
+#5378 unk00 firstVertex
+#5379 unk04 columns
+#5380 unk08 rows
+
+== ModelChunk35_Update
+#5381 unk34 columns
+
+== ModelInstanceAttachment
+#5382 unk00 instance
+#5383 unk04 firstFrame
+#5384 unk08 lastFrame
+#5385 unk0C firstLocalFrame
+#5386 unk10 lastLocalFrame
+#5387 unk14 startCentre
+#5388 unk18 firstChild
+#5389 unk1C lastChild
+#5390 unk20 flags
+#5391 unk24 gridCell
+#5392 unk30 centre
+#5393 unk40 childDistance
+#5394 unk44 -
+#5395 unk48 -
+#5396 unk50 bufferCentres
+#5397 unk70 bufferRadii
+#5398 unk80 bufferLows
+#5399 unkA0 bufferHighs
+#5400 unkC0 baseLow
+#5401 unkD0 baseHigh
+#5402 unkE0 addedLows
+#5403 unk100 addedHighs
+#5404 unk120 initialLow
+#5405 unk130 initialHigh
+#5406 unk140 animPlayer
+#5407 unk144 animSlots
+#5408 unk148 holdsAnimation
+#5409 unk14C graphTexture
+#5410 unk150 name
+
+== ModelInstanceEffects
+#5411 unk00 -
+#5412 unk04 -
+#5413 unk08 effects
+#5414 unk0C -
+#5415 unk10 effectCount
+#5416 unk14 -
+
+== StreamedTextureUser
+#5417 unk00 entity
+#5418 unk04 textureIndex
+
+== StreamedTexture_34
+#5419 unk00 attachment
+#5420 unk04 textureIndex
+
+== StreamedTexture
+#5421 unk00 nameId
+#5422 unk04 userCount
+#5423 unk08 mipAsset
+#5424 unk0C topAsset
+#5425 unk10 mipRecord
+#5426 unk14 topRecord
+#5427 unk18 topId
+#5428 unk1C mipId
+#5429 unk20 entityUsers
+#5430 unk34 attachmentUsers
+#5431 unk48 lastWanted
+#5432 unk4A flags
+
+== ModelAsset_10_54
+#5433 unk0C version
+#5434 unk1C textureCount
+#5435 unk20 properties
+#5436 unk28 objects
+#5437 unk30 objectBitsSize
+#5438 unk74 hierarchy
+#5439 unk78 -
+#5440 unk7C textures
+#5441 unk90 worldViewRegister
+#5442 unkD4 settingsVertexRegister
+#5443 unkD8 settingsPixelRegister
+#5444 unkDC effects
+#5445 unkEC statePrograms
+#5446 unkF0 sectionTemplate
+#5447 unkF4 instanceWords
+#5448 unkF8 instanceWordCount
+#5449 unkFC resources
+#5450 unk100 instanceResourcesOffset
+#5451 unk104 skeleton
+#5452 unk108 flags
+#5453 unk110 animProperties
+#5454 unk140 lodListCount
+#5455 unk144 lodLists
+#5456 unk148 textureBounds
+
+== ModelAsset_10_54_148
+#5457 unk00 centre
+#5458 unk0C radius
+#5459 unk10 texelScale
+
+== ModelAsset_10_54_144
+#5460 unk00 levelCount
+#5461 unk04 levels
+#5462 unk08 centre
+
+== ModelAsset_10_54_144_04
+#5463 unk00 startDistance
+#5464 unk04 objectBlend
+#5465 unk08 objectCount
+#5466 unk0C objects
+
+== RenderGraphInstanceData
+#5467 unk00 textures
+#5468 unk04 hierarchy
+#5469 unk08 objectBits
+#5470 unk10 objectBytes
+#5471 unk18 -
+#5472 unk1C -
+#5473 unk20 gpuSection
+#5474 unk24 gpuCachedSection
+#5475 unk28 lastBones
+#5476 unk2C words
+#5477 unk3C -
+#5478 unk40 lodLevels
+#5479 unk48 vertexBufferBlock
+
+== ModelAsset_10_60
+#5480 unk00 isMissing
+#5481 unk04 isTop
+#5482 unk08 streamedTexture

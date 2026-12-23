@@ -1,0 +1,326 @@
+== Class82110F88
+#251 Class82110F88 WorldPathPoint
+#252 unk10 position
+#253 unk20 innerPoint
+#254 unk30 outerPoint
+#255 unk40 sideDirection
+#256 unk50 backEdge
+#257 unk60 frontEdge
+#258 unk70 direction
+#259 unk80 reverseDirection
+#260 unk90 planeDistance
+#261 unk98 halfWidth
+#262 unk9C halfHeight
+#263 unkA0 speedLimit
+#264 unkA4 angles
+#265 unkB0 usesAngles
+#266 unkB4 type
+
+== Class82110F8C
+#267 Class82110F8C WorldPathSegment
+#268 unk10 startPoint
+#269 unk14 endPoint
+#270 unk18 next
+#271 unk1C previous
+#272 unk20 direction
+#273 unk30 sideNormal
+#274 unk40 otherSideNormal
+#275 unk50 sideDistance
+#276 unk54 otherSideDistance
+#277 unk58 length
+#278 unk5C innerLength
+#279 unk60 outerLength
+#280 unk64 startDistance
+#281 unk68 yaw
+#282 unk6C kind
+
+== Class820015F4
+#283 Class820015F4 WorldPathGroundSegment
+// type 1: the height goes between the points themselves, the rest as on the ground
+== Class82110FBC
+#284 Class82110FBC WorldPathPointHeightSegment
+== Class82110FA4
+#285 Class82110FA4 WorldPathFlyingSegment
+#286 unk70 floorNormal
+#287 unk80 ceilingNormal
+#288 unk90 floorDistance
+#289 unk94 ceilingDistance
+
+== RayHitCollector82000D48
+#290 unk08 ignored
+#291 unk10 record
+#292 unk14 includedFlags
+#293 unk18 excludedFlags
+#294 unk20 from
+#295 unk30 to
+#296 unk44 hasHit
+
+== RayHitCollector82000D50
+#297 unk08 ignored
+#298 unk10 includedFlags
+#299 unk14 excludedFlags
+#300 unk20 from
+#301 unk30 to
+#302 unk40 stopsAtFirst
+#303 unk48 hasHit
+#304 unk50 hitPoint
+
+== CdPointCollector82115CB4
+#305 unk08 ignored
+#306 unk10 record
+#307 unk14 includedFlags
+#308 unk18 excludedFlags
+#309 unk1C hasHit
+
+== CdPointCollector82115CBC
+#310 unk08 ignored
+#311 unk10 includedFlags
+#312 unk14 excludedFlags
+#313 unk18 stopsAtFirst
+#314 unk1C hasHit
+#315 unk20 hitDistance
+
+== CdBodyPairCollector82115CC4
+#316 unk08 ignored
+#317 unk10 includedFlags
+#318 unk14 excludedFlags
+#319 unk18 hasHit
+
+== CdPointCollector82115BEC
+#320 unk08 ignored
+#321 unk10 results
+#322 unk14 includedFlags
+#323 unk18 excludedFlags
+#324 unk1C maxRecords
+#325 unk20 recordCount
+#326 unk24 resultCount
+
+== RayHitCollector82115CAC
+#327 unk08 ignored
+#328 unk10 results
+#329 unk14 maxRecords
+#330 unk18 recordCount
+#331 unk1C resultCount
+#332 unk20 includedFlags
+#333 unk24 excludedFlags
+#334 unk28 from
+#335 unk2C to
+
+#336 Struct8223A330_08 WorldQueryResult
+#337 Struct8223A330_18C WorldQueryIgnored
+
+== globals of world_step.cpp
+#338 dword_82D99170 g_reverbZonesEnabled
+#339 dword_82D99174 g_reverbFollowsCamera
+#340 unk10 -
+
+== globals of worlds.cpp
+#341 unk_82E18154 g_worldSlots
+#342 dword_82E0B6FC g_placementShuffleCount
+#343 dword_82E0B6A8 g_placementSwapCount
+#344 unk_82E0B628 g_placementSwaps
+#345 unk_82E0B6AC g_placementShuffles
+#346 dword_82E0B5AC g_worldLoadHook
+#347 dword_82E181F4 g_currentWorldSlot
+#348 dword_82E181F8 g_activeWorldSlot
+#349 dword_82E18214 g_worldsSteppedHook
+#350 byte_82E198D2 g_isWorldLoading
+#351 dword_82E18218 g_levelsUpdatedHook
+#352 flt_82D9B9D4 g_depthOfFieldRanges
+#353 flt_82D993D0 g_environmentColorScales
+#354 flt_82D9B9E8 g_depthOfFieldFadeEnd
+#355 flt_82D9B9EC g_depthOfFieldFadeStart
+#356 unk_82E0AF40 g_environmentConstants
+#357 unk_82E0B5A4 g_pendingTasks
+// both only run around the world's script being fetched; nothing sets them
+#358 dword_82E0B5B0 g_worldScriptIdHook
+#359 dword_82E0B5B4 g_worldScriptHook
+#360 dword_821072E8 -
+#361 unk_82E2B730 kDefaultPosition
+#362 unk_8211729C kDefaultAngles
+#363 unk_82105F10 kDefaultRotation
+#364 dword_82E28D8C g_terroriumAct3LightSetupId
+#365 unk_82DF0930 -
+#366 dword_82E199F4 g_triangleBody
+#367 dword_82E199F8 g_triangleMeshShape
+#368 dword_82E199FC g_triangleTreeShape
+#369 dword_82E19A00 g_triangleMoppCode
+#370 dword_82E19A04 g_triangleVertices
+#371 dword_82E19A08 g_triangleIndices
+#372 dword_82E19A0C g_triangleMaterialIndex
+#373 dword_82E19A10 g_triangleMaterial
+
+== avatar_util_823533A0
+#374 unk kind
+#375 unk2 -
+#376 unk3 handle
+
+== Class820031F0_AddEntry
+#377 unk innerRadius
+#378 unk2 lightId
+
+== World_util_82394020
+#379 unk80 lifetime
+#380 unk84 radius
+
+== Common_util_82384028
+#381 unkB0 scale
+#382 unkF0 gameRef
+#383 unkF4 staysAfterGame
+#384 unk10C -
+
+== World_AttachPad
+#385 unk worksUnderMenus
+
+== World_util_helper
+#386 unk2 -
+
+== Common_util_8239EEB0
+#387 unk4 kind
+#388 unk5 isInFrame
+#389 unk7 age
+
+== src/game/worlds.cpp|BackgroundParams
+#390 unk1C4 -
+
+== World_CreateBackgroundObject
+#391 unk08 animationId
+#392 unk0C animationEventsId
+
+== Common_util_8238EB90
+#393 unk immediately
+== Common_util_8238E8E8
+#394 unk startsInactive
+
+== WorldHook4_util_helper_824FEC30
+#395 unk place
+#396 unk2 time
+#397 unk3 hasFinished
+#398 unk4 isInRound
+
+== QueueTurns
+#399 unk bone
+#400 unk2 axis
+== World_util_82397900
+#401 unk bone
+#402 unk2 axis
+#403 unk3 postMatrix
+== ScriptCommand_World_helper_82397840
+#404 unk bone
+#405 unk2 axis
+#406 unk3 immediately
+
+== World_ApplyVelocityMotorToNamedConstraints
+#407 unk targetVelocity
+#408 unk2 maxForce
+== Common_util_823A8DB8
+#409 unk -
+== ScriptCommand_util_8239FBB0
+#410 unk2C marksStencil
+
+== Common_util_82536018
+#411 unk -
+#412 unk2 strength
+#413 unk3 length
+#414 unk4 nearRadius
+#415 unk5 farRadius
+#416 unk7 isActive
+#417 unk8 -
+#418 unk9 -
+
+== Class82003920
+#419 Class82003920 LevelPusherPhantom
+#420 unkD0 entries
+#421 unkD4 entryCount
+#422 unkD8 capacityAndFlags
+#423 unkDC referenceBody
+#424 unkE0 lock
+== Class82003920::Entry
+#425 unk00 body
+#426 unk04 massChanger
+#427 unk08 hasLeft
+
+== Struct82E181F4_15B0_1B4C_Entry
+#428 Struct82E181F4_15B0_1B4C_Entry LevelPusher
+#429 unk00 nextIsActive
+#430 unk04 nextStrength
+#431 unk08 nextSpreads
+#432 unk10 nextPosition
+#433 unk20 nextRotation
+#434 unk30 placementChanged
+#435 unk34 isActive
+#436 unk38 spreadsBodies
+#437 unk3C -
+#438 unk40 castsHitBody
+#439 unk44 phantom
+#440 unk48 entity
+#441 unk4C body
+#442 unk50 -
+#443 unk60 position
+#444 unk70 axis
+#445 unk80 rotation
+#446 unk90 strength
+#447 unk94 length
+#448 unk98 nearRadius
+#449 unk9C farRadius
+#450 unkA0 placement
+#451 unkE0 inversePlacement
+#452 unk120 coneAngle
+#453 unk124 castLength
+#454 unk128 straightPushShare
+#455 unk12C isReleased
+#456 unk130 castsBlocked
+#457 unk164 castReaches
+#458 unk198 castHits
+#459 unk1CC castIndex
+#460 unk1D0 averageReach
+
+== Struct82E181F4_15B0_4A1C
+#461 unk00 world
+#462 unk04 scenes
+#463 unk44 sceneCount
+#464 unk48 hiddenFrames
+
+== Struct82E181F4_15B0_1DC8_Object
+#465 unk00 kind
+#466 unk04 combineMode
+#467 unk08 results
+#468 unk28 groupId
+#469 unk2C isSetUp
+#470 unk30 hasStarted
+#471 unk34 isReleased
+#472 unk38 indicators
+#473 unk3C world
+#474 unk40 level
+#475 unk50 elementPosition
+#476 unk60 elementRotation
+#477 unk70 hasElementPlacement
+#478 unk74 playerBody
+
+== Struct82E181F4_15B0_1DC8
+#479 unk00 objectives
+#480 unk04 endsNow
+#481 unk08 isRunning
+#482 unk0C groupId
+#483 unk10 objectiveCount
+#484 unk14 scores
+#485 unk34 scorePairs
+#486 unk74 results
+#487 unk94 resultsReported
+#488 unk9C playersResult
+#489 unkA0 othersResult
+#490 unkA4 hasTimeLimit
+#491 unkA5 playedTimeUpCue
+#492 unkA8 timeLimit
+#493 unkAC elapsedTime
+#494 unkB0 startTime
+
+== Struct82E181F4_15B0_1DD0
+#495 unk00 groupId
+#496 unk04 timeLimit
+#497 unk08 nextGroupOnPass
+#498 unk0C nextGroupOnFail
+#499 unk10 passesWhenUndecided
+#500 unk14 combineMode
+#501 unk18 moodResult
+#502 unk1C hasCountdown

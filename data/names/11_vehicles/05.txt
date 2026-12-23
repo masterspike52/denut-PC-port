@@ -1,0 +1,289 @@
+== VehicleBlockStereo
+#21557 unk480 soundSlot
+#21558 unk484 trackIndex
+#21559 unk488 isOn // as VehicleBlockSpotlight's, for vehicleBlockSpotlight_callback
+#21560 unk48C tracks
+#21561 unk490 buttonIsHeld
+#21562 unk494 buttonHeldTime
+#21563 unk498 pressIsUsed
+#21564 unk49C messageDelay
+#21565 unk4A0 messageInterval
+#21566 unk4A4 hearingRange
+
+== VehicleBlockGyroscopeParams
+#21567 unk3C0 rollStrength
+#21568 unk3C4 pitchStrength
+#21569 unk3C8 usesButton
+#21570 unk3CC worksWhileHeld
+#21571 unk3D0 sound
+
+== VehicleBlockGyroscope
+#21572 unk480 rollStrength
+#21573 unk484 pitchStrength
+#21574 unk488 -
+#21575 unk48C wantsSpin
+#21576 unk490 usesButton
+#21577 unk494 worksWhileHeld
+#21578 unk498 isSpinning
+#21579 unk49C shownSpinning
+#21580 unk4A0 spinAngle
+#21581 unk4A4 spinSpeed
+#21582 unk4A8 spinBone
+#21583 unk4B0 soundHandle
+#21584 unk4B4 sound
+
+== VehicleBlockSpotlightParams
+#21585 unk3C0 onSound
+#21586 unk400 offSound
+#21587 unk440 isAlwaysOn
+
+== VehicleBlockSpotlight
+#21588 unk480 -
+#21589 unk484 buttonIsHeld
+#21590 unk488 isOn
+#21591 unk48C isAlwaysOn
+#21592 unk490 onSoundHandle
+#21593 unk494 onSound
+#21594 unk4D4 offSoundHandle
+#21595 unk4D8 offSound
+
+// by a block's unkF0; the inverse ones hold each axis turned back
+== globals of vehicle_block_grid.cpp
+#21596 unk_82DA1730 kBlockTurns
+#21597 unk_82DA18B0 kBlockTurnZAxes
+#21598 unk_82DA1A30 kBlockTurnYAxes
+#21599 unk_82DA1BB0 kBlockTurnNegativeXAxes
+#21600 unk_82DA1D30 kInverseTurnZAxes
+#21601 unk_82DA2030 kInverseTurnNegativeXAxes
+#21602 unk_82100190 kGridMirrorSigns
+#21603 unk_821001F0 kGridMirrorFarSides
+
+== globals of vehicle_block_jet.cpp
+#21604 off_82D9F5E8 kJetEngineBoneHook
+
+== VehicleBlockJetEngineParams
+#21605 unk3C0 consumption
+#21606 unk3C4 fullThrust
+#21607 unk3C8 waterThrustScale
+#21608 unk3CC runsWhere
+#21609 unk3D0 pushesWithoutFlying
+#21610 unk3D4 hasAdvancedSettings
+#21611 unk3D8 -
+#21612 unk3DC hasSwitch
+#21613 unk420 slowestTurnTime
+#21614 unk424 fastestTurnTime
+#21615 unk428 throttleDownTime
+#21616 unk42C throttleUpTime
+#21617 unk430 pitchUpSlowTime
+#21618 unk434 pitchDownSpeedTime
+#21619 unk438 bladeStopTime
+#21620 unk43C -
+#21621 unk440 -
+#21622 unk444 propellerBlur
+#21623 unk448 wingEntry
+#21624 unk494 startSound
+#21625 unk4D4 stopSound
+#21626 unk514 runningSound
+#21627 unk554 switchOnSound
+#21628 unk594 switchOffSound
+#21629 unk5D4 showsPushDirection
+#21630 unk5D8 unfoldedModelValue
+#21631 unk5DC groundEffects
+#21632 unk5E0 lowGroundEffects
+#21633 unk5E4 -
+#21634 unk5E8 -
+
+== VehicleBlockJetEngine
+#21635 unk480 consumption
+#21636 unk484 hasSwitch
+#21637 unk488 switchDelay
+#21638 unk48C onRequests
+#21639 unk490 isSwitchedOn
+#21640 unk494 wasSwitchedOn
+#21641 unk498 switchState // as VehicleBlockBalloon's, for vehicleBlockBalloon_callback
+#21642 unk49C nextSwitchState
+#21643 unk4A0 bladePhantom
+#21644 unk4A4 switchOnSoundHandle
+#21645 unk4A8 switchOffSoundHandle
+#21646 unk4AC switchOnSound
+#21647 unk4EC switchOffSound
+#21648 unk52C fullThrust
+#21649 unk530 waterThrustScale
+#21650 unk534 pushesWithoutFlying
+#21651 unk538 hasAdvancedSettings
+#21652 unk53C facesForward
+#21653 unk540 -
+#21654 unk544 runsWhere
+#21655 unk548 canRunHere
+#21656 unk54C couldRunHere
+#21657 unk550 currentThrust
+#21658 unk554 thrustShare
+#21659 unk558 driverThrustShare
+#21660 unk560 -
+#21661 unk570 localDirection
+#21662 unk580 worldPosition
+#21663 unk590 worldDirection
+#21664 unk5A0 pointForceLength
+#21665 unk5A4 bodyForceLength
+#21666 unk5A8 torqueLength
+#21667 unk5B0 forcePoint
+#21668 unk5C0 pointForce
+#21669 unk5D0 bodyForce
+#21670 unk5E0 torque
+#21671 unk5F0 startSoundHandle
+#21672 unk5F4 stopSoundHandle
+#21673 unk5F8 runningSoundHandle
+#21674 unk5FC startSound
+#21675 unk63C stopSound
+#21676 unk67C runningSound
+#21677 unk6BC heardThrottle
+#21678 unk6C0 lastThrottleSlider
+#21679 unk6C4 lastBankSlider
+#21680 unk6C8 lastPitchSlider
+#21681 unk6CC lastChameleonSlider
+#21682 unk6D4 nozzleParameter
+#21683 unk6D8 secondNozzleParameter
+#21684 unk6DC nozzleOpening
+#21685 unk6E0 nozzleWobble
+#21686 unk6E4 bladeBone
+#21687 unk6E6 secondBladeBone
+#21688 unk6E8 bladeSpeedShare
+#21689 unk6EC bladeAngle
+#21690 unk6F0 bladeRamp
+#21691 unk6F4 secondBladeAngle
+#21692 unk6F8 secondBladeRamp
+#21693 unk6FC secondBladeDelay
+#21694 unk700 unfedCoastSpeed
+#21695 unk704 unfedCoastTime
+#21696 unk708 isFed
+#21697 unk70C undrivenCoastSpeed
+#21698 unk710 undrivenCoastTime
+#21699 unk714 -
+#21700 unk718 -
+#21701 unk71C throttleDownRate
+#21702 unk720 throttleUpRate
+#21703 unk724 pitchUpSlowRate
+#21704 unk728 pitchDownSpeedRate
+#21705 unk72C bladeStopTime
+#21706 unk730 -
+#21707 unk734 smoothedThrottle
+#21708 unk738 isReversing
+#21709 unk73C pushedForward
+#21710 unk740 slowestTurnSpeed
+#21711 unk744 fastestTurnSpeed
+#21712 unk748 isInWater
+#21713 unk74C waterChangeDelay
+#21714 unk754 propellerBlur
+#21715 unk758 fuel
+#21716 unk75C stepsSinceForward
+#21717 unk760 stepsWithoutThrust
+#21718 unk764 wasDriven
+#21719 unk768 isDriven
+#21720 unk76C restartsSounds
+#21721 unk770 stallEffectsRun
+#21722 unk774 showsPushDirection
+#21723 unk778 isEdited
+#21724 unk77C wingEntry
+#21725 unk7C8 heatHazes
+#21726 unk7DC flares
+#21727 unk7F0 rearSmokes
+#21728 unk804 frontSmokes
+#21729 unk818 firingEffects
+#21730 unk82C bubbles
+#21731 unk840 firingInstances
+#21732 unk854 flareInstances
+#21733 unk868 unfoldedModelValue
+#21734 unk86C isUnfolded
+#21735 unk870 wantsUnfolded
+#21736 unk874 groundEffects
+#21737 unk878 lowGroundEffects
+#21738 unk87C groundEffect
+#21739 unk880 lowGroundEffect
+#21740 unk884 groundMaterial
+#21741 unk885 lowGroundMaterial
+#21742 unk888 -
+#21743 unk88C -
+#21744 unk890 groundPhantom
+#21745 unk8A0 groundBoxMin
+#21746 unk8B0 groundBoxMax
+
+== VehicleBlockAircushionParams
+#21747 unk3C0 fullLength
+#21748 unk3C4 springStrength
+#21749 unk3C8 -
+#21750 unk3CC springFriction
+#21751 unk3D0 goDownTime
+#21752 unk3D4 fillTime
+#21753 unk3D8 onCompression
+#21754 unk3DC onExtension
+#21755 unk3E0 -
+
+== VehicleBlockAircushion
+#21756 unk490 springDirection
+#21757 unk4A0 fullLength
+#21758 unk4A4 springLength
+#21759 unk4A8 springStrength
+#21760 unk4AC -
+#21761 unk4B0 springFriction
+#21762 unk4B4 goDownTime
+#21763 unk4B8 fillTime
+#21764 unk4BC onCompression
+#21765 unk4C0 onExtension
+#21766 unk4C4 fillState
+#21767 unk4CC fillStateTimeLeft
+#21768 unk4D0 touchCountIndex
+#21769 unk4D4 -
+#21770 unk4D8 soundSlot
+#21771 unk4DC springBones
+#21772 unk4EC springLengths
+
+== VehicleBlockBalloonParams
+#21773 unk3C0 lift
+#21774 unk3C4 wingEntry
+#21775 unk410 sounds
+#21776 unk510 fillTime
+#21777 unk514 emptyTime
+
+== VehicleBlockBalloon
+#21778 unk480 -
+#21779 unk490 lift
+#21780 unk494 liftShare
+#21781 unk498 switchState
+#21782 unk49C fillRate
+#21783 unk4A0 emptyRate
+#21784 unk4A4 changeRate
+#21785 unk4A8 fullness
+#21786 unk4AC balloonBone
+#21787 unk4B0 forcePoint
+#21788 unk4C0 pointForce
+#21789 unk4D0 bodyForce
+#21790 unk4E0 torque
+#21791 unk4F0 wingEntry
+#21792 unk53C fillSoundHandle
+#21793 unk540 emptySoundHandle
+#21794 unk544 fullSoundHandle
+#21795 unk548 stayFullSoundHandle
+#21796 unk54C sounds
+#21797 unk64C endEmptyRate
+#21798 unk650 isEdited
+#21799 unk654 fuel
+
+== BlockMessageVehicleAvailable
+#21800 unk04 isHandled
+#21801 unk08 vehicle
+#21802 unk0C block
+#21803 unk10 placeKind
+#21804 unk14 placeIndex
+#21805 unk18 hasSecondPlace
+#21806 unk20 blockPosition
+#21807 unk30 localPlacePosition
+#21808 unk40 blockAngles
+#21809 unk4C isDriverSeat
+#21810 unk50 preferredKinds
+#21811 unk54 ignoresSight
+#21812 unk58 anyTurn
+
+== BlockMessageWeaponFire
+#21813 unk04 shooter
+#21814 unk08 ignoresOwnVehicle
+#21815 unk0C hasFired

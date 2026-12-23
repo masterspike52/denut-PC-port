@@ -1,0 +1,324 @@
+== BlockMessageBlockWeaponFire, as WorldMessageWeaponFire
+#21816 unk04 block
+#21817 unk08 vehicle
+#21818 unk0C skipsSelfHitTest
+#21819 unk10 skipsCanFireTest
+#21820 unk14 hasFired
+
+== BlockMessageWeaponAIParams, as WorldMessageWeaponAIParams
+#21821 unk04 hasAnswered
+#21822 unk08 pointsUp
+#21823 unk0C range
+#21824 unk10 angle
+
+== BlockMessageProjectileExploded
+#21825 unk10 position
+
+== BlockMessageStereo
+#21826 unk04 -
+
+== BlockMessageSyncingProjectiles
+#21827 unk04 isWeapon
+#21828 unk05 hasNetProjectile
+
+== BlockMessageFindDamageType
+#21829 unk04 hitPart
+#21830 unk08 damageType
+
+== BlockMessageDrawIndicator, as DrawIndicatorMessage
+#21831 unk04 usesMiddle
+#21832 unk08 showsHealth
+#21833 unk0C indicatorType
+#21834 unk10 position
+#21835 unk20 drawsArrow
+
+== BlockMessageInContainer
+#21836 unk04 isInside
+#21837 unk08 body
+#21838 unk0C container
+
+== BlockMessageCheckForContainers
+#21839 unk10 point
+#21840 unk20 container
+
+== BlockMessageCheckInContainer
+#21841 unk04 body
+#21842 unk08 object
+#21843 unk0C objectTag
+#21844 unk10 isInside
+
+== BlockMessageContainerCount
+#21845 unk04 entryCount
+#21846 unk08 countedCount
+
+== BlockMessageCollision
+#21847 unk08 animationIndex
+
+== vehicle_block_net_object.h
+#21848 Class821162D0 LiveNetObject
+#21849 unk80_child aimNetObject
+#21850 unk84_flag isDestroyed
+#21851 unk85_flag aimHasNetObject
+#21852 unk86_key vehicleKey
+#21853 unk90_link vehicleLink
+#21854 Class82161618 WeaponBlockNetObject
+#21855 unk68_block blockNetObject
+#21856 unk6C_linked wasLinked
+
+== VehicleBlockAmmoParams
+#21857 unk3C0 startAmount
+#21858 unk3C4 capacity
+#21859 unk3C8 -
+
+== VehicleBlockAmmo
+#21860 unk480 capacity
+#21861 unk484 keptAmount
+#21862 unk488 -
+#21863 unk48C replenishShows
+
+== VehicleBlockFuel
+#21864 unk490 capsuleEffects
+#21865 unk49C capsuleInstances
+
+== VehicleBlockSpoiler and its params: only copied
+#21866 unk3C0 -
+#21867 unk480 -
+
+== VehicleBlockRamParams
+#21868 unk3C0 onDamageTypeName
+#21869 unk400 usesSpeed
+#21870 unk404 onSpeed
+#21871 unk408 mostFastTime
+#21872 unk40C -
+#21873 unk410 offSound
+#21874 unk450 onSound
+#21875 unk490 effects
+#21876 unk4A8 effectInterval
+#21877 unk4AC pushesAway
+#21878 unk4B0 pushStrength
+#21879 unk4B4 pushTilt
+#21880 unk4B8 pushInterval
+
+== VehicleBlockRam
+#21881 unk480 usesSpeed
+#21882 unk484 onSpeed
+#21883 unk48C isOn
+#21884 unk490 wasOn
+#21885 unk494 fastTime
+#21886 unk498 mostFastTime
+#21887 unk49C -
+#21888 unk4A0 onDamageType
+#21889 unk4A4 offSoundHandle
+#21890 unk4A8 onSoundHandle
+#21891 unk4AC offSound
+#21892 unk4EC onSound
+#21893 unk52C weakHitEffect
+#21894 unk530 strongHitEffect
+#21895 unk534 -
+#21896 unk538 surfaceEffect // surface 6
+#21897 unk53C secondSurfaceEffect // surfaces 2, 4 and 10
+#21898 unk540 thirdSurfaceEffect // surfaces 9 and 22
+#21899 unk544 effectInterval
+#21900 unk548 hitEffectDelay
+#21901 unk54C surfaceEffectDelay
+#21902 unk550 pushInterval
+#21903 unk554 pushDelay
+#21904 unk558 pushesAway
+#21905 unk55C pushStrength
+#21906 unk560 pushTilt
+#21907 unk564 pushedBody
+#21908 unk570 pushDirection
+#21909 unk580 pushPoint
+
+== VehicleBlockSailParams
+#21910 unk3C0 fullPush
+#21911 unk3C4 wingEntry
+#21912 unk410 sounds
+
+== VehicleBlockSail
+#21913 unk480 -
+#21914 unk490 localDirection
+#21915 unk4A0 fullPush
+#21916 unk4A4 pushShare
+#21917 unk4B0 forcePoint
+#21918 unk4C0 pointForce
+#21919 unk4D0 bodyForce
+#21920 unk4E0 torque
+#21921 unk4F0 wingEntry
+#21922 unk53C pushSoundHandle
+#21923 unk540 pushSound
+#21924 unk580 secondPushSoundHandle
+#21925 unk584 secondPushSound
+#21926 unk5C4 servoSoundHandle
+#21927 unk5C8 servoSound
+#21928 unk60C vaneBones
+#21929 unk614 vaneDirections
+#21930 unk624 vaneDelays
+#21931 unk634 vaneAngles
+#21932 unk644 fuel
+#21933 unk648 vaneSpeed
+#21934 unk64C pushesVertically
+
+== VehicleBlockSeatParams
+#21935 unk3C0 ejectCue
+#21936 unk3C4 -
+#21937 unk3C8 ejectSoundTime
+#21938 unk3CC -
+#21939 unk3D0 -
+#21940 unk3D4 isPassengerSeat
+#21941 unk3D8 modelValues
+// The header's comment has these the other way round; vehicleBlockSeat_util sets the first two to 1 while taken.
+#21942 unk3F8 takenModelValue
+#21943 unk3FC secondTakenModelValue
+#21944 unk400 emptyModelValue
+#21945 unk404 secondEmptyModelValue
+#21946 unk408 leaveCue
+#21947 unk40C enterCue
+
+== VehicleBlockSeat
+#21948 unk480 swingBone
+#21949 unk484 leaveCue
+#21950 unk488 enterCue
+#21951 unk48C soundSlot
+#21952 unk490 ejectCue
+#21953 unk494 -
+#21954 unk498 ejectSoundTime
+#21955 unk49C timeLeft
+#21956 unk4A0 isEjecting
+#21957 unk4A4 ejectSoundPlays
+#21958 unk4A8 ejectSoundSlot
+#21959 unk4AC isPassengerSeat
+#21960 unk4B8 takenModelValue
+#21961 unk4BC secondTakenModelValue
+#21962 unk4C0 emptyModelValue
+#21963 unk4C4 secondEmptyModelValue
+
+== VehicleBlockEjectorSeatParams
+#21964 unk3C0 minWait
+#21965 unk3C4 maxWait
+#21966 unk3C8 rechargeTime
+#21967 unk3CC waitSound
+#21968 unk40C ejectSound
+#21969 unk44C rechargeSounds
+
+== VehicleBlockEjectorSeat
+#21970 unk480 player
+#21971 unk484 minWait
+#21972 unk488 maxWait
+#21973 unk48C waitLeft
+#21974 unk490 rechargeTime
+#21975 unk494 rechargeLeft
+#21976 unk498 waitSoundHandle
+#21977 unk49C waitSound
+#21978 unk4DC ejectSoundHandle
+#21979 unk4E0 ejectSound
+#21980 unk520 rechargeSoundHandles
+#21981 unk52C rechargeSounds
+
+== vehicle_block_shield.cpp
+#21982 off_82D9F5A0 kEnergyShieldBoneHook
+#21983 unk damageFlags
+
+== VehicleBlockEnergyShieldParams
+#21984 unk3C0 fullCharge
+#21985 unk3C4 hitSound
+#21986 unk404 spinRate
+#21987 unk408 spinUpTime
+#21988 unk40C spinDownTime
+#21989 unk410 passesFlaggedDamage
+
+== VehicleBlockEnergyShield
+#21990 unk480 player
+#21991 unk484 charge
+#21992 unk488 fullCharge
+#21993 unk48C passesFlaggedDamage
+#21994 unk490 topSpinSpeed
+#21995 unk494 spinAcceleration
+#21996 unk498 spinDeceleration
+#21997 unk49C spinBone
+#21998 unk4A0 spinAngle
+#21999 unk4A4 spinSpeed
+#22000 unk4A8 spinTimeLeft
+#22001 unk4AC hitSoundHandle
+#22002 unk4B0 hitSound
+
+== VehicleBlockSpecospyParams
+#22003 unk3C0 flyerAsset
+#22004 unk3C4 cue
+
+== VehicleBlockSpecospy
+#22005 unk480 flyer
+#22006 unk484 flyerAsset
+#22007 unk488 state
+#22008 unk48C stateChanged
+#22009 unk490 cue
+#22010 unk494 soundSlot
+#22011 unk498 -
+#22012 unk49C -
+#22013 unk4A0 buttonIsHeld
+#22014 unk4A4 phantom
+
+== VehicleBlockBufferParams
+#22015 unk3CC goInTime
+#22016 unk3D0 goOutTime
+#22017 unk3D4 outTime
+#22018 unk3D8 inTime
+#22019 unk3E4 outSound
+#22020 unk424 hitSound
+#22021 unk464 backSound
+#22022 unk4A4 hasDamageType
+#22023 unk4A8 hitDamageTypeName
+#22024 unk4E8 swings
+#22025 unk4EC -
+#22026 unk4F0 -
+#22027 unk4F4 swingFrequency
+#22028 unk4F8 swingDistance
+#22029 unk4FC direction
+#22030 unk508 hasHatch
+#22031 unk50C hatchOpenTime
+#22032 unk510 hatchCloseTime
+#22033 unk514 hatchAngle
+#22034 unk518 startsOut
+#22035 unk51C -
+#22036 unk520 hitEffect
+
+== VehicleBlockBuffer
+#22037 unk484 fullLength
+#22038 unk488 length
+#22039 unk48C targetLength
+#22040 unk490 goInLength
+#22041 unk4B0 state
+#22042 unk4B4 -
+#22043 unk4B8 padBone
+#22044 unk4BC -
+#22045 unk4C0 stateTimeLeft
+#22046 unk4C4 goInTime
+#22047 unk4C8 goOutTime
+#22048 unk4CC outTime
+#22049 unk4D0 inTime
+#22050 unk4D4 staysOut
+#22051 unk4D8 -
+#22052 unk4DC strength
+#22053 unk4E0 -
+#22054 unk4E4 outSoundHandle
+#22055 unk4E8 outSound
+#22056 unk528 hitSoundHandle
+#22057 unk52C hitSound
+#22058 unk56C backSoundHandle
+#22059 unk570 backSound
+#22060 unk5B0 hasDamageType
+#22061 unk5B4 damageType
+#22062 unk5B8 -
+#22063 unk5C0 direction
+#22064 unk5D0 hitEffect
+#22065 unk5D4 swings
+#22066 unk5D8 -
+#22067 unk5DC -
+#22068 unk5E0 swingFrequency
+#22069 unk5E4 swingDistance
+#22070 unk5E8 swingDecayTime
+#22071 unk5EC hasHatch
+#22072 unk5F0 hatchOpenTime
+#22073 unk5F4 hatchCloseTime
+#22074 unk5F8 hatchBone
+#22075 unk5FC hatchAngle

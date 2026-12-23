@@ -1,0 +1,385 @@
+== Struct8253D138_Params, a rope's: the same places as RopeParams'
+#25501 Struct8253D138_Params RopeSpanParams
+#25502 unk25C ropeLength
+#25503 unk260 endPosition
+#25504 unk26C startKind
+#25505 unk270 endKind
+#25506 unk274 startAttach
+#25507 unk278 endAttach
+#25508 unk27C -
+#25509 unk284 -
+
+== Common_util_8253D7B8
+#25510 unk coneLimit
+
+== Common_util_8253D138, kind 1 is a magnet
+#25511 unk startIsMagnet
+#25512 unk2 endIsMagnet
+#25513 unk3 measuresLength
+#25514 unk4 placesByBody
+
+== LevelElement34_Run
+#25515 unk0C gameRef
+
+== Element18Params, a collectable's
+#25516 unk1C0 kind
+#25517 unk1C4 index
+#25518 unk1CC places
+
+== LevelElement18_util
+#25519 unk collectableId
+#25520 unk2 linkedElementId
+#25521 unk3 gameRef
+#25522 unk4 staysAfterGame
+#25523 unk5 placesByBase
+
+== LevelElement18_util_helper
+#25524 unk collectableId
+#25525 unk2 linkedElementId
+#25526 unk3 gameRef
+#25527 unk4 staysAfterGame
+#25528 unk5 placesByBase
+
+== LevelElement18_util_helper_82510510
+#25529 unk collectableId
+#25530 unk3 gameRef
+#25531 unk4 staysAfterGame
+#25532 unk5 placesByBase
+
+== timeofdaysettings
+#25533 unk08 maxFillers
+#25534 unk0C countScale
+
+== WorldHook4_util_82510858
+#25535 unk -
+
+== ShopRecord
+#25536 unk00 kind
+#25537 unk04 recordSize
+#25538 unk31 boughtFlagName
+#25539 unk74 price
+
+== LevelElement50_Run_helper
+#25540 unk kind
+#25541 unk2 -
+
+== Struct82E181F4_15B0_1AE8
+#25542 Struct82E181F4_15B0_1AE8 LevelTubes
+
+== LevelElement
+#25543 unk08 linkedElementId
+// the type 2 element whose member it is
+#25544 unk0A groupElementId
+#25545 unk0C gameRef
+#25546 unk10 staysAfterGame
+#25547 unk11 isNetworked
+#25548 unk12 needsLonePlayer
+// the same as the placesByBase some of the types have themselves
+#25549 unk13 sitsOnBase
+#25550 unk14 position
+#25551 unk20 anglesAndScale
+#25552 unk30 typeBits
+
+== LevelElement2, a group of elements
+#25553 unk34 memberIds
+#25554 unk38 anyMemberApplies
+#25555 unk3C -
+
+== LevelElement4, where the player's actor starts
+#25556 unk34 spawnId
+#25557 unk38 droneActionName
+#25558 unk78 waitsForCommand
+
+== LevelElement7
+#25559 unk34 cue
+#25560 unk38 sliderName
+#25561 unk78 pathValue
+
+== LevelElement19, a climb pole
+#25562 unk34 kind
+#25563 unk35 -
+#25564 unk38 radius
+#25565 unk3C -
+
+== LevelElement21, a vehicle with the objects it keeps
+#25566 unk34 spawnId
+#25567 unk38 blueprint
+#25568 unk3C firstAsset
+#25569 unk40 firstStrategyAsset
+#25570 unk44 secondAsset
+#25571 unk48 secondStrategyAsset
+#25572 unk4C thirdAsset
+#25573 unk50 thirdStrategyAsset
+#25574 unk54 miscAssetId
+#25575 unk58 areaId
+
+== LevelElement22, a gate or a point of a path
+#25576 unk34 halfWidth
+#25577 unk38 halfHeight
+#25578 unk3C gateShape
+#25579 unk40 pointKind
+#25580 unk44 pathPointType
+#25581 unk48 group
+#25582 unk4C nextGroup
+#25583 unk50 innerOffset
+#25584 unk54 outerOffset
+#25585 unk58 speedLimit
+#25586 unk5C -
+#25587 unk64 usesAngles
+
+== LevelElement23
+#25588 unk34 blockAsset
+#25589 unk38 onlyOnRequest
+#25590 unk40 indicatorName
+
+== LevelElement27, a rope to its linked element
+#25591 unk34 ropeAsset
+#25592 unk38 extraLength
+#25593 unk3C startKind
+#25594 unk40 endKind
+
+== LevelElement31, a pusher
+#25595 unk34 -
+#25596 unk38 strength
+#25597 unk3C length
+#25598 unk40 nearRadius
+#25599 unk44 farRadius
+#25600 unk48 effect
+
+== LevelElementLists
+#25601 unk00 lowIds
+#25602 unk04 highIds
+#25603 unk08 world
+
+#25604 Struct82E181F4_15B0_1AD4_Entry LevelPole
+
+== Struct8253D7B8_44
+#25605 Struct8253D7B8_44 RopeAttachBody
+#25606 unk110 position
+#25607 unk150 rotation
+
+== Struct8253D7B8, the same places as RopeAttachBlock's
+#25608 Struct8253D7B8 RopeAttachPoint
+#25609 unk40 entity
+#25610 unk44 body
+#25611 unk50 pivot
+#25612 unk60 twist
+#25613 unk70 plane
+#25614 unk80 usesRagdoll
+#25615 unk84 coneLimit
+#25616 unk88 twistLimit
+#25617 unk8C planeLimit
+#25618 unk90 tau
+#25619 unk94 maxFrictionTorque
+#25620 unk98 copiesLayer
+#25621 unk9C usesChain
+
+#25622 Struct82E181F4_04_1168 EnclosedArea
+#25623 Struct82E181F4_15B0_4730_Entry LevelTownsfolkSpot
+#25624 Struct82E181F4_15B0_4780 LevelFillers
+#25625 Struct82E181F4_15B0_4AC8 CollectableQueue
+#25626 Struct82E181F4_15B0_4AC8_Item CollectablePlacement
+
+== globals of level_load.cpp
+#25627 dword_82E18138 g_loadedWorldState
+#25628 dword_82E1813C g_awaitsUnloadTransition
+#25629 dword_82E18210 g_worldsAdvancedHook
+#25630 dword_82E18150 g_loadTransitionKind
+#25631 dword_82E181D8 -
+#25632 dword_82E181DC g_requestIsUnloading
+#25633 dword_82E181E0 g_requestRunsInBackground
+#25634 dword_82E181E4 -
+#25635 dword_82E181EC g_requestActivates
+#25636 dword_82E181F0 g_requestWorldState
+#25637 dword_82E181FC g_nextActiveSlot
+#25638 dword_82E19A18 -
+#25639 dword_82E19A24 g_levelRequestedHook
+#25640 dword_82E0B5A0 g_returnsToFrontend
+#25641 dword_82E18200 g_worldCreatedHook
+#25642 dword_82E18204 g_worldDestroyedHook
+#25643 dword_82E18208 g_lastWorldGoneHook
+#25644 dword_82E18224 g_worldActivatedHook
+#25645 dword_82E18228 g_worldLeavingHook
+
+== Level_FinishLoad
+#25646 unk wasLoad
+
+== Level_Unload
+#25647 unk transitionKind
+
+== Level_Request
+#25648 unk -
+#25649 unk2 activates
+#25650 unk3 runsInBackground
+#25651 unk4 transitionKind
+
+== Common_util_82548110
+#25652 unk getsGolfCart
+
+== Level_LoadScene
+#25653 unk runsInBackground
+
+#25654 Struct82E181F4 WorldSlot
+
+== Struct82E28C60, the level left and what the player brings back to it
+#25655 Struct82E28C60 LeftLevelState
+#25656 unk00 level
+#25657 unk04 levelKind
+#25658 unk08 getsGolfCart
+#25659 unk0C hasBuiltVehicle
+#25660 unk10 garageBlueprint
+#25661 unk14 builtBlueprint
+#25662 unk20 playerTransform
+#25663 unk60 hasPlayerTransform
+
+== globals of level_script.cpp
+#25664 dword_82D9F0DC kScriptHandleKindIds
+#25665 off_82D8C290 kScriptHandleKinds
+
+== Common_util_822617F0
+#25666 unk3 direction
+#25667 unk5 tracksHandle
+#25668 unk6 parentCue
+
+== WorldHook4_util_8252D370
+#25669 unk direction
+
+== Common_util_822B0CC0
+#25670 unk skipsCallback
+
+== Common_util_helper_82529928
+#25671 unk skipsCallback
+
+== vehicleBlockChameleon_util_helper
+#25672 unk fades
+
+== vehicleBlockChameleon_util
+#25673 unk fades
+
+== avatar_SetTintColor
+#25674 unk clearsItself
+
+== entityStateDriveVehicle_util_8252FDE0
+#25675 unk sendsNow
+
+== ScriptEventHook1
+#25676 unk -
+#25677 unk2 -
+
+== ScriptEvent
+#25678 unk04 assetOrId
+#25679 unk08 secondWord
+
+== ScriptEventNode
+#25680 unk70 position
+#25681 unk80 lifeTime
+#25682 unk84 hearingRange
+
+== ScriptHandleKind
+#25683 unk00 kindId
+#25684 unk04 countsAs
+
+== ScriptTarget9
+#25685 unkA0 position
+
+== ScriptTarget19
+#25686 unk20 position
+#25687 unk50 direction
+
+== ScriptTarget13, an effect's world object
+#25688 unk18 boundsRadius
+#25689 unk20 position
+#25690 unk38 effectType
+#25691 unk60 byType
+
+== ScriptTarget13, type 10: the walls of a region
+#25692 unk00 corners
+#25693 unk434 cornerCount
+#25694 unk438 radiusHeightAlpha
+#25695 unk468 drawsFirstPass
+#25696 unk469 drawsSecondPass
+
+== ScriptTarget13, type 24: a hologram
+#25697 unkC4 isStopped
+#25698 unkCC isShown
+
+== ScriptTarget13, type 21
+#25699 unk0C isStopped
+
+== ScriptTarget13, type 16
+#25700 unk10 isStopped
+
+== ScriptTarget13, type 29
+#25701 unk2D5 isStopped
+
+== ScriptTarget13, type 11
+#25702 unk518 isStopped
+
+== ScriptTarget13, type 19
+#25703 unk914 isStopped
+
+== ScriptHandle
+#25704 unk00 inUse
+#25705 unk04 pool
+#25706 unk08 id
+#25707 unk0C key
+#25708 unk10 type
+#25709 unk14 kindId
+#25710 unk18 sentVehicleHandleId
+#25711 unk1C sentDamageStage
+#25712 unk20 sentPosition
+#25713 unk30 sentRotation
+#25714 unk60 sentTime
+#25715 unk64 forcesSend
+#25716 unk65 sendsOnce
+#25717 unk66 wasSent
+#25718 unk70 cue
+#25719 unk80 cuePosition
+#25720 unk90 cueDirection
+#25721 unkA0 startVolume
+#25722 unkA4 workspace
+#25723 unkA8 sliderCount
+#25724 unkAC sliderNames
+#25725 unk22C sliderSentTimes
+#25726 unk244 volume
+#25727 unk248 volumeSentTime
+#25728 unk24C volumeChanged
+#25729 unk24D volumeWasSet
+#25730 unk24E hasPosition
+#25731 unk250 parent
+#25732 unk254 parentHandleId
+#25733 unk258 lifeLeft
+#25734 unk280 spawnExtra
+
+== ScriptHandle, pool 13's
+#25735 unk00 effectType
+#25736 unk04 packedValues
+
+== ScriptHandle, pool 21's
+#25737 unk00 sentValue
+#25738 unk04 sentTime
+#25739 unk08 sendInterval
+
+== ScriptHandle, pool 10's, an effect
+#25740 unk00 isRecorded
+#25741 unk04 effectAsset
+#25742 unk10 spawnBlock
+#25743 unk110 heldBySpawner
+#25744 unk114 effectFlags
+#25745 unk118 colourAsset
+#25746 unk11C duration
+#25747 unk120 attachmentPath
+#25748 unk12C paramSentTimes
+#25749 unk138 spacedParams
+#25750 unk144 spacedParamCount
+#25751 unk148 wasForced
+#25752 unk14C ownEffectType
+
+== ScriptHandle, pool 7's, a body part
+#25753 unk00 bone
+#25754 unk10 pathWasLookedFor
+#25755 unk11 pathWasFound
+#25756 unk14 attachmentPath
+#25757 unk20 isAdded
+#25758 unk30 position
+#25759 unk40 rotation

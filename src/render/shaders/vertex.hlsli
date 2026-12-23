@@ -1,0 +1,119 @@
+#ifndef DENUT_VERTEX_HLSLI
+#define DENUT_VERTEX_HLSLI
+
+// What every vertex shader of the game gets. The numbers of the constants are the game's registers.
+cbuffer FloatConstants : register(b0)
+{
+    float4 c[256];
+};
+
+// render::VertexDrawConstants
+cbuffer DrawConstants : register(b1)
+{
+    uint4 boolConstants[2];
+    uint4 textureComponents[8]; // by the fetch constant: what a texture's components are, three bits each, or 0
+    float4 positionTransform;   // from the Xbox's pixel centres to Direct3D 11's: a scale, and an offset times w
+    float4 depthTransform;      // the same for the depth, in x and y
+    float4 clipPlane;           // zeros when there's none
+    int baseVertex;             // which SV_VertexID doesn't include
+    float2 pixelScale;          // 2 / the viewport's size
+    float greatestPointSize;
+    uint4 vertexElements[16];   // of the buffer element_<usage> in t(96 + i): where the first vertex's is, the stride
+};
+
+#include "components.hlsli"
+
+// Without what a shader doesn't have, these are zeros. Pixel shaders get them in the same order.
+struct VertexOutput
+{
+    float4 texcoord0 : TEXCOORD0;
+    float4 texcoord1 : TEXCOORD1;
+    float4 texcoord2 : TEXCOORD2;
+    float4 texcoord3 : TEXCOORD3;
+    float4 texcoord4 : TEXCOORD4;
+    float4 texcoord5 : TEXCOORD5;
+    float4 texcoord6 : TEXCOORD6;
+    float4 texcoord7 : TEXCOORD7;
+    float4 texcoord8 : TEXCOORD8;
+    float4 texcoord9 : TEXCOORD9;
+    float4 colour0 : COLOR0;
+    float4 colour1 : COLOR1;
+    float4 normal0 : NORMAL0;
+    float4 normal1 : NORMAL1;
+    float4 normal2 : NORMAL2;
+    float4 tangent0 : TANGENT0;
+    float4 binormal0 : BINORMAL0;
+    precise float4 position : SV_Position;
+    float clipDistance : SV_ClipDistance;
+};
+
+// Vertex shaders' bool constants, 0 to 127.
+bool Switch(uint number)
+{
+    return (boolConstants[0][number / 32] >> (number % 32) & 1) != 0;
+}
+
+// Sets the position from the game's, whose clip space has other pixel centres.
+void Place(inout VertexOutput output, precise float4 position)
+{
+    output.clipDistance = dot(position, clipPlane);
+    output.position = float4(position.xy * positionTransform.xy + position.w * positionTransform.zw,
+                             position.z * depthTransform.x + position.w * depthTransform.y, position.w);
+}
+
+// The three or four constants from one on as the rows of a matrix.
+float3x4 Rows3(uint first)
+{
+    return float3x4(c[first], c[first + 1], c[first + 2]);
+}
+
+float4x4 Rows4(uint first)
+{
+    return float4x4(c[first], c[first + 1], c[first + 2], c[first + 3]);
+}
+
+// ---- Vertices read from memory, in the formats that the game has.
+
+// Where the vertex with that number has the element in t(96 + place).
+uint ElementAt(uint place, uint number)
+{
+    return vertexElements[place].x + number * vertexElements[place].y;
+}
+
+float2 ReadHalf2(ByteAddressBuffer from, uint at)
+{
+    const uint packed = from.Load(at);
+    return f16tof32(uint2(packed & 0xFFFF, packed >> 16));
+}
+
+float4 ReadHalf4(ByteAddressBuffer from, uint at)
+{
+    const uint2 packed = from.Load2(at);
+    return f16tof32(uint4(packed.x & 0xFFFF, packed.x >> 16, packed.y & 0xFFFF, packed.y >> 16));
+}
+
+int4 ReadShort4(ByteAddressBuffer from, uint at)
+{
+    const int2 packed = asint(from.Load2(at));
+    return int4(packed.x << 16 >> 16, packed.x >> 16, packed.y << 16 >> 16, packed.y >> 16);
+}
+
+// Four bytes from 0 to 1.
+float4 ReadUnits4(ByteAddressBuffer from, uint at)
+{
+    return float4(from.Load(at) >> uint4(0, 8, 16, 24) & 0xFF) / 255.0;
+}
+
+float4 UnpackDirection(uint4 packed)
+{
+    const int4 value = int4(packed << uint4(22, 22, 22, 30)) >> int4(22, 22, 22, 30);
+    return max(float4(value) / float4(511.0, 511.0, 511.0, 1.0), -1.0);
+}
+
+// Three components of ten bits from -1 to 1, and a sign.
+float4 ReadDirection(ByteAddressBuffer from, uint at)
+{
+    return UnpackDirection(from.Load(at) >> uint4(0, 10, 20, 30) & uint4(0x3FF, 0x3FF, 0x3FF, 3));
+}
+
+#endif

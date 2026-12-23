@@ -1,0 +1,331 @@
+== EntityAvatarFxAnimEmitterParams
+#2423 unk1C0 emitterModelId
+#2424 unk1C4 emitterAnimationId
+
+== EntityAvatarFxExplodePartsParams
+#2425 unk1C0 sourceEntityAddress
+#2426 unk1C4 startCallout
+#2427 unk1C8 fadeDelay
+#2428 unk1CC fadeDuration
+#2429 unk1D0 neverFades
+#2430 unk1DC -
+
+== EntityAvatarFxMotionBlurParams
+#2431 unk1C0 targetScale
+#2432 unk1D0 sourceEntityAddress
+#2433 unk1D4 duration
+#2434 unk1D8 startOpacity
+#2435 unk1DC -
+
+== EntityAvatarMiscAnimDeleteParams
+#2436 unk1C0 animStart
+#2437 unk1C4 animSpeed
+#2438 unk1C8 blurDuration
+
+== globals of src/game/billboards.cpp
+#2439 unk_82DEB860 g_billboards
+#2440 unk_82DEF860 g_sortedBillboards
+
+== Game_shared_82248370
+// Blend mode 8 is the destination blend: 1 is one, 7 the inverse source alpha.
+#2441 unk additive
+#2442 unk2 useParticleShader
+#2443 unk3 useSpatialTexture
+
+== Struct82DEB860
+#2444 Struct82DEB860 Billboard
+#2445 unk00 position
+#2446 unk10 texture
+#2447 unk14 halfSize
+#2448 unk1C angle
+#2449 unk20 colour
+#2450 unk24 frame
+#2451 unk26 viewport
+#2452 unk28 distanceSquared
+#2453 unk2C isAdditive
+#2454 unk30 growDistance
+#2455 unk34 raisesByHeight
+
+== globals of src/game/collision_effects.cpp
+#2456 dword_82E18260 g_impactEffectCount
+#2457 dword_82E18264 g_scrapeEffectCount
+#2458 dword_82E1826C g_removingCollisionEffects
+
+== WorldMessageCheckCollisionFxOverrides
+#2459 unk04 isScrape
+#2460 unk08 isStrong
+#2461 unk0C contact
+#2462 unk10 overridesOwn
+#2463 unk14 playOwn
+#2464 unk18 overridesOther
+#2465 unk1C playOther
+
+== SurfaceEffect
+#2466 unk00 priority
+#2467 unk04 impactEffect
+#2468 unk08 strongImpactEffect
+#2469 unk0C scrapeEffect
+#2470 unk10 fastScrapeEffect
+
+== avatar_util_helper_822A4B18
+#2471 unk64 life
+
+== EffectListEntry
+#2472 unk00 effectId
+
+== Class82000EA0
+#2473 Class82000EA0 EffectListInstance
+#2474 unk08 childManager
+#2475 unk0C startTime
+#2476 unk10 lastUpdateTime
+#2477 unk14 childrenActive
+#2478 unk18 firstChild
+
+== Class82000EA0::Child
+#2479 unk00 effect
+#2480 unk04 instance
+#2481 unk08 next
+
+== Class820032E4
+#2482 Class820032E4 EffectListSystem
+
+== Common_util_82220E40
+#2483 unk evenIfInactive
+
+== Effect_Spawn
+#2484 unk heldBySpawner
+#2485 unk2 flags
+#2486 unk3 colour
+
+== World_SpawnEffect
+#2487 unk colour
+
+== EffectManager_CreateEffect
+#2488 unk skipsAssetRelease
+#2489 unk2 heldByModel
+#2490 unk3 heldBySpawner
+#2491 unk4 flags
+#2492 unk5 followedParticle
+#2493 unk6 colour
+
+== EffectManager_CreateGroup
+#2494 unk heldByModel
+#2495 unk2 heldBySpawner
+
+== EffectSpawnBlock
+#2496 unk00 position
+#2497 unk10 axis
+#2498 unk20 xAxis
+#2499 unk30 yAxis
+#2500 unk40 extents
+#2501 unk50 transform
+#2502 unk90 placedPosition
+#2503 unkA0 placedAxis
+#2504 unkB0 placedXAxis
+#2505 unkC0 placedYAxis
+#2506 unkD0 placementFlags
+#2507 unkD4 followedFrame
+#2508 unkD8 boltIndex
+#2509 unkDC boltColour
+#2510 unkE0 ringCount
+#2511 unkE4 bulge
+#2512 unkE8 boneIndex
+#2513 unkEC boneBuffers
+#2514 unkF0 marker
+#2515 unkF4 -
+
+== EffectSpawnBlockXbox
+#2516 unk00 sharedPart
+#2517 unkD8 boltIndex
+#2518 unkDC boltColour
+#2519 unkE0 ringCount
+#2520 unkE4 bulge
+#2521 unkE8 boneIndex
+#2522 unkF0 marker
+#2523 unkF4 -
+
+== Struct82E181F4_04_B08
+#2524 Struct82E181F4_04_B08 ParticleManager
+
+== EffectUnk1AC
+#2525 unk04 ownerEffect
+
+== Effect
+// The same values as the spawn block's have the same names; unkED to unkEF are its colour's bytes.
+#2526 unk00 id
+#2527 unk04 flags
+#2528 unk10 position
+#2529 unk20 axis
+#2530 unk30 xAxis
+#2531 unk40 yAxis
+#2532 unk50 extentX
+#2533 unk54 extentY
+#2534 unk58 extentZ
+#2535 unk60 transform
+#2536 unkA0 placedPosition
+#2537 unkB0 placedAxis
+#2538 unkC0 placedXAxis
+#2539 unkD0 placedYAxis
+#2540 unkE0 skipsPlacement
+#2541 unkE2 wasPlaced
+#2542 unkE3 transformChanged
+#2543 unkE4 followedFrame
+#2544 unkE8 segmentCount
+#2545 unkED red
+#2546 unkEE green
+#2547 unkEF blue
+#2548 unkF0 ringCount
+#2549 unkF4 bulge
+#2550 unkF8 boneIndex
+#2551 unkFC boneBuffers
+#2552 unk110 name
+#2553 unk190 isActive
+#2554 unk194 strength
+#2555 unk198 firstViewportAlpha
+#2556 unk19C secondViewportAlpha
+#2557 unk1A0 heldByModel
+#2558 unk1A1 heldBySpawner
+#2559 unk1A2 isFinished
+#2560 unk1A3 assetIsHeapBlock
+#2561 unk1A4 skipsAssetRelease
+#2562 unk1A5 shownInViewport
+#2563 unk1A8 system
+#2564 unk1AC instance
+#2565 unk1B0 asset
+#2566 unk1B4 vehicle
+#2567 unk1B8 manager
+#2568 unk1C0 instanceBlock
+#2569 unk1C4 timeLeft
+#2570 unk1C8 lastUpdateTime
+#2571 unk1CC removeCallback
+#2572 unk1D0 removeContext
+#2573 unk1D4 next
+
+== EffectSystem
+#2574 unk04 manager
+
+== EffectRenderer::Node
+#2575 unk00 instance
+#2576 unk04 next
+
+== EffectRenderer
+#2577 unk08 firstNode
+
+== Class82114D1C
+#2578 Class82114D1C EffectGroupSystem
+
+== Class82114D44
+#2579 Class82114D44 EffectGroupInstance
+#2580 unk08 creationTime
+#2581 unk0C scriptId
+#2582 unk10 emitterIndex
+#2583 unk14 particleManager
+#2584 unk18 emitter
+
+== EffectManager
+#2585 unk00 world
+#2586 unk04 blobColour
+#2587 unk08 blocksSpawning
+#2588 unk0C nullEffects
+#2589 unk14 firstPassEffects
+#2590 unk1C secondPassEffects
+#2591 unk24 particleEffects
+#2592 unk2C systems
+#2593 unk80 nextEffectId
+#2594 unk84 lastCleanupTime
+
+== EffectManager_CreateEffectOfType
+#2595 unk2 heldByModel
+#2596 unk3 heldBySpawner
+#2597 unk4 flags
+#2598 unk5 modelInstance
+#2599 unk6 modelEntry
+
+== globals of src/game/fx_blobs.cpp
+#2600 dword_82D9B0C0 kBlobTypeColours
+
+== FxBlobs_8C
+#2601 unk00 position
+#2602 unk0C size
+#2603 unk10 corner
+#2604 unk14 spawnTime
+#2605 unk18 endTime
+
+== FxBlobs_90
+#2606 unk00 launchPosition
+#2607 unk0C position
+#2608 unk24 velocity
+#2609 unk30 gravity
+#2610 unk34 bounce
+#2611 unk38 minBounceSpeed
+#2612 unk40 size
+#2613 unk48 launchTime
+#2614 unk4C collides
+
+== FxBlobs
+#2615 unk00 drawnInViewport
+#2616 unk04 keepsLiveBlobs
+#2617 unk08 slotCount
+#2618 unk0C nextSlot
+#2619 unk10 instanceCount
+#2620 unk14 lastEndTime
+#2621 unk18 -
+#2622 unk1C -
+#2623 unk20 -
+#2624 unk24 -
+#2625 unk28 colour
+#2626 unk38 screenTarget
+#2627 unk3C screenTexture
+#2628 unk70 ballVertexShader
+#2629 unk74 ballPixelShader
+#2630 unk78 restoreVertexShader
+#2631 unk7C restorePixelShader
+#2632 unk80 combineVertexShader
+#2633 unk84 combinePixelShader
+#2634 unk88 vertexBuffer
+#2635 unk8C corners
+#2636 unk90 blobs
+#2637 unk94 isTrailHead
+
+== FxBlobsInstance_04
+#2638 unk00 lastHeadPosition
+#2639 unk10 spawnTime
+#2640 unk14 duration
+#2641 unk18 headSize
+#2642 unk1C slots
+#2643 unk38 updateCount
+#2644 unk3C next
+
+== FxBlobsInstance
+#2645 unk00 blobSet
+#2646 unk04 firstTrail
+
+== FxBlobsManager_00
+#2647 unk00 blobSet
+#2648 unk04 type
+#2649 unk08 next
+
+== FxBlobsManager_04
+#2650 unk00 instance
+#2651 unk04 next
+
+== Class821137CC_0C
+#2652 Class821137CC_0C FxBlobsEffectAsset
+#2653 unk04 soundCue
+#2654 unk08 blobType
+#2655 unk0C slotCount
+#2656 unk18 blobsCollide
+#2657 unk1C inheritsMotion
+#2658 unk20 isBurst
+#2659 unk30 offsetMin
+#2660 unk3C offsetMax
+#2661 unk48 sizeMin
+#2662 unk4C sizeMax
+#2663 unk50 velocityMin
+#2664 unk5C velocityMax
+#2665 unk68 gravity
+#2666 unk6C bounce
+#2667 unk70 minBounceSpeed
+#2668 unk74 durationMin
+#2669 unk78 durationMax
+#2670 unk7C spawnRate

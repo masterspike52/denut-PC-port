@@ -1,0 +1,25 @@
+== Entity_18E8
+#24505 unk00 previousLink
+#24506 unk04 next
+#24507 unk08 pad
+#24508 unk0C rider
+#24509 unk10 isDriver
+
+== Entity_18E8_08_14, a PadSample (14_core/04) with less of it known
+#24510 unk00 pressed
+#24511 unk0C buttons
+#24512 unk10 leftStick
+#24513 unk20 triggers
+
+== Entity_18E8_08, a WorldPad with its PadState
+#24514 unk00 -
+#24515 unk10 latestIndex
+#24516 unk14 samples
+
+== Entity_1220
+#24517 unk00 kind
+#24518 unk04 block
+
+== HavokMotor_SetUnk14
+#24519 unk14 stiffness
+#24520 unk18 damping // a velocity motor takes it as its target

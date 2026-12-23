@@ -1,0 +1,282 @@
+== Struct82568268
+#27166 unk00 a
+#27167 unk1C b
+#27168 unk38 x
+#27169 unk54 y
+#27170 unk70 rightBumper
+#27171 unk8C back
+#27172 unkA8 start
+// replaces the A label's looked-up text
+#27173 unkC4 aText
+
+== MultiPlayerMenuStackEntry
+#27174 unk00 state
+#27175 unk04 list
+#27176 unk08 startFrame
+#27177 unk0C endFrame
+#27178 unk10 doneFrame
+#27179 unk14 isPopped
+
+== UIManager_B4
+#27180 unkC0 backButton
+#27181 unkC4 bButton
+#27182 unkC8 xButton
+#27183 unkCC yButton
+#27184 unkD0 rightShoulderButton
+#27185 unkD4 startButton
+#27186 unkD8 upButton
+#27187 unkDC downButton
+#27188 unkE0 dpadUpButton
+#27189 unkE4 dpadDownButton
+#27190 unkE8 mainMenuList
+#27191 unkF0 networkMenuList
+#27192 unkF4 matchTypeMenuList
+#27193 unkF8 seriesTypeMenuList
+#27194 unkFC matchmakingMenuList
+#27195 unk100 challengeMenuList
+#27196 unk104 vehicleTypeMenuList
+#27197 unk108 teamPlayMenuList
+#27198 unk10C componentMenuList
+#27199 unk110 customSeriesMenuList
+#27200 unk114 customSeriesOptionsList
+#27201 unk118 seriesChallengeMenuList
+#27202 unk11C partyList
+#27203 unk120 friendsList
+#27204 unk128 startLobbyList
+#27205 unk12C busyScreenElement
+#27206 unk130 tipsBoxElement
+#27207 unk134 entryInfoGroup
+#27208 unk138 subMenuCaption
+#27209 unk13C teamPlayCaption
+#27210 unk140 vehicleCaption
+#27211 unk144 componentCaption
+#27212 unk148 partyCaption
+#27213 unk14C friendsCaption
+#27214 unk150 networkCaption
+#27215 unk154 multiplayerTypeText
+#27216 unk158 teamAndVehicleNavButton
+#27217 unk15C vehicleAndComponentNavButton
+#27218 unk160 extraButtonInfoGroup
+#27219 unk164 joinBubble
+#27220 unk168 partyStatusTitle
+#27221 unk16C partyStatusDetail
+#27222 unk170 partyStatusTime
+#27223 unk174 texts
+#27224 unk198 menus
+#27225 unk210 menuCount
+#27226 unk218 framesFound
+#27227 unk21C frames
+#27228 unk2F8 mainMenu
+#27229 unk2FC networkMenu
+#27230 unk300 matchTypeMenu
+#27231 unk304 seriesTypeMenu
+#27232 unk308 challengeMenu
+#27233 unk30C matchmakingMenu
+#27234 unk310 vehicleTypeMenu
+#27235 unk314 teamPlayMenu
+#27236 unk318 customSeriesMenu
+#27237 unk31C customSeriesOptionsMenu
+#27238 unk320 seriesChallengeMenu
+#27239 unk324 componentMenu
+// of the vehicle type and team play menus, the one last on top
+#27240 unk328 previousRulesMenu
+#27241 unk32C party
+#27242 unk330 friends
+#27243 unk334 partyListMode
+#27244 unk338 busyScreen
+#27245 unk33C tipsBox
+#27246 unk340 startLobby
+#27247 unk344 gameInfo
+#27248 unk34C entryInfo
+#27249 unk350 loadSave
+#27250 unk354 gameInfoScene
+#27251 unk358 hasLeft
+#27252 unk359 isLeaving
+#27253 unk35C lobbyState
+#27254 unk360 wantsExit
+#27255 unk361 hasExited
+#27256 unk362 popsToMainMenu
+#27257 unk364 leavePartyBox
+#27258 unk368 leaveMultiplayerBox
+#27259 unk36C isConfirmingLeave
+#27260 unk36D offersStart
+#27261 unk370 buttonBarScene
+#27262 unk374 buttonBarKind
+#27263 unk378 mainMenuHighlight
+#27264 unk37C partyFriendsHighlight
+#27265 unk380 focusedElement
+#27266 unk384 buttonBarMode
+#27267 unk388 isFocusRegistered
+#27268 unk389 showsMatchRules
+#27269 unk38A showsCustomSeries
+#27270 unk38C menuText
+#27271 unk58C tipKey
+#27272 unk5A8 tipPending
+#27273 unk5B0 tipTime
+#27274 unk5B8 partyPlayerCount
+#27275 unk5BC levelMenus
+#27276 unk5C2 hasWorld
+#27277 unk5C3 welcomeDone
+#27278 unk5C4 welcomeKind
+#27279 unk5C8 previousMusic
+#27280 unk5CC playsMusic
+#27281 unk5D0 dlcMessageBox
+#27282 unk5D4 needsRebuild
+#27283 unk5D5 showsLobby
+#27284 unk5D6 infoPageSet
+#27285 unk5D8 partyListChanged
+#27286 unk5DC startBlockers
+#27287 unk5E0 partyWasLocked
+
+== UIManager_00
+#27288 unk00 name
+#27289 unk1C isLocal
+#27290 unk1D hasLeft
+#27291 unk1E isInGame
+#27292 unk20 addTime
+#27293 unk28 isDone
+#27294 unk2C colour
+
+== UIManager_18
+#27295 unk00 session
+#27296 unk3C lookupState
+#27297 unk40 lookup
+#27298 unk48 probeTime
+#27299 unk50 probeState
+#27300 unk54 lastProbeResult
+#27301 unk58 probe
+#27302 unk60 slots
+#27303 unk78 gameFlags
+#27304 unk79 partyBits
+#27305 unk7A version
+
+== UIManager_D0
+#27306 unk00 manager
+#27307 unk04 isWanted
+#27308 unk05 isLive
+#27309 unk06 updatesMenus
+#27310 unk07 session
+#27311 unk44 slotId
+#27312 unk48 slots
+#27313 unk60 gameFlags
+#27314 unk61 isForced
+
+== Class821447F8::Class821447F8
+#27315 unk party
+
+== Class821447F8
+#27316 unk04 user
+#27317 unk08 party
+#27318 unk0C friends
+
+== FriendsEnumerator
+#27319 unk04 user
+#27320 unk08 firstFriend
+#27321 unk0C maxFriends
+#27322 unk10 party
+#27323 unk14 bufferSize
+#27324 unk18 buffer
+#27325 unk1C overlapped
+#27326 unk38 handle
+#27327 unk3C isDone
+#27328 unk40 friends
+
+== Class821654EC_04
+#27329 Class821654EC_04 FriendSessionGroup
+#27330 unk00 isJoinable
+#27331 unk01 host
+#27332 unk25 key
+#27333 unk38 slots
+#27334 unk50 gameFlags
+#27335 unk51 partyBits
+#27336 unk52 isUnreachable
+#27337 unk54 version
+#27338 unk56 hasVersion
+#27339 unk57 wasInvited
+#27340 unk58 friends
+
+== Class821654EC
+#27341 unk04 groups
+
+== UIManager_168
+#27342 unk00 startDialogShown
+#27343 unk01 wasStopped
+#27344 unk04 manager
+#27345 unk08 searchesLeft
+#27346 unk10 stateTime
+#27347 unk18 waitDuration
+#27348 unk20 playersWanted
+#27349 unk24 wasRanked
+#27350 unk28 joinedMatches
+
+== UIManager_16C
+#27351 unk00 manager
+#27352 unk04 party
+#27353 unk08 slaveParty
+#27354 unk0C wantsPartyUp
+#27355 unk0D offersPartyUp
+#27356 unk10 offerTime
+#27357 unk18 isMoving
+#27358 unk19 targetSession
+#27359 unk21 moveSucceeded
+#27360 unk22 moveEnded
+
+== UIManager
+#27361 unk00 partyNotices
+#27362 unk18 friendSessions
+#27363 unk34 kickedSessions
+#27364 unk58 hostWaitStart
+#27365 unk60 joinWaitStart
+#27366 unk68 leaveDeclineTime
+#27367 unk70 leaveBoxOpen
+#27368 unk78 leaveAcceptTime
+#27369 unk80 leaveBoxScene
+#27370 unk84 isBusy
+#27371 unk85 blocksMatch
+#27372 unk90 canStart
+#27373 unk91 showsBusy
+#27374 unk92 isInLobby
+#27375 unk93 isCoop
+#27376 unk94 kickedMatches
+#27377 unkB4 menu
+#27378 unkB8 leavesMultiplayer
+#27379 unkB9 isMenuOpen
+#27380 unkBA createFailed
+#27381 unkBB wasBooted
+#27382 unkBC wasLive
+#27383 unkBD allowsLive
+#27384 unkBE isJoiningLive
+#27385 unkC0 party
+#27386 unkC4 slaveParty
+#27387 unkC8 partyJoinTime
+#27388 unkD0 join
+#27389 unk134 friends
+#27390 unk158 isEnumeratingFriends
+#27391 unk15C friendsUser
+#27392 unk160 friendsTime
+#27393 unk168 matchmaking
+#27394 unk16C partyMove
+#27395 unk170 messages
+#27396 unk190 rejoinTime
+#27397 unk198 welcomeDialog
+#27398 unk1A0 fallbackCamera
+#27399 unk270 wasPlayingAway
+#27400 unk274 takePartyBoxOpen
+#27401 unk275 askedSession
+#27402 unk27D askedHost
+#27403 unk2A1 askedKey
+#27404 unk2B4 askedSlots
+#27405 unk2CC askedIsLive
+#27406 unk2CD askedGameFlags
+#27407 unk2CE askedPartyBits
+#27408 unk2D0 askedVersion
+#27409 unk2D2 askedIsForced
+
+== FullButtonMenu
+#27410 unkC0 buttons
+#27411 unkEC labels
+#27412 unk12C labelHidden
+#27413 unk138 emptyOpacity
+#27414 unk13C isCovered
+#27415 unk140 buttonSet
+#27416 unk144 labelsRefreshed

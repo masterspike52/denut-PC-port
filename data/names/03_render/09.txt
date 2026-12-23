@@ -1,0 +1,381 @@
+== RenderGraphHierarchyRoot
+#6407 unk00 hierarchy
+#6408 unk34 links
+#6409 unk38 linkCount
+#6410 unk3C -
+#6411 unk40 bodies
+#6412 unk44 bodyCount
+#6413 unk50 -
+#6414 unk54 -
+#6415 unk58 -
+#6416 unk60 itemBytesSize
+#6417 unk64 stateOffset
+#6418 unk68 itemStateOffset
+
+== RenderGraphHierarchyLink
+#6419 unk34 firstBody
+#6420 unk38 secondBody
+#6421 unk40 stateOffset
+#6422 unk44 listOffset
+
+== RenderGraphHierarchyBody
+#6423 unk40 node
+#6424 unk50 wordsOffset
+
+== RenderGraphHierarchyNode
+#6425 unk00 hierarchy
+#6426 unk34 octreeCells
+#6427 unk44 shapes
+#6428 unk50 stateOffset
+#6429 unk54 listOffset
+
+== RenderGraphOctreeCell
+#6430 unk00 leafAndListOffset
+#6431 unk1C children
+
+== RenderGraphHierarchyShapes
+#6432 unk0B version
+#6433 unk34 shapes
+#6434 unk38 shapeCount
+#6435 unk3C groups
+#6436 unk40 groupCount
+#6437 unk44 cellListLength
+#6438 unk54 centreOffset
+
+== RenderGraphHierarchyShape
+#6439 unk08 vectorCountLessTwo
+#6440 unk28 vectorsOffset
+
+== RenderGraphHierarchyShapeGroup
+#6441 unk00 -
+#6442 unk04 entries
+#6443 unk08 entryCount
+#6444 unk0A vectorCountLessTwo
+#6445 unk0C stateOffset
+#6446 unk10 vectorsOffset
+
+== RenderGraphHierarchyGroupEntry
+#6447 unk30 byteOffset
+
+== RenderGraphHierarchyRootHeader
+#6448 unk00 -
+#6449 unk0C -
+#6450 unk10 -
+#6451 unk14 rootBlock
+
+== RenderGraphHierarchyNodeHeader
+#6452 unk00 -
+#6453 unk04 rootBlock
+
+== RenderGraphHierarchyBlock
+#6454 unk00 itemCount
+#6455 unk04 currentIndex
+#6456 unk08 currentBlock
+
+// the port only lays these states out; nothing it has reads them
+== RenderGraphHierarchyRootState
+#6457 unk10 -
+#6458 unk50 -
+#6459 unk90 -
+#6460 unk94 -
+#6461 unk98 -
+#6462 unk99 -
+#6463 unk9C -
+#6464 unkA0 -
+#6465 unkA4 -
+#6466 unkA8 -
+#6467 unkAC -
+
+== RenderGraphHierarchyLinkState
+#6468 unk00 -
+#6469 unk04 -
+#6470 unk0C -
+#6471 unk14 -
+
+== RenderGraphHierarchyItemState
+#6472 unk00 -
+#6473 unk04 -
+#6474 unk10 -
+#6475 unk14 -
+#6476 unk20 -
+#6477 unk2C itemBytes
+
+== RenderGraphHierarchyNodeState
+#6478 unk10 -
+#6479 unk50 -
+#6480 unk54 -
+
+== RenderGraphHierarchyGroupState
+#6481 unk00 -
+#6482 unk04 -
+#6483 unk08 vectorCountLessTwo
+#6484 unk0C -
+#6485 unk18 -
+#6486 unk1C -
+#6487 unk28 vectorsOffset
+
+== RenderGraphHierarchyVectors
+#6488 unk00 -
+#6489 unk04 vectors
+#6490 unk08 vectorCount
+
+== RenderGraphEffects_InitState
+#6491 unk targetTransforms
+
+== RenderGraphProperty
+#6492 unk00 name
+#6493 unk04 alternateName
+#6494 unk08 propertyValue
+
+== RenderGraphPropertyIndex
+#6495 unk00 nameHash
+#6496 unk04 duplicateIndex
+#6497 unk08 property
+
+== RenderGraphProperties
+#6498 unk00 propertyCount
+#6499 unk04 properties
+#6500 unk08 alternateNameIndex
+#6501 unk0C nameIndex
+
+== RenderResources
+#6502 unk00 pixelShaderSlots
+#6503 unk04 pixelShaderCode
+#6504 unk08 pixelShaderCount
+#6505 unk0C vertexShaderSlots
+#6506 unk10 vertexShaderCode
+#6507 unk14 vertexShaderCount
+#6508 unk18 declarationSlots
+#6509 unk1C declarationElements
+#6510 unk20 declarationCount
+#6511 unk24 vertexBuffers
+#6512 unk28 vertexBufferUsages
+#6513 unk2C vertexBufferCount
+#6514 unk30 indexBuffers
+#6515 unk34 indexBufferCount
+#6516 unk3C bufferSetCount
+#6517 unk40 bufferSets
+
+== RenderResourcesBufferSet
+#6518 unk20 isVertexSet
+#6519 unk24 bufferLength
+#6520 unk2C bufferCount
+#6521 unk30 buffers
+#6522 unk34 currentBuffer
+#6523 unk38 nextBuffer
+
+== RenderResourcesVertexBuffer
+#6524 unk00 bufferSlot
+#6525 unk04 baseOffset
+#6526 unk08 length
+
+== RenderResourcesIndexBuffer
+#6527 unk00 buffer
+#6528 unk04 baseOffset
+#6529 unk08 length
+#6530 unk0C format
+
+== RenderStateOp
+#6531 unk00 size
+#6532 unk02 opcode
+#6533 unk04 token
+#6534 unk08 resolverData
+
+== RenderStateEntry
+#6535 unk00 name
+#6536 unk04 token
+#6537 unk08 resolverData
+
+== RenderStateProgram
+#6538 unk00 ops
+#6539 unk08 properties
+#6540 unk10 entries
+#6541 unk22 entryCount
+
+== RenderGraphTemplate
+#6542 unk00 sections
+#6543 unk04 sectionCount
+#6544 unk08 links
+#6545 unk0C linkCount
+
+== RenderGraphTemplateSection
+#6546 unk00 sectionInfo
+#6547 unk04 name
+
+== RenderGraphSectionInfo
+#6548 unk00 size
+#6549 unk04 alignment
+#6550 unk08 source
+#6551 unk0C addsAddress
+#6552 unk10 fixupCount
+#6553 unk14 lastCopy
+
+== RenderGraphSectionFixup
+#6554 unk00 offset
+#6555 unk04 fixupValue
+
+== RenderGraphSectionLink
+#6556 unk00 fromSection
+#6557 unk04 fromOffset
+#6558 unk08 toSection
+#6559 unk0C toOffset
+
+== RenderGraphSectionOps
+#6560 unk04 fill
+#6561 unk08 copy
+
+== globals of render_passes.cpp
+#6562 dword_82E199AC g_workerPools
+#6563 dword_82E199B4 g_workerContexts
+#6564 dword_82E100F0 g_maskedStencilBits
+#6565 dword_82E10168 g_setStencilBits
+#6566 flt_82E2B730 kSkyOrigin
+
+== RenderMemorySegment
+#6567 unk00 owner
+#6568 unk04 address
+
+== Group823742D0
+#6569 unk lightColour
+#6570 unk2 secondLightDirection
+#6571 unk3 secondLightColour
+#6572 unk4 ambientColour
+
+== Class8211E67C
+#6573 Class8211E67C ShadowBallPass
+#6574 unk50 balls
+#6575 unk54 indexBuffer
+#6576 unk74 indices
+#6577 unk78 vertexBuffer
+#6578 unk98 vertices
+
+#6579 Class8211E684 WaterSurfacePass
+
+== WorldPass
+#6580 unk50 world
+
+#6581 Class8211E68C WorldObjectsPass
+// draws the entries of the world's unk1080
+#6582 Class8211E694 WorldPatchesPass
+#6583 Class8211E6A4 VolumeCloudsPass
+// object groups 0, 3 (after the bloom), 2 and 1
+#6584 Class8211E6AC FirstObjectGroupPass
+#6585 Class8211E6B4 BloomObjectGroupPass
+#6586 Class8211E6BC ThirdObjectGroupPass
+#6587 Class8211E6F4 SecondObjectGroupPass
+
+// Run draws the view's items with the view's own matrices, split by a plane across the view; not a shadow map
+== Class8211E69C
+#6588 Class8211E69C ViewItemsPass
+#6589 unk50 viewSlice
+
+== Class8211E6C4
+#6590 Class8211E6C4 DrawItemSortPass
+#6591 unk50 spatial
+#6592 unk54 shadowBalls
+
+== Class8211E6CC
+#6593 Class8211E6CC ReflectionPass
+#6594 unk50 mirrorPoint
+
+== Class8211E6D4
+#6595 Class8211E6D4 ShadowMapPass
+#6596 unk50 cascade
+
+#6597 Class8211E6DC SkyModelsPass
+#6598 Class8211E6E4 ShadowTilePass
+#6599 Class8211E6EC BackToFrontItemsPass
+
+== RenderMemoryBlock
+#6600 unk00 kind
+#6601 unk04 memory
+#6602 unk08 segmentSize
+#6603 unk0C segments
+#6604 unk10 freeSegments
+
+== RenderMemoryPool
+#6605 unk00 blocks
+#6606 unk04 bytesUsed
+#6607 unk08 bytesTotal
+
+== RenderMemoryPoolUser
+#6608 unk00 pool
+#6609 unk04 bytesUsed
+
+== RenderCommandBuffer
+#6610 unk00 magic
+#6611 unk04 references
+#6612 unk14 -
+#6613 unkA4 poolUser
+#6614 unkA8 -
+#6615 unkAC allocateSegment
+#6616 unkB0 releaseSegments
+#6617 unkB4 measurePool
+
+#6618 Class8211E65C EmptyTask
+
+== Class8211E664
+#6619 Class8211E664 AwaitWorkerTask
+#6620 unk28 awaitedTask
+
+== Class8211E654
+#6621 Class8211E654 RendererStatsTask
+#6622 unk28 buffer
+#6623 unk2C targets
+#6624 unk30 worker
+
+== Class8211E674
+#6625 unk28 buffer
+#6626 unk2C drawItems
+#6627 unk30 lights
+#6628 unk34 viewport
+#6629 unk38 commands
+#6630 unk3C poolUser
+#6631 unk40 targets
+#6632 unk44 context
+#6633 unk48 worker
+
+== globals of render_spatial.cpp
+#6634 unk_82DA2350 kGridSpacings
+#6635 unk_82E1BDA0 kUnitCubeCorners
+#6636 dword_82D990A8 g_testsOcclusion
+#6637 dword_82D990B0 g_dropsTinyItems
+#6638 flt_82D990B4 g_tiniestSeenSize
+#6639 unk_82D993C0 kPartlyInEveryFrustum
+
+== RenderIntVector
+#6640 unk00 first
+#6641 unk04 end
+#6642 unk08 capacityEnd
+#6643 unk0C growth
+#6644 unk10 count
+
+== SpatialGridCell
+#6645 unk00 frustumStates
+
+== SpatialGrid
+#6646 unk00 boundsLow
+#6647 unk10 boundsHigh
+#6648 unk20 cellSize
+#6649 unk30 inverseCellSize
+#6650 unk40 overlap
+#6651 unk44 columns
+#6652 unk48 layers
+#6653 unk4C rows
+#6654 unk50 cells
+#6655 unk54 stateCount
+
+== SpatialGridSpacing
+#6656 unk00 cellSize
+#6657 unk10 overlap
+
+== RenderOccluder
+#6658 unk00 boundsLow
+#6659 unk10 boundsHigh
+#6660 unk20 corners
+#6661 unkA0 isInView
+
+== ModelOccluder
+#6662 unk00 size
+#6663 unk0C angles
+#6664 unk18 position

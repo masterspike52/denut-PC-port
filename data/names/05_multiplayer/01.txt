@@ -1,0 +1,280 @@
+== globals: co-op results
+#7783 dword_82E10314 g_coopResultsClass
+#7784 dword_82E10310 g_coopResultsBaseClass
+#7785 dword_82E1030C g_coopResultsListClass
+#7786 dword_82E10308 g_coopResultsListBaseClass
+#7787 dword_82D8BC04 g_coopResultsButtonBar
+
+== MultiPlayerCoopResults
+#7788 unkC4 titleText
+#7789 unkC8 resultsListElement
+#7790 unkCC trophyTeam1
+#7791 unkD0 trophyTeam2
+#7792 unkD4 aButton
+#7793 unkD8 resultsList
+#7794 unkDC owner
+#7795 unk1C itemCount
+
+== Struct821639B4
+#7796 Struct821639B4 MatchSlots
+#7797 unk04 hasSlots
+#7798 unk08 publicSlotsTaken
+#7799 unk0C privateSlotsTaken
+#7800 unk10 publicSlots
+#7801 unk14 privateSlots
+
+== ShownGame
+#7802 unk04 category
+#7803 unk08 isRandom
+#7804 unk0C challenge
+
+== globals: game info
+#7805 dword_82E10364 g_gameInfoClass
+#7806 dword_82E10360 g_gameInfoBaseClass
+#7807 dword_82E1035C g_gameInfoOptionsListClass
+#7808 dword_82E10358 g_gameInfoOptionsListBaseClass
+#7809 unk_82E28EF8 kGameInfoFrames
+#7810 unknown placeholderText
+#7811 unknown placeholderText
+#7812 unknown placeholderText
+
+== MultiPlayerMenu_GameInfo_c
+#7813 unkC4 seriesTypeTitle
+#7814 unkC8 seriesType
+#7815 unkCC seriesImage
+#7816 unkD0 numSeriesGamesTitle
+#7817 unkD4 numSeriesGames
+#7818 unkD8 playListNameTitle
+#7819 unkDC playListName
+#7820 unkE0 playListDescription
+#7821 unkE4 playListImage
+#7822 unkE8 gameImage
+#7823 unkEC randomGameImage
+#7824 unkF0 worldNameTitle
+#7825 unkF4 worldName
+#7826 unkF8 gameNameTitle
+#7827 unkFC gameName
+#7828 unk100 vehicleAdviseTitle
+#7829 unk104 vehicleAdvice
+#7830 unk108 vehicleTypeTitle
+#7831 unk10C vehicleType
+#7832 unk110 teamTypeTitle
+#7833 unk114 teamType
+#7834 unk118 componentOptionsTitle
+#7835 unk11C componentOptionsElement
+#7836 unk120 imageAsset
+#7837 unk124 placeholderImage
+#7838 unk128 randomRaceImage
+#7839 unk12C randomSportImage
+#7840 unk130 imageTexture
+#7841 unk134 componentOptionsList
+#7842 unk138 isCurrentGame
+#7843 unk139 isSlaveGame
+#7844 unk13A isAlwaysShown
+#7845 unk13B awaitsSlaveGame
+#7846 unk13C shownPage
+#7847 unk140 wantedPage
+#7848 unk144 isPageFilled
+#7849 unk145 isVisible
+#7850 unk148 frames
+#7851 unk1AC hasFrames
+#7852 unk1B0 nextPage
+#7853 unk1B4 startFrame
+#7854 unk1B8 endFrame
+#7855 unk1BC doneFrame
+#7856 unk1C itemCount
+#7857 unk20 componentKinds
+#7858 unk4 finished
+#7859 unk5 stayed
+
+== level game
+#7860 dword_82108278 kNullAssetId
+#7861 dword_82E19C08 g_hasNewProgress
+#7862 dword_82E2961C s_spiralMountainAct2Game
+#7863 unk showStart
+#7864 unk04 elementMask
+#7865 unk08 -
+
+== LinkRecord
+#7866 unk0C size
+#7867 unk10 resultRule
+#7868 unk14 group
+#7869 unk18 timeLimit
+#7870 unk1C passesUndecided
+#7871 unk20 passGroup
+#7872 unk24 failGroup
+#7873 unk28 moodResult
+#7874 unk2C showsCountdown
+
+#7875 unk place
+#7876 unk medal
+#7877 unk2 place
+#7878 unk3 side
+#7879 unk4 colour
+#7880 unk04 area
+
+== WorldHook4_util_helper_82500D98
+#7881 unk hasEntity
+#7882 unk2 rider
+#7883 unk3 thirdRider
+#7884 unk4 secondRider
+#7885 unk5 elementMask
+#7886 unk6 -
+#7887 unk7 -
+
+#7888 unk placeEntities
+#7889 unk30 -
+#7890 unk2 secondAsset
+
+== MoodMessage
+#7891 unk04 mood
+#7892 unk08 -
+#7893 unk0C actsOut
+
+#7894 unk medal
+#7895 unk2 -
+#7896 unk isQuitting
+#7897 unk restoreEntities
+#7898 unk score
+#7899 unk2 finished
+#7900 unk3 stayed
+#7901 unk04 isPass
+#7902 Struct82E181F4_15B0_1DC8 ObjectiveGroup
+#7903 Struct82E181F4_15B0_1DD0 ObjectiveGroupLink
+#7904 dword_82E1BF3C g_finishTimeLimit
+#7905 unk finished
+#7906 unk2 stayed
+
+== globals: loading and results classes
+#7907 dword_82E1040C g_startLobbyClass
+#7908 dword_82E10408 g_startLobbyBaseClass
+#7909 dword_82E10454 g_multiplayerResultsClass
+#7910 dword_82E10450 g_multiplayerResultsBaseClass
+
+== MultiPlayerLoading_Tip
+#7911 unk00 text
+#7912 unk20 shownTime
+#7913 unk28 wasShown
+
+== MultiPlayerLoading_c
+#7914 unkC0 startLobby
+#7915 unkC4 startLobbyListElement
+#7916 unkC8 tipsBox
+#7917 unkCC tipsText
+#7918 unkD0 lobbyList
+#7919 unkD4 gameInfo
+#7920 unkD8 seriesResults
+#7921 unkDC gameInfoScene
+#7922 unkE0 seriesResultsScene
+#7923 unkE4 buttonBarScene
+#7924 unkE8 tipPage
+#7925 unkF0 openTime
+#7926 unkF8 tip
+#7927 unk128 showsSeriesResults
+
+== MatchStarting
+#7928 unkC0 boxType
+#7929 unkC4 title
+#7930 unkE0 aLabel
+#7931 unkFC bLabel
+#7932 unk118 callbacks
+#7933 unk130 mainText
+#7934 unk134 countdownLabelText
+#7935 unk138 countdownText
+#7936 unk13C aButtonLabel
+#7937 unk140 bButtonLabel
+#7938 unk144 gameInfo
+#7939 unk148 gameInfoScene
+#7940 unk150 openTime
+#7941 unk158 countdownEndTime
+#7942 unk160 isAnswered
+#7943 unk00 callback
+#7944 unk04 context
+
+== menu
+#7945 unk -
+#7946 unk startFrame
+#7947 unk2 endFrame
+#7948 unk3 doneFrame
+
+== globals: series load/save
+#7949 unk_82E103D0 g_seriesSlotsLock
+#7950 dword_82E1A858 g_seriesLoadSaveList
+#7951 dword_82E1A850 g_seriesLoadsLeft
+#7952 dword_82E1A854 g_seriesLoadsDoneEvent
+#7953 dword_82E103EC g_seriesLoadSaveListClass
+#7954 dword_82E103E8 g_seriesLoadSaveListBaseClass
+#7955 dword_82E103E4 g_seriesPreviewListClass
+#7956 dword_82E103E0 g_seriesPreviewListBaseClass
+#7957 unk00 slot
+#7958 unk04 profile
+
+== series slot
+#7959 unk00 unversionedAsset
+#7960 unk04 versionedAsset
+#7961 unk08 storedAsset
+#7962 unk0C versionedName
+#7963 unk28 name
+#7964 unk44 challenges
+#7965 unk5C format
+#7966 unk60 hasDlcChallenge
+#7967 unk61 isSettled
+#7968 unk62 wasRead
+#7969 unk00 buffer
+#7970 unk04 wasRead
+
+== load/save list
+#7971 unk1C itemCount
+#7972 unk20 slots
+#7973 unk38 menu
+#7974 unk3C storedAssets
+#7975 unk40 loadsSeries
+#7976 unk44 messageBox
+#7977 unk48 hasChosenSlot
+#7978 unk49 isSaving
+#7979 unk4A hasFinished
+#7980 unk4C resultMessage
+#7981 unk50 typedName
+#7982 unk90 chosenSlot
+#7983 unk94 slotData
+
+== preview list
+#7984 unk1C itemCount
+#7985 unk20 menu
+#7986 unk24 shownSlot
+#7987 unk28 randomRaceImage
+#7988 unk2C randomSportImage
+#7989 unk30 slotList
+
+== UIManager_B4_350
+#7990 unk04 state
+#7991 unk08 hasFrames
+#7992 unk0C frames
+#7993 unk28 menu
+#7994 unk2C element
+#7995 unk30 slotListElement
+#7996 unk34 previewListElement
+#7997 unk38 title
+#7998 unk3C focusedList
+#7999 unk40 slotList
+#8000 unk44 previewList
+#8001 unk48 isWanted
+#8002 unk49 loadsSeries
+#8003 unk4A isFilled
+
+== UIManager_B4_318
+#8004 unk24 challenges
+#8005 unk3C editedEntry
+#8006 unk40 wasEntryAdded
+#8007 unk44 gameCountText
+#8008 unk60 randomRaceImage
+#8009 unk64 randomSportImage
+
+== globals: menu
+#8010 dword_82E10334 g_multiplayerMenuClass
+#8011 dword_82E10330 g_multiplayerMenuBaseClass
+#8012 byte_82E1A844 g_mainMenuItemsFilled
+#8013 unk startFrame
+#8014 unk2 endFrame
+#8015 unk3 doneFrame
+#8016 Struct82568268 ButtonBarLabels

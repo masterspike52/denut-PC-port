@@ -1,0 +1,399 @@
+== D3DTexture
+#28173 unk20 baseAddressWord
+#28174 unk2C lastLevelWord
+#28175 unk30 mipAddressWord
+
+== D3DShaderCode
+#28176 unk0C hlslAddress
+
+== allocator.cpp
+#28177 byte_82E18507 g_scratchBufferInUse
+
+== AllocInfo
+#28178 unk08 -
+#28179 unk0C -
+#28180 unk10 -
+
+== AssetKey::Clone
+#28181 unk -
+
+== async_load.cpp
+#28182 dword_82E19AD0 g_zlibAlloc
+#28183 dword_82E19AD4 g_zlibFree
+#28184 dword_82E19ED0 s_compressionArena
+#28185 byte_82E19E2E s_compressionArenaMade
+
+== Struct82E19ED0_30
+#28186 Struct82E19ED0_30 ReplaySave
+
+== Struct82E19ED0
+#28187 Struct82E19ED0 CompressionArena
+#28188 unk00 arena
+#28189 unk2C blocksInUse
+#28190 unk30 replaySaves
+
+== AsyncLoad
+#28191 unk00 next
+#28192 unk04 keyframe
+#28193 unk08 keyframeTime
+#28194 unk0C lastRecordTime
+#28195 unk10 dataSize
+#28196 unk14 keyframeOffset
+#28197 unk18 rawData
+#28198 unk1C dataCapacity
+#28199 unk24 compressedData
+#28200 unk28 compressedSize
+#28201 unk2C byteCount
+
+== bit_stream.cpp
+#28202 qword_82E2B918 s_unitVectorWriteRows
+#28203 qword_82E2AB38 s_unitVectorReadRows
+
+== BitStream
+#28204 unk00 bitOffset
+#28205 unk04 byteOffset
+#28206 unk08 bytes
+#28207 unk0C size
+#28208 unk10 buffer
+#28209 unk14 bufferSize
+
+== RingQueueHolder
+#28210 unk00 owner
+
+== caff.cpp
+#28211 dword_82DA8BE0 g_caffLoadsInFlight
+
+== Caff_LoadOnStreamsRead
+#28212 unk0CStatus expandStatus
+
+== Caff_LoadOnSectionsRead
+#28213 unk0CStatus expandStatus
+
+== Caff_LoadOnDeltaInfoRead
+#28214 unk0CStatus expandStatus
+
+== Bundle_SetHostCallbacks
+#28215 unk0C expand
+#28216 unk10 close
+#28217 unk08 readAndExpand
+
+== CaffHeader
+#28218 unk14 headerSize
+#28219 unk1C symbolNameCount
+#28220 unk4A compressed
+
+== CaffDeltaHeader
+#28221 unk30 -
+
+== Caff
+#28222 unk08 readOffset
+#28223 unk24 hostSource
+#28224 unk28 -
+#28225 unk2C -
+#28226 unk38 symbolNamesSize
+#28227 unk3C symbolNameOffsets
+#28228 unk40 symbolNames
+#28229 unk68 pendingSections
+#28230 unk6C pendingStreams
+
+== CaffHost
+#28231 unk08 readAndExpand
+#28232 unk0C expand
+#28233 unk10 close
+
+== frame_timer.cpp: 50 frames a second while the first is set and the second isn't
+#28234 dword_82E0BDA4 g_fiftyHzVideo
+#28235 dword_82E0BDA8 g_forceSixtyHz
+
+== InlineArray
+#28236 unk08 storageEnd
+#28237 unk0E capacity
+
+== Class8210F0F4
+#28238 Class8210F0F4 AssetFileReader
+
+== AsyncCore_OpenFile
+#28239 unk openContext
+
+== AsyncCore
+#28240 unkChannels secondaryChannels
+
+== async_file_system.cpp
+#28241 dword_82DF0B1C g_ioJobTakenEvent
+
+== BundleDatabase::Poll
+#28242 unk3 -
+
+== BundleAssetLoader::CreateState
+#28243 unk -
+
+== XContentOp
+#28244 unk00 profile
+#28245 unk04 contentData
+#28246 unk138 rootName
+#28247 unk238 fileName
+#28248 unk264 displayName
+#28249 unk364 isPending
+#28250 unk368 overlapped
+#28251 unk384 result
+
+== ContentFile
+#28252 unk000 name
+#28253 unk100 path
+#28254 unk200 fallbackPath
+#28255 unk300 contentOp
+#28256 unk304 handle
+#28257 unk308 isPending
+#28258 unk30C overlapped
+#28259 unk320 error
+
+== content_database.cpp
+#28260 dword_82E1824C g_contentPackageInUse
+#28261 byte_82E18236 g_dlcPackageFound
+
+== Class8210F338::Class8210F338
+#28262 unk forSaveGames
+#28263 unk2 isMarketplace
+
+== Class8210F338::vf20
+#28264 unk fetchContext
+
+== Class8210F338_Entry
+#28265 Class8210F338_Entry ContentDatabaseEntry
+#28266 unk14 packageTitle
+#28267 unk114 deviceId
+
+== Class8210F1A4
+#28268 Class8210F1A4 ContentFileDesc
+#28269 unk20 packageTitle
+#28270 unk120 assetId
+#28271 unk124 deviceId
+#28272 unk128 profile
+#28273 unk12C packageFileName
+
+== AssetFileDesc
+#28274 unk23C packageTitle
+#28275 unk33C deviceId
+#28276 unk340 profile
+#28277 unk344 assetId
+#28278 unk348 packageFileName
+
+== Class8210F338
+#28279 Class8210F338 ContentDatabase
+#28280 unk68 -
+#28281 unk7C profile
+#28282 unk80 forSaveGames
+#28283 unk84 isMarketplace
+#28284 unk88 fileManager
+#28285 unk8C indexLoader
+#28286 unk90 indexResult
+#28287 unk94 indexFile
+
+== Class8210F3B8
+#28288 Class8210F3B8 ContentAssetLoader
+#28289 unk10 fileData
+#28290 unk18 header
+#28291 unk20 bytesRead
+#28292 unk28 status
+#28293 unk2C step
+#28294 unk30 isRunning
+#28295 unk34 contentOp
+#28296 unk38 contentFile
+#28297 unk3C fileSize
+#28298 unk40 hasNoHeader
+
+== Class8210F3D0
+#28299 Class8210F3D0 ContentAssetState
+
+== Class8210F39C
+#28300 Class8210F39C ContentDeleteTask
+
+== Class8210F3E0
+#28301 Class8210F3E0 ContentWriteTask
+#28302 unk18 fetchContext
+#28303 unk24 contentOp
+#28304 unk28 assetId
+#28305 unk30 contentFile
+#28306 unk34 writeOffset
+#28307 unk38 targetDatabase
+#28308 unk3C targetFile
+#28309 unk40 fetchedData
+#28310 unk44 dataSize
+#28311 unk48 status
+#28312 unk4C step
+#28313 unk50 isRunning
+#28314 unk54 header
+
+== DlcDatabase::vf20
+#28315 unk fetchContext
+
+== DlcAddTask
+#28316 unk_ fetchContext
+#28317 unk fetchContext
+
+== file_manager.cpp
+#28318 dword_82DE9320 g_syncLoadEvents
+#28319 byte_82E18239 -
+
+== FileManager
+#28320 unk198 requestsHeldBack
+
+== Class82159308_util_826CC928
+#28321 unk fetchContext
+
+== file_requests.cpp
+#28322 dword_82E1823C g_syncLoadCount
+
+== Class82167054
+#28323 Class82167054 AddAssetRequest
+#28324 unk20 fetchContext
+#28325 unk24 -
+
+== Class82167064
+#28326 Class82167064 RemoveAssetRequest
+
+== Class82167074
+#28327 Class82167074 ResolveAssetRequest
+
+== AssetRequestData
+#28328 unk138 allowsFailure
+#28329 unk13C profile
+
+== file_streamer.cpp
+#28330 dword_82E18240 g_assetWaitDepth
+
+== IoResult
+#28331 unk14 -
+
+== DvdDevice
+#28332 unk0C_ -
+#28333 unk0C -
+
+== Job_Execute
+#28334 unk -
+
+== jobs.h, PathEngine's objects
+#28335 Struct82E181F4_04 GameWorld
+#28336 Unknown15Setup_00 PathEngineMesh
+#28337 Unknown15Shape PathEngineShape
+#28338 Unknown15Item_10 PathEngineContext
+#28339 Unknown15Item_14 PathEngineObstacleSet
+#28340 Unknown15Item_28 PathEngineAgent
+
+== Unknown15Setup
+#28341 Unknown15Setup NavigationSetup
+#28342 unk00 mesh
+#28343 unk04 shapes
+#28344 unk10 contexts
+#28345 unk24 obstacleSets
+
+== Unknown15Item_00_04, a view of the NavigationLink entries
+#28346 Unknown15Item_00_04 NavigationLinkView
+#28347 unk20 connectionIndex
+#28348 unk24 kind
+
+== Unknown15Item_00, a view of the job's start
+#28349 Unknown15Item_00 NavigationLinkList
+#28350 unk04 links
+#28351 unk08 linksEnd
+
+== Unknown15Item_20_08
+#28352 Unknown15Item_20_08 NavigationWalk
+#28353 unk00 agentPosition
+#28354 unk10 secondAgent
+#28355 unk14 path
+#28356 unk18 pathFallsShort
+#28357 unk1C reservedAgent
+#28358 unk20 reservationTime
+#28359 unk24 boundsKind
+#28360 unk28 boundsMargin
+#28361 unk2C timeSinceStep
+#28362 unk30 stepReachSquared
+#28363 unk34 stepFailed
+
+== Unknown15Item_20
+#28364 Unknown15Item_20 NavigationHolder
+#28365 unk00 kind
+#28366 unk04 setup
+#28367 unk08 walk
+#28368 unk0C obstacleSet
+#28369 unk10 agent
+#28370 unk14 shapeCentre
+
+== Unknown15ItemBase
+#28371 Unknown15ItemBase PathQueryBase
+#28372 unk00 links
+#28373 unk04 kind
+#28374 unk08 isDone
+#28375 unk0C ownerIndex
+#28376 unk10 context
+#28377 unk14 obstacleSets
+#28378 unk18 ignoredSets
+#28379 unk1C enabledLinkKinds
+#28380 unk20 ignoredNavigations
+#28381 unk24 ignoredCount
+#28382 unk28 agent
+
+== Unknown15Item
+#28383 Unknown15Item PathStepQuery
+#28384 unk2C path
+#28385 unk30 result
+#28386 unk34 distance
+
+== Unknown15Item2, its last five are PathEngine's curved path arguments
+#28387 Unknown15Item2 PathFindQuery
+#28388 unk2C path
+#28389 unk30 target
+#28390 unk3C fleeDistance
+#28391 unk40 bounds
+#28392 unk50 timeLimit
+#28393 unk54 facingZ
+#28394 unk58 facingX
+#28395 unk5C curveLength
+#28396 unk60 firstTurnRatio
+#28397 unk64 secondTurnRatio
+
+== Class8211E510
+#28398 Class8211E510 PathQueryCallback
+
+== Class8211E544
+#28399 Class8211E544 PathTimeLimitCallback
+#28400 unk04 callbackFrequency
+#28401 unk08 timeLimit
+#28402 unk10 startCounter
+
+== Unknown15Link
+#28403 Unknown15Link NavigationLink
+#28404 unk00 start
+#28405 unk10 end
+#28406 unk20 connectionIndex
+#28407 unk24 kind
+#28408 unk28 penalty
+#28409 unk2C -
+
+== Unknown15Job
+#28410 Unknown15Job WorldNavigation
+#28411 unk00 meshOwner
+#28412 unk04 links
+#28413 unk18 world
+#28414 unk1C meshAsset
+#28415 unk20 shapesAsset
+#28416 unk24 preprocessedMeshAsset
+#28417 unk28 setup
+#28418 unk2C isPreprocessed
+#28419 unk30 contextTable
+#28420 unk34 contextCosts
+#28421 unk48 shapeRadii
+#28422 unk4C queriesDone
+#28423 unk50 stopRequested
+#28424 unk54 findQueries
+#28425 unk68 stepQueries
+
+== memory.cpp
+#28426 byte_82E198D0 g_keepAliveOnAlloc
+
+== NotifyNode
+#28427 unk10 callbackArg
+
+== profile_timer.cpp
+#28428 qword_82E19950 g_profileTimerOverhead

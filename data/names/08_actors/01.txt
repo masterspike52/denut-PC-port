@@ -1,0 +1,372 @@
+== actor.cpp|MessageWord
+#13921 unk04 -
+
+== actor.cpp|MessageCameraCylinder
+#13922 unk04 isAnswered
+#13923 unk08 cylinder
+
+== Struct823A0968
+#13924 Struct823A0968 TargetBox
+
+== ActorSlot13Arg
+#13925 unk00 entity
+#13926 unk04 -
+
+== ActorClass
+#13927 unk34 -
+#13928 unk38 getTarget
+
+== ActorParams
+#13929 unk1C0 actorKind
+#13930 unk1C4 navigationPlace
+#13931 unk1C8 -
+#13932 unk1CC -
+#13933 unk1D0 strategyAsset
+#13934 unk1D4 mindAsset
+#13935 unk1D8 bodyAsset
+#13936 unk1E0 droneIdleKind
+#13937 unk1E2 actorFlags
+#13938 unk1E4 modelValues
+#13939 unk1EC navigationBoundsKind
+#13940 unk1F0 navigationBoundsMargin
+
+== globals of actor_body.cpp
+#13941 flt_82D9E098 kBoneSpinAxes
+#13942 off_82D9E134 kBodySpinHook
+
+== Struct823A0968_C0
+#13943 Struct823A0968_C0 TargetShape
+
+== ActorBodyClass
+#13944 unk14 step
+#13945 unk18 endStep
+#13946 unk1C move
+#13947 unk20 moveUncollided
+#13948 unk24 lateStep
+#13949 unk28 getStandState
+#13950 unk2C getWalkState
+#13951 unk30 getStunnedState
+#13952 unk34 getDizzyState
+#13953 unk38 getCheerState
+#13954 unk3C getCringeState
+#13955 unk40 getShuffleState
+#13956 unk44 getKnockDownState
+#13957 unk48 getDroneWaitState
+#13958 unk4C getDroneCheerState
+#13959 unk50 getBurstFromWallState
+
+== ActorBodyParams
+#13960 unk98 statesAsset
+#13961 unk9C hitReactionsAsset
+#13962 unkA0 startStateName
+#13963 unkE0 airStartStateName
+#13964 unk120 waterStartStateName
+#13965 unk160 scaleVariation
+#13966 unk164 height
+#13967 unk168 radius
+#13968 unk16C reachPastRadius
+#13969 unk170 effectRadiusScale
+#13970 unk174 -
+#13971 unk178 -
+#13972 unk17C targetFlags
+#13973 unk180 hasTargetBox
+#13974 unk181 sizeKind
+#13975 unk182 physicsKind
+#13976 unk183 -
+#13977 unk184 fxObjectType
+#13978 unk1C4 entity
+#13979 unk1C8 -
+#13980 unk1CC -
+#13981 unk1D4 counterHoldTime
+#13982 unk1D8 checksDeepWater
+#13983 unk1DC deepWaterDepth
+#13984 unk1E0 floatDepth
+#13985 unk1E4 eventParticles
+#13986 unk1E8 underwaterEventParticles
+#13987 unk1EC dizzyEffectTexture
+#13988 unk1F0 -
+#13989 unk1F4 turnStrength
+#13990 unk1F8 turnDamping
+#13991 unk1FC avoidanceSettings
+#13992 unk228 hasSphere
+#13993 unk22C sphereCentre
+#13994 unk238 sphereRadius
+#13995 unk290 spinAxis
+#13996 unk294 spinBone
+#13997 unk298 spinsPerSecond
+
+== ActorMoveToMessage
+#13998 unk10 position
+#13999 unk20 angles
+#14000 unk30 velocity
+#14001 unk40 angularVelocity
+#14002 unk50 movesResetPlace
+#14003 unk54 cameraGroup
+#14004 unk58 keepsCameraGroup
+
+== globals of actor_body_banjo.cpp
+#14005 dword_82121C20 kKeepPlaceFlags
+#14006 dword_82121C34 kFallOrDropFlags
+
+== actor_body_banjo.cpp|SetEnclosedAreaMessage
+#14007 unk04 area
+
+== InContainerMessage
+#14008 unk04 isInside
+#14009 unk0C container
+
+== BanjoactorBodyParams
+#14010 unk29C hidingModelValue
+#14011 unk2A0 secondHidingModelValue
+#14012 unk2A4 startAnimName
+#14013 unk2E4 waterStartAnimName
+#14014 unk324 holdAnimName
+#14015 unk364 endAnimName
+#14016 unk3A4 waterEndAnimName
+#14017 unk3E4 leapsWithoutTurning
+#14018 unk3E8 canBeSuckedUp
+#14019 unk3EC rideAsset
+
+== globals of actor_body_carry.cpp
+#14020 dword_82121C0C kDialogOrStandingFlags
+#14021 dword_82121C14 kCarryingFlags
+
+== Hold
+#14022 unk17 -
+
+== globals of actor_body_events.cpp
+#14023 dword_82D9DE80 kFootstepCallouts
+#14024 dword_82D9DF50 kSurfaceCallouts
+#14025 dword_82D9DFB8 kFootstepKind2Callouts
+
+== EntityBodyHumanParams
+#14026 unk3F0 stepHeight
+#14027 unk3F4 mass
+#14028 unk3F8 maxPushForce
+#14029 unk3FC maxSlopeDegrees
+#14030 unk400 pushDecay
+#14031 unk404 forcesStepAssist
+
+== StepCollector
+#14032 unk08 castBody
+#14033 unk0C hasHit
+#14034 unk10 hitNormal
+#14035 unk20 hitBody
+
+== UsesStr_Carry_MouseSpring, its CarryActionMessage
+#14036 unk04 heldEntity
+#14037 unk08 heldBody
+
+== actorBody_util_823AA230
+#14038 unk0E -
+
+== EntityAC8_460_Hit
+#14039 unk00 entity
+#14040 unk04 time
+
+== ActorReachRecord
+#14041 unk00 body
+#14042 unk04 entity
+#14043 unk08 bodyId
+#14044 unk0C flags
+#14045 unk10 boxMin
+#14046 unk1C boxMax
+#14047 unk28 angleFromBest
+#14048 unk2C turnToIt
+#14049 unk30 heightAbove
+#14050 unk34 groundDistance
+#14051 unk38 blockAnswer
+#14052 unk3A vehicleBlockCount
+#14053 unk40 reattachAnswer
+#14054 unk44 reattachCell
+#14055 unk50 reattachRotation
+
+== globals of actor_body_ride.cpp
+#14056 flt_82D8FA3C kRideMassScale
+#14057 flt_82D8FA40 kRiddenIntoMassScale
+
+== globals of actor_body_rigid.cpp
+#14058 flt_82DE81E4 g_avoidanceSettings
+
+== VehiclesMessage
+#14059 unk04 vehicle
+#14060 unk08 mergedInto
+#14061 unk0C newVehicle
+
+== Class8211559C
+#14062 Class8211559C HavokActionAngularDashpot
+#14063 unk20 targetRotation
+#14064 unk30 strength
+#14065 unk34 damping
+#14066 unk40 -
+#14067 unk50 isActive
+
+== Struct82E181F4_04_540
+#14068 Struct82E181F4_04_540 WorldPath
+
+== Struct822D0A58
+#14069 Struct822D0A58 WorldPathFollower
+
+== globals of actor_mind.cpp
+#14070 off_82D9D834 kActorGoalNameTable
+#14071 off_82D9DCCC kActorBodyFlagNameTable
+#14072 off_82D9D9A8 kActorGoalFlagNameTable
+
+== Common_util_8227E238
+#14073 unk wasHidden
+
+== Struct82E181F4_04_638
+#14074 Struct82E181F4_04_638 WorldActorGroups
+#14075 Struct82E181F4_04_638_Entry WorldActorGroup
+
+== ActorGoal
+#14076 unk00 link
+#14077 unk08 type
+#14078 unk0C hasStarted
+#14079 unk10 runTime
+#14080 unk14 asset
+#14081 unkA4 animation
+
+== ActorMindAction
+#14082 unk00 name
+#14083 unk40 goalsAsset
+
+== ActorMindClass
+#14084 unk14 step
+#14085 unk18 lateStep
+#14086 unk1C stepGoal
+#14087 unk20 startGoal
+#14088 unk24 endGoal
+
+== ActorMindParams
+#14089 unk98 actionsAsset
+#14090 unk9C -
+#14091 unkA0 -
+#14092 unkA4 entity
+
+== ActorSyncEntry
+#14093 unk00 link
+#14094 unk08 entity
+#14095 unk0C status
+
+== ActorSyncList
+#14096 unk00 link
+#14097 unk08 entries
+#14098 unk10 key
+
+== Common_util_8222F988
+#14099 unk noGravityOnGround
+
+== entityMoveSpecOSpy_util, cosines of how far it faces off the way wanted
+#14100 unk1 noThrottleCosine
+#14101 unk2 fullThrottleCosine
+#14102 unk3 noBrakeCosine
+#14103 unk4 fullBrakeCosine
+
+== ActorPartClass
+#14104 unk14 step
+#14105 unk18 lateStep
+
+== ActorState
+#14106 unk30 body
+#14107 unk34 nextState
+#14108 unk38 runTime
+#14109 unk3C -
+#14110 unk40 savedGravityScale
+#14111 unk44 cameraMode
+#14112 unk48 savedCameraMode
+#14113 unk54 noGravity
+#14114 unk58 -
+
+== ActorStateParams
+#14115 unk98 body
+#14116 unk9C noGravity
+#14117 unkA0 -
+#14118 unkA4 cameraMode
+#14119 unkA5 bodyMode
+#14120 unkA6 isTilted
+
+== WorldMessageStateNetSync
+#14121 unk04 syncData
+
+== ActorMove
+#14122 unk30 entity
+#14123 unk34 body
+#14124 unk38 runTime
+
+== ActorMoveParams
+#14125 unk98 body
+
+== EntityMoveXZGravityEx
+#14126 unk3C noGravityOnGround
+#14127 unk40 controlsVertical
+
+== EntityMoveXZGravityExParams
+#14128 unkA4 noGravityOnGround
+#14129 unkA8 controlsVertical
+
+== EntityMoveActuatorXYZnoG
+#14130 unk40 velocity
+#14131 unk50 targetAngles
+
+== EntityMoveSpecOSpy
+#14132 unk48 -
+#14133 unk4C noThrottleCosine
+#14134 unk50 fullThrottleCosine
+#14135 unk54 fullBrakeCosine
+#14136 unk58 noBrakeCosine
+
+== EntityMoveSpecOSpyParams
+#14137 unk9C settingsAsset
+#14138 unkA0 -
+#14139 unkA4 fullThrottleAngle
+#14140 unkA8 noThrottleAngle
+#14141 unkAC fullBrakeAngle
+#14142 unkB0 noBrakeAngle
+
+== ActorStrategyClass
+#14143 unk14 step
+#14144 unk18 lateStep
+#14145 unk1C onEnter
+#14146 unk20 onLeave
+
+== ActorStrategyParams
+#14147 unk98 entity
+#14148 unk9C startStrategyName
+#14149 unkDC celebratedStrategyName
+#14150 unk11C stalledStrategyName
+#14151 unk15C targetLostStrategyName
+#14152 unk19C targetHiddenStrategyName
+#14153 unk1DC enabledStrategyName
+#14154 unk21C searchFlags
+#14155 unk220 targetKinds
+#14156 unk224 team
+#14157 unk228 targetTypeName
+#14158 unk268 maxTargetPursuers
+#14159 unk26C searchRadius
+#14160 unk270 -
+
+== ActorDroneAction
+#14161 unk00 destination
+#14162 unk10 angles
+#14163 unk1C kind
+#14164 unk1E runsOn
+
+== globals of actuator.cpp
+#14165 flt_82D9A16C g_maxActuatorTorque
+#14166 flt_82D9A170 g_maxTurnRate
+#14167 unk_82E1B960 g_axisX
+#14168 unk_82E1B970 g_axisY
+#14169 unk_82E1B980 g_axisZ
+
+== MakeProbe
+#14170 unk -
+#14171 unk2 dragLevel
+
+== avatar_util_822AD410, of an entity
+#14172 unk -
+#14173 unk2 dragLevel
+
+== avatar_util_822AD410, of an entry
+#14174 unk -
+#14175 unk2 dragLevel
