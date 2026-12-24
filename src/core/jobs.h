@@ -93,7 +93,7 @@ struct NavigationWalk
     int32_t boundsMargin; // 0x28, the margin of those bounds
     float timeSinceStep; // 0x2C, cleared with the path
     int32_t stepReachSquared; // 0x30, 250000 when made
-    int32_t stepFailed;       // 0x34, set when a type 2 item came back with nothing
+    int32_t followsPath;      // 0x34, set once a step along the path met nothing; its entity then heads for the agent
     uint8_t unk38[8];
 };
 struct NavigationHolder

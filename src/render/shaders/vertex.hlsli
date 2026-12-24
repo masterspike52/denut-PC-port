@@ -19,7 +19,17 @@ cbuffer DrawConstants : register(b1)
     float2 pixelScale;          // 2 / the viewport's size
     float greatestPointSize;
     uint4 vertexElements[16];   // of the buffer element_<usage> in t(96 + i): where the first vertex's is, the stride
+    float4 drawMotion[4];
 };
+
+// The same draws make several pictures, which only differ in this: 1 for how things were a frame ago, 0 for now.
+cbuffer PictureConstants : register(b4)
+{
+    float pictureLeft;
+};
+
+// What a place in clip space changes by back to where it was a frame ago, as the rows to multiply it with.
+static float4x4 motion = float4x4(drawMotion[0], drawMotion[1], drawMotion[2], drawMotion[3]);
 
 #include "components.hlsli"
 
@@ -53,10 +63,19 @@ bool Switch(uint number)
     return (boolConstants[0][number / 32] >> (number % 32) & 1) != 0;
 }
 
+// Where a place in clip space is in the picture that's being drawn. What's without perspective is laid over the screen.
+precise float4 ToPicture(precise float4 position)
+{
+    precise const float4 back = mul(position, motion) * pictureLeft;
+    precise const float4 moved = position + back;
+    return position.w == 1.0 ? position : moved;
+}
+
 // Sets the position from the game's, whose clip space has other pixel centres.
 void Place(inout VertexOutput output, precise float4 position)
 {
     output.clipDistance = dot(position, clipPlane);
+    position = ToPicture(position);
     output.position = float4(position.xy * positionTransform.xy + position.w * positionTransform.zw,
                              position.z * depthTransform.x + position.w * depthTransform.y, position.w);
 }

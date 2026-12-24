@@ -24,6 +24,7 @@ struct BoundTargets
     uint32_t samples;
     uint32_t width; // that all of them have
     uint32_t height;
+    bool isTiled; // they hold the whole screen, which the game renders a tile at a time
 };
 
 // The Xbox's EDRAM: a texture of its own for each surface that's drawn to, and what the game does with whole ones.
@@ -40,7 +41,6 @@ public:
 
     // The game renders the screen a tile at a time into surfaces of a tile's size, which hold the whole of it here.
     void SetFrameSize(const TargetStates& targets, uint32_t width, uint32_t height);
-    bool IsTiled(const TargetStates& targets) const;
 
     void Clear(const ClearCommand& clear);
     void Resolve(const ResolveCommand& resolve);
@@ -81,8 +81,18 @@ private:
         float color[4];
     };
 
+    // What Bind last gave. It's the same for the same targets until something else happens to the surfaces.
+    struct LastBind
+    {
+        bool set = false;
+        TargetStates targets;
+        uint32_t writes;
+        BoundTargets bound;
+    };
+
     static Key KeyOf(const SurfaceInfo& info);
     Surface* Find(const SurfaceInfo& info);
+    bool IsTiled(const TargetStates& targets) const;
     void Grow(const Key& key, Surface& surface, uint32_t width, uint32_t height);
     void ClearColor(const SurfaceInfo& info, const float (&color)[4], std::span<const Rect> rects);
     void ClearDepth(const SurfaceInfo& info, bool depth, bool stencil, float z, uint8_t value,
@@ -99,6 +109,7 @@ private:
     TextureCache& m_textures;
     std::map<Key, Surface> m_surfaces;
     std::map<uint32_t, LastUse> m_lastUses; // of colours, by the tile they start at
+    LastBind m_lastBind{};
     std::map<std::pair<Format, uint64_t>, TextureId> m_scratch;
     TextureId m_ramp = TextureId::None;
     uint32_t m_rampVersion = 0;

@@ -2240,15 +2240,21 @@ void D3D11Backend::Draw(const DrawCall& draw)
     VertexStreams streams;
     for (uint32_t i = 0; layout && i < kMaxVertexBuffers; ++i)
     {
-        if (!(layout->streams & (1u << i)))
+        if (layout->streams & (1u << i))
+            streams.buffers[i] = m_zeros.Get();
+    }
+    for (const VertexBufferBinding& binding : draw.vertexBuffers)
+    {
+        if (!layout || binding.slot >= kMaxVertexBuffers || !(layout->streams & (1u << binding.slot)))
             continue;
-        const VertexBufferBinding& binding = draw.vertexBuffers[i];
         Buffer* buffer = m_buffers.Find(binding.slice.buffer);
         if (buffer)
             buffer = Readable(*buffer, binding.slice, outputs);
-        streams.buffers[i] = buffer ? buffer->object.Get() : m_zeros.Get();
-        streams.strides[i] = buffer ? binding.stride : 0;
-        streams.offsets[i] = buffer ? binding.slice.offset : 0;
+        if (!buffer)
+            continue;
+        streams.buffers[binding.slot] = buffer->object.Get();
+        streams.strides[binding.slot] = binding.stride;
+        streams.offsets[binding.slot] = binding.slice.offset;
     }
     if (indexed)
     {

@@ -23,6 +23,7 @@ VertexOutput VolumetricDecalRender(PositionInput input)
 
     VertexOutput output = (VertexOutput)0;
     Place(output, clip);
-    output.texcoord0.xyz = float3(ScreenCoordinates(clip) * clip.w, clip.w);
+    const float4 shown = ToPicture(clip);
+    output.texcoord0.xyz = float3(ScreenCoordinates(shown) * shown.w, shown.w);
     return output;
 }

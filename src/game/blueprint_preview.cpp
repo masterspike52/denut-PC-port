@@ -727,10 +727,9 @@ void entityMindPlayer_util_824993A8(BlueprintPreview* preview, int32_t mode, con
         if (block.isHighlighted)
         {
             Set2900Byte(device, 3, 1);
-            const uint32_t colour = block.colour;
-            RenderGraphInstance_SetTint(block.model->renderGraph, 0, static_cast<float>((colour >> 16) & 0xFF) / 255.0f,
-                                        static_cast<float>((colour >> 8) & 0xFF) / 255.0f,
-                                        static_cast<float>(colour & 0xFF) / 255.0f);
+            float colour[4];
+            Color_UnpackArgb(block.colour, colour);
+            RenderGraphInstance_SetTint(block.model->renderGraph, 0, colour[0], colour[1], colour[2]);
         }
         Common_util_822E4EE0(block.model, &message, &placement, 1, 0, -1);
         if (block.isHighlighted)

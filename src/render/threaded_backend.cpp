@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstring>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <thread>
@@ -23,6 +24,10 @@ constexpr size_t kBatchBytes = 64 << 10; // noted down before the thread gets it
 constexpr size_t kKeptBytes = 1 << 20;   // batches that had to grow beyond this aren't used again
 constexpr size_t kMostQueued = 64 << 20;
 constexpr uint64_t kMostPresentsAhead = 1;
+constexpr uint32_t kMappedBytes = 4 << 20; // of each buffer that uploads are written into
+constexpr uint32_t kMostMappedUpload = kMappedBytes / 4;
+constexpr size_t kMostPartsTogether = 64;
+constexpr uint32_t kMappedAtStart = 24; // enough for the frames under way, as making more takes a wait
 
 // Handles given out are a slot's index plus one below its generation. The highest bit is for those without a slot.
 constexpr uint32_t kIndexBits = 20;
@@ -174,12 +179,166 @@ private:
     std::vector<Entry> m_entries;
 };
 
-class ThreadedBackend final : public Backend
+class ThreadedBackend;
+
+struct Batch
+{
+    std::unique_ptr<std::byte[]> memory;
+    size_t size = 0;
+    size_t used = 0;
+    bool isPart = false;       // it has NotedDraws and not commands, all of them with these targets
+    bool writesMemory = false; // a part that does is drawn on its own
+    DrawTargets targets{};
+
+    // What was reserved before may move.
+    std::byte* Reserve(size_t bytes)
+    {
+        if (size - used < bytes)
+        {
+            const size_t grown = std::max({2 * kBatchBytes, 2 * size, used + bytes});
+            auto larger = std::make_unique_for_overwrite<std::byte[]>(grown);
+            if (used)
+                std::memcpy(larger.get(), memory.get(), used);
+            memory = std::move(larger);
+            size = grown;
+        }
+        std::byte* const place = memory.get() + used;
+        used += bytes;
+        return place;
+    }
+};
+
+// A draw of a DrawList's, with its lists after it.
+struct NotedDraw
+{
+    DrawCall call;
+    size_t size; // up to the next one
+    bool isReal; // whether what the handles stand for is in their place
+};
+static_assert(std::is_trivially_copyable_v<NotedDraw> && alignof(NotedDraw) <= kAlignment);
+
+size_t ListBytes(const DrawCall& draw)
+{
+    return draw.textures.size_bytes() + draw.samplers.size_bytes() + draw.vertexBuffers.size_bytes() +
+           draw.raw.size_bytes() + draw.memory.size_bytes() + draw.models.size_bytes();
+}
+
+// The order is the one that ThreadedBackend::MakeReal takes them in.
+void CopyLists(const DrawCall& draw, std::byte* to)
+{
+    const auto put = [&](const auto& list)
+    {
+        if (!list.empty())
+            std::memcpy(to, list.data(), list.size_bytes());
+        to += list.size_bytes();
+    };
+    put(draw.textures);
+    put(draw.samplers);
+    put(draw.vertexBuffers);
+    put(draw.raw);
+    put(draw.memory);
+    put(draw.models);
+}
+
+bool HaveSameTargets(const DrawTargets& a, const DrawTargets& b)
+{
+    return !std::memcmp(&a, &b, sizeof(DrawTargets));
+}
+
+bool CanGoTogether(const Batch& a, const Batch& b)
+{
+    return a.isPart && b.isPart && !a.writesMemory && !b.writesMemory && HaveSameTargets(a.targets, b.targets);
+}
+
+// Where commands are noted down for the thread.
+class Notes
+{
+public:
+    // Notes down a function to call with the backend and with extra bytes, which the caller fills in where the result
+    // says, before the next call: what's noted down may move when there's more.
+    template <typename Command>
+    std::byte* Add(const Command& command, size_t extra = 0);
+    void AddDraw(const DrawCall& draw);
+
+    // Calls what's in a batch, on the thread.
+    static void Play(ThreadedBackend& self, const Batch& batch);
+
+protected:
+    ~Notes() = default;
+    virtual void EndBatch() = 0; // when it's big enough
+
+    Batch m_batch;
+
+private:
+    struct Header
+    {
+        void (*play)(ThreadedBackend& self, std::byte* start);
+        size_t size; // up to the next one
+    };
+};
+
+// The mapped buffer that uploads are being written into.
+struct MappedSpace
+{
+    MappedBuffer buffer{};
+    uint32_t used = 0;
+
+    // False when it doesn't fit any more.
+    bool Write(UploadKind kind, const void* data, uint32_t size, BufferSlice* slice)
+    {
+        const uint32_t alignment = kind == UploadKind::Constants ? kConstantAlignment : kRawAlignment;
+        const uint32_t padded = (size + alignment - 1) & ~(alignment - 1);
+        const uint32_t offset = (used + alignment - 1) & ~(alignment - 1);
+        if (!buffer.memory || offset + padded > kMappedBytes)
+            return false;
+        std::memcpy(buffer.memory + offset, data, size);
+        std::memset(buffer.memory + offset + size, 0, padded - size);
+        used = offset + padded;
+        *slice = {buffer.buffer, offset, size};
+        return true;
+    }
+};
+
+struct NotedDraws final : DrawPart
+{
+    std::vector<Batch> batches;
+    std::vector<MappedBuffer> full; // that nothing after these draws reads any more
+};
+
+class NotedDrawList final : public DrawList
+{
+public:
+    NotedDrawList(ThreadedBackend& backend, std::mutex& calls) : m_backend(backend), m_calls(calls) {}
+
+    BufferSlice Upload(UploadKind kind, const void* data, uint32_t size) override;
+    void Draw(const DrawCall& draw) override;
+    std::unique_ptr<DrawPart> Take() override;
+
+private:
+    void EndBatch();
+
+    ThreadedBackend& m_backend;
+    std::mutex& m_calls;
+    Batch m_batch;
+    std::vector<Batch> m_batches;
+    std::vector<MappedBuffer> m_full;
+    MappedSpace m_mapped;
+};
+
+class ThreadedBackend final : public Backend, private Notes
 {
 public:
     explicit ThreadedBackend(std::unique_ptr<Backend> backend) : m_backend(std::move(backend))
     {
         m_backend->BackBufferSize(&m_width, &m_height);
+        for (uint32_t i = 0; i < kMappedAtStart; ++i)
+        {
+            const MappedBuffer made = MakeMapped();
+            if (!made.memory)
+                break;
+            m_mappedFree.push_back(made);
+        }
+        m_maps = !m_mappedFree.empty();
         m_thread = std::thread([this] { Work(); });
     }
 
@@ -207,6 +366,9 @@ public:
     LayoutId CreateLayout(std::span<const LayoutElement> elements, ShaderId shader) override;
     void WarmPixelShaders(ShaderId vertex, std::span<const std::span<const uint8_t>> pixels,
                           uint32_t firstCount) override;
+    bool KeepsModels() const override { return m_keepsModels; }
+    ModelId CreateModel(const ModelDesc& desc) override;
+    void DestroyModel(ModelId model) override;
 
     void WriteTexture(TextureId texture, uint32_t slice, uint32_t level, const void* data, uint32_t rowPitch,
                       uint32_t slicePitch) override;
@@ -226,30 +388,28 @@ public:
     void ClearColor(TextureId target, const float (&color)[4]) override;
     void ClearDepth(TextureId target, bool clearDepth, bool clearStencil, float depth, uint8_t stencil) override;
 
-    void Draw(const DrawCall& draw) override;
+    void Draw(const DrawCall& draw) override { AddDraw(draw); }
     uint32_t TakeDrawsLeftOut() override;
+    std::unique_ptr<DrawList> CreateDrawList(std::mutex& calls) override
+    {
+        return std::make_unique<NotedDrawList>(*this, calls);
+    }
+    void Play(std::unique_ptr<DrawPart> part) override;
 
     void Submit() override;
     void WaitIdle() override;
 
     TextureId BackBuffer() override { return kWindowImage; }
+    bool ShowsPicturesBetween() const override { return m_backend->ShowsPicturesBetween(); }
+    void BeginPicture(int64_t time) override;
+    uint64_t PicturesShown() const override { return m_backend->PicturesShown(); }
     void Present(uint32_t syncInterval) override;
     void BackBufferSize(uint32_t* width, uint32_t* height) override;
     void Resize(uint32_t width, uint32_t height) override;
 
 private:
-    struct Batch
-    {
-        std::unique_ptr<std::byte[]> memory;
-        size_t size = 0;
-        size_t used = 0;
-    };
-
-    struct Header
-    {
-        void (*play)(ThreadedBackend& self, std::byte* start);
-        size_t size; // up to the next one
-    };
+    friend class Notes;
+    friend class NotedDrawList;
 
     // The thread fills data and then sets state, after which it's the caller's alone.
     struct Read
@@ -261,16 +421,24 @@ private:
         std::atomic<ReadState> state{ReadState::Pending};
     };
 
-    std::byte* Reserve(size_t size);
-    template <typename Command>
-    std::byte* Add(const Command& command, size_t extra = 0);
+    void EndBatch() override { Publish(); }
     void Publish();
     void Drain();
     ReadId AddRead(uint32_t rowBytes, uint32_t rows, Read** read);
+    bool NextMapped(MappedSpace& space);
+    void AddFull(const MappedBuffer& full);
+
+    // On any thread.
+    Batch TakeBatch();
+    bool TakeMapped(MappedSpace& space);
 
     // On the thread, or on the caller's after Drain.
+    MappedBuffer MakeMapped();
+    void FreeMapped();
     void Work();
-    void Play(DrawCall& draw, std::byte* lists);
+    void PlayDraw(DrawCall& draw, std::byte* lists);
+    void PlayParts(std::span<const Batch> parts);
+    bool MakeReal(DrawCall& draw, std::byte* lists) const; // false when there's nothing to draw it with
     TextureId RealTexture(TextureId texture) const;
     BufferSlice RealSlice(const BufferSlice& slice) const;
     void StartRead(Read* read, ReadId real);
@@ -278,16 +446,19 @@ private:
     void EndUploads();
 
     const std::unique_ptr<Backend> m_backend;
+    const bool m_keepsModels = m_backend->KeepsModels();
 
     // The caller's.
-    Batch m_batch;
     Handles<TextureId, TextureDesc> m_textures;
     Handles<BufferId, uint32_t> m_buffers; // their sizes
     Handles<ShaderId, bool> m_shaders;
+    Handles<ModelId, bool> m_models;
     Handles<ReadId, std::unique_ptr<Read>> m_reads;
     std::unordered_map<Format, bool> m_canDrawTo;
     uint32_t m_layoutCount = 0;
-    uint32_t m_uploadCount = 0; // since the last submit
+    uint32_t m_uploadCount = 0; // since the last submit, of those that aren't mapped
+    MappedSpace m_mapped;
+    bool m_maps = false;
     uint64_t m_presentsAsked = 0;
     uint32_t m_width = 0;
     uint32_t m_height = 0;
@@ -296,11 +467,15 @@ private:
     Made<TextureId> m_madeTextures;
     Made<BufferId> m_madeBuffers;
     Made<ShaderId> m_madeShaders;
+    Made<ModelId> m_madeModels;
     std::vector<LayoutId> m_madeLayouts;
     std::vector<BufferSlice> m_uploads;
     std::vector<Read*> m_waitingReads;
+    std::vector<MappedBuffer> m_mappedFull;                    // since the last submit
+    std::deque<std::pair<uint64_t, MappedBuffer>> m_mappedBusy; // with the submit that has to finish first
 
     std::mutex m_mutex; // for the rest
+    std::vector<MappedBuffer> m_mappedFree;
     std::condition_variable m_queued;
     std::condition_variable m_played;
     std::deque<Batch> m_queue;
@@ -313,39 +488,118 @@ private:
     std::thread m_thread;
 };
 
-// Good until the next call: what's noted down may move when there's more.
-std::byte* ThreadedBackend::Reserve(size_t size)
-{
-    if (m_batch.used >= kBatchBytes)
-        Publish();
-    if (m_batch.size - m_batch.used < size)
-    {
-        const size_t grown = std::max({2 * kBatchBytes, 2 * m_batch.size, m_batch.used + size});
-        auto memory = std::make_unique_for_overwrite<std::byte[]>(grown);
-        if (m_batch.used)
-            std::memcpy(memory.get(), m_batch.memory.get(), m_batch.used);
-        m_batch.memory = std::move(memory);
-        m_batch.size = grown;
-    }
-    std::byte* const place = m_batch.memory.get() + m_batch.used;
-    m_batch.used += size;
-    return place;
-}
-
-// Notes down a function to call with this and with extra bytes, which the caller fills in where the result says.
 template <typename Command>
-std::byte* ThreadedBackend::Add(const Command& command, size_t extra)
+std::byte* Notes::Add(const Command& command, size_t extra)
 {
     static_assert(std::is_trivially_copyable_v<Command> && alignof(Command) <= kAlignment);
     constexpr size_t kCommand = AlignUp(sizeof(Header));
     constexpr size_t kExtra = kCommand + AlignUp(sizeof(Command));
     const size_t size = kExtra + AlignUp(extra);
-    std::byte* const start = Reserve(size);
+    if (m_batch.used >= kBatchBytes)
+        EndBatch();
+    std::byte* const start = m_batch.Reserve(size);
     const auto play = [](ThreadedBackend& self, std::byte* at)
     { (*std::launder(reinterpret_cast<Command*>(at + kCommand)))(self, at + kExtra); };
     new (start) Header{play, size};
     new (start + kCommand) Command(command);
     return start + kExtra;
+}
+
+void Notes::AddDraw(const DrawCall& draw)
+{
+    CopyLists(draw, Add([copy = draw](ThreadedBackend& self, std::byte* lists) mutable { self.PlayDraw(copy, lists); },
+                        ListBytes(draw)));
+}
+
+void Notes::Play(ThreadedBackend& self, const Batch& batch)
+{
+    for (size_t at = 0; at < batch.used;)
+    {
+        std::byte* const start = batch.memory.get() + at;
+        const Header header = *std::launder(reinterpret_cast<const Header*>(start));
+        header.play(self, start);
+        at += header.size;
+    }
+}
+
+void NotedDrawList::Draw(const DrawCall& draw)
+{
+    DrawTargets targets;
+    std::copy(std::begin(draw.targets), std::end(draw.targets), targets.colors);
+    targets.depth = draw.depthTarget;
+    if (m_batch.used >= kBatchBytes || (m_batch.used && !HaveSameTargets(m_batch.targets, targets)))
+        EndBatch();
+    m_batch.isPart = true;
+    m_batch.writesMemory |= !draw.memory.empty();
+    m_batch.targets = targets;
+    const size_t size = AlignUp(sizeof(NotedDraw)) + AlignUp(ListBytes(draw));
+    std::byte* const start = m_batch.Reserve(size);
+    new (start) NotedDraw{draw, size, false};
+    CopyLists(draw, start + AlignUp(sizeof(NotedDraw)));
+}
+
+void NotedDrawList::EndBatch()
+{
+    m_batches.push_back(std::exchange(m_batch, m_backend.TakeBatch()));
+}
+
+std::unique_ptr<DrawPart> NotedDrawList::Take()
+{
+    if (m_batch.used)
+        EndBatch();
+    auto part = std::make_unique<NotedDraws>();
+    part->batches.swap(m_batches);
+    part->full.swap(m_full);
+    return part;
+}
+
+BufferSlice NotedDrawList::Upload(UploadKind kind, const void* data, uint32_t size)
+{
+    if (!data || !size)
+        return {};
+    BufferSlice slice{};
+    if (size <= kMostMappedUpload && m_mapped.Write(kind, data, size, &slice))
+        return slice;
+    const std::lock_guard lock(m_calls);
+    if (size <= kMostMappedUpload && m_backend.m_maps)
+    {
+        if (m_mapped.buffer.memory)
+            m_full.push_back(m_mapped.buffer);
+        if (m_backend.NextMapped(m_mapped) && m_mapped.Write(kind, data, size, &slice))
+            return slice;
+    }
+    return m_backend.Upload(kind, data, size);
+}
+
+Batch ThreadedBackend::TakeBatch()
+{
+    const std::lock_guard lock(m_mutex);
+    if (m_free.empty())
+        return {};
+    Batch batch = std::move(m_free.back());
+    m_free.pop_back();
+    return batch;
+}
+
+void ThreadedBackend::Play(std::unique_ptr<DrawPart> part)
+{
+    Publish();
+    NotedDraws& draws = static_cast<NotedDraws&>(*part);
+    if (!draws.batches.empty())
+    {
+        {
+            std::unique_lock lock(m_mutex);
+            m_played.wait(lock, [&] { return m_queuedBytes < kMostQueued; });
+            for (Batch& batch : draws.batches)
+            {
+                m_queuedBytes += batch.used;
+                m_queue.push_back(std::move(batch));
+            }
+        }
+        m_queued.notify_one();
+    }
+    for (const MappedBuffer& full : draws.full)
+        AddFull(full);
 }
 
 void ThreadedBackend::Publish()
@@ -374,33 +628,41 @@ void ThreadedBackend::Drain()
     m_played.wait(lock, [&] { return m_queue.empty() && !m_isPlaying; });
 }
 
+// Parts with the same targets that have queued up are drawn together, so the further behind it is the faster it gets.
 void ThreadedBackend::Work()
 {
+    std::vector<Batch> batches;
     std::unique_lock lock(m_mutex);
     for (;;)
     {
         m_queued.wait(lock, [&] { return m_ends || !m_queue.empty(); });
         if (m_queue.empty())
             return;
-        Batch batch = std::move(m_queue.front());
-        m_queue.pop_front();
+        do
+        {
+            batches.push_back(std::move(m_queue.front()));
+            m_queue.pop_front();
+        } while (!m_queue.empty() && batches.size() < kMostPartsTogether &&
+                 CanGoTogether(batches.front(), m_queue.front()));
         m_isPlaying = true;
         lock.unlock();
-        for (size_t at = 0; at < batch.used;)
-        {
-            std::byte* const start = batch.memory.get() + at;
-            const Header header = *std::launder(reinterpret_cast<const Header*>(start));
-            header.play(*this, start);
-            at += header.size;
-        }
+        if (batches.front().isPart)
+            PlayParts(batches);
+        else
+            Notes::Play(*this, batches.front());
         lock.lock();
         m_isPlaying = false;
-        m_queuedBytes -= batch.used;
-        if (batch.size <= kKeptBytes)
+        for (Batch& batch : batches)
         {
+            m_queuedBytes -= batch.used;
+            if (batch.size > kKeptBytes)
+                continue;
             batch.used = 0;
+            batch.isPart = false;
+            batch.writesMemory = false;
             m_free.push_back(std::move(batch));
         }
+        batches.clear();
         m_played.notify_all();
     }
 }
@@ -512,6 +774,57 @@ void ThreadedBackend::WarmPixelShaders(ShaderId vertex, std::span<const std::spa
     std::memcpy(copy, pixels.data(), pixels.size_bytes());
 }
 
+// What the desc points at follows it in the order it has there.
+ModelId ThreadedBackend::CreateModel(const ModelDesc& desc)
+{
+    static_assert(std::is_trivially_copyable_v<ModelDesc>);
+    const ModelId id = m_models.Add(true);
+    if (id == ModelId::None)
+        return id;
+    std::byte* to = Add(
+        [id, desc](ThreadedBackend& self, std::byte* lists)
+        {
+            ModelDesc real = desc;
+            const auto take = [&]<typename Item>(std::span<const Item>& list)
+            {
+                const std::span<Item> copied(reinterpret_cast<Item*>(lists), list.size());
+                lists += list.size_bytes();
+                list = copied;
+                return copied;
+            };
+            for (TextureBinding& binding : take(real.textures))
+                binding.texture = self.RealTexture(binding.texture);
+            take(real.samplers);
+            take(real.vertexConstants);
+            take(real.pixelConstants);
+            real.vertices = self.RealSlice(real.vertices);
+            real.indices = self.RealSlice(real.indices);
+            for (ShaderId& pixel : real.pixel)
+                pixel = self.m_madeShaders.Find(pixel);
+            self.m_madeModels.Set(id, self.m_backend->CreateModel(real));
+        },
+        desc.textures.size_bytes() + desc.samplers.size_bytes() + desc.vertexConstants.size() +
+            desc.pixelConstants.size());
+    const auto put = [&](const auto& list)
+    {
+        if (!list.empty())
+            std::memcpy(to, list.data(), list.size_bytes());
+        to += list.size_bytes();
+    };
+    put(desc.textures);
+    put(desc.samplers);
+    put(desc.vertexConstants);
+    put(desc.pixelConstants);
+    return id;
+}
+
+void ThreadedBackend::DestroyModel(ModelId model)
+{
+    if (m_models.Remove(model))
+        Add([model](ThreadedBackend& self, std::byte*)
+            { self.m_backend->DestroyModel(self.m_madeModels.Take(model)); });
+}
+
 void ThreadedBackend::WriteTexture(TextureId texture, uint32_t slice, uint32_t level, const void* data,
                                    uint32_t rowPitch, uint32_t slicePitch)
 {
@@ -564,10 +877,72 @@ void ThreadedBackend::WriteBuffer(BufferId buffer, uint32_t offset, const void* 
     std::memcpy(copy, data, size);
 }
 
+MappedBuffer ThreadedBackend::MakeMapped()
+{
+    const MappedBuffer real = m_backend->CreateMappedBuffer(kMappedBytes);
+    if (!real.memory)
+        return {};
+    const BufferId id = m_buffers.Add(kMappedBytes);
+    if (id == BufferId::None)
+        return {};
+    m_madeBuffers.Set(id, real.buffer);
+    return {id, real.memory};
+}
+
+void ThreadedBackend::FreeMapped()
+{
+    while (!m_mappedBusy.empty() && m_backend->HasFinished(m_mappedBusy.front().first))
+    {
+        const std::lock_guard lock(m_mutex);
+        m_mappedFree.push_back(m_mappedBusy.front().second);
+        m_mappedBusy.pop_front();
+    }
+}
+
+bool ThreadedBackend::TakeMapped(MappedSpace& space)
+{
+    const std::lock_guard lock(m_mutex);
+    if (m_mappedFree.empty())
+        return false;
+    space = {m_mappedFree.back()};
+    m_mappedFree.pop_back();
+    return true;
+}
+
+// A full one comes back once the GPU is done with it.
+void ThreadedBackend::AddFull(const MappedBuffer& full)
+{
+    Add([full](ThreadedBackend& self, std::byte*) { self.m_mappedFull.push_back(full); });
+}
+
+// Goes on in another buffer. AddFull has to be told of the old one after the last draw that reads it.
+bool ThreadedBackend::NextMapped(MappedSpace& space)
+{
+    space = {};
+    if (TakeMapped(space))
+        return true;
+    Drain();
+    FreeMapped();
+    if (!TakeMapped(space))
+        space = {MakeMapped()};
+    return space.buffer.memory != nullptr;
+}
+
 BufferSlice ThreadedBackend::Upload(UploadKind kind, const void* data, uint32_t size)
 {
     if (!data || !size)
         return {};
+    if (m_maps && size <= kMostMappedUpload)
+    {
+        BufferSlice slice{};
+        if (m_mapped.Write(kind, data, size, &slice))
+            return slice;
+        if (m_mapped.buffer.memory)
+            AddFull(m_mapped.buffer);
+        m_maps = NextMapped(m_mapped);
+        if (m_maps && m_mapped.Write(kind, data, size, &slice))
+            return slice;
+    }
     std::byte* const copy = Add([kind, size](ThreadedBackend& self, std::byte* bytes)
                                 { self.m_uploads.push_back(self.m_backend->Upload(kind, bytes, size)); },
                                 size);
@@ -720,23 +1095,6 @@ void ThreadedBackend::ClearDepth(TextureId target, bool clearDepth, bool clearSt
         { self.m_backend->ClearDepth(self.RealTexture(target), clearDepth, clearStencil, depth, stencil); });
 }
 
-void ThreadedBackend::Draw(const DrawCall& draw)
-{
-    std::byte* lists = Add([copy = draw](ThreadedBackend& self, std::byte* data) mutable { self.Play(copy, data); },
-                           draw.textures.size_bytes() + draw.samplers.size_bytes() + draw.raw.size_bytes() +
-                               draw.memory.size_bytes());
-    const auto put = [&](const auto& list)
-    {
-        if (!list.empty())
-            std::memcpy(lists, list.data(), list.size_bytes());
-        lists += list.size_bytes();
-    };
-    put(draw.textures);
-    put(draw.samplers);
-    put(draw.raw);
-    put(draw.memory);
-}
-
 TextureId ThreadedBackend::RealTexture(TextureId texture) const
 {
     return texture == kWindowImage ? m_backend->BackBuffer() : m_madeTextures.Find(texture);
@@ -753,8 +1111,41 @@ BufferSlice ThreadedBackend::RealSlice(const BufferSlice& slice) const
     return {m_uploads[index].buffer, m_uploads[index].offset + slice.offset, slice.size};
 }
 
-// Puts what the handles stand for in their place. The lists come one after the other, as Draw put them.
-void ThreadedBackend::Play(DrawCall& draw, std::byte* lists)
+void ThreadedBackend::PlayDraw(DrawCall& draw, std::byte* lists)
+{
+    if (MakeReal(draw, lists))
+        m_backend->Draw(draw);
+}
+
+void ThreadedBackend::PlayParts(std::span<const Batch> parts)
+{
+    DrawTargets targets = parts.front().targets;
+    for (TextureId& target : targets.colors)
+        target = RealTexture(target);
+    targets.depth = RealTexture(targets.depth);
+    m_backend->DrawParts(targets, static_cast<uint32_t>(parts.size()),
+                         [&](uint32_t index, const TakeCall& take)
+                         {
+                             const Batch& part = parts[index];
+                             bool goesOn = true;
+                             for (size_t at = 0; goesOn && at < part.used;)
+                             {
+                                 std::byte* const start = part.memory.get() + at;
+                                 NotedDraw& draw = *std::launder(reinterpret_cast<NotedDraw*>(start));
+                                 at += draw.size;
+                                 if (!draw.isReal && !MakeReal(draw.call, start + AlignUp(sizeof(NotedDraw))))
+                                 {
+                                     draw.call.count = 0; // there's nothing to draw it with
+                                     draw.call.models = {};
+                                 }
+                                 draw.isReal = true;
+                                 goesOn = take(draw.call);
+                             }
+                         });
+}
+
+// Puts what the handles stand for in their place. The lists come one after the other, as CopyLists put them.
+bool ThreadedBackend::MakeReal(DrawCall& draw, std::byte* lists) const
 {
     const auto take = [&]<typename Binding>(std::span<const Binding>& list)
     {
@@ -767,10 +1158,18 @@ void ThreadedBackend::Play(DrawCall& draw, std::byte* lists)
     for (TextureBinding& binding : take(draw.textures))
         binding.texture = RealTexture(binding.texture);
     take(draw.samplers);
+    for (VertexBufferBinding& binding : take(draw.vertexBuffers))
+        binding.slice = RealSlice(binding.slice);
     for (RawBinding& binding : take(draw.raw))
         binding.slice = RealSlice(binding.slice);
     for (RawBinding& binding : take(draw.memory))
         binding.slice = RealSlice(binding.slice);
+    for (ModelDraw& model : take(draw.models))
+    {
+        model.model = m_madeModels.Find(model.model);
+        for (BufferSlice* const slice : {&model.place, &model.bones, &model.pixelDraw, &model.pixelConstants})
+            *slice = RealSlice(*slice);
+    }
 
     // A stage or a layout that couldn't be made isn't the same as one the draw does without.
     PipelineState& pipeline = draw.pipeline;
@@ -787,21 +1186,19 @@ void ThreadedBackend::Play(DrawCall& draw, std::byte* lists)
         isWhole &= pipeline.layout != LayoutId::None;
     }
     if (!isWhole)
-        return;
+        return false;
     draw.generalPixel = m_madeShaders.Find(draw.generalPixel);
 
     for (TextureId& target : draw.targets)
         target = RealTexture(target);
     draw.depthTarget = RealTexture(draw.depthTarget);
-    for (VertexBufferBinding& binding : draw.vertexBuffers)
-        binding.slice = RealSlice(binding.slice);
     draw.indices = RealSlice(draw.indices);
     for (BufferSlice (&stage)[kConstantSlots] : draw.constants)
     {
         for (BufferSlice& slice : stage)
             slice = RealSlice(slice);
     }
-    m_backend->Draw(draw);
+    return true;
 }
 
 uint32_t ThreadedBackend::TakeDrawsLeftOut()
@@ -813,6 +1210,10 @@ uint32_t ThreadedBackend::TakeDrawsLeftOut()
 void ThreadedBackend::EndUploads()
 {
     m_uploads.clear();
+    for (const MappedBuffer& full : m_mappedFull)
+        m_mappedBusy.emplace_back(m_backend->LastSubmit(), full);
+    m_mappedFull.clear();
+    FreeMapped();
     PollReads();
 }
 
@@ -832,6 +1233,11 @@ void ThreadedBackend::WaitIdle()
 {
     Drain();
     m_backend->WaitIdle();
+}
+
+void ThreadedBackend::BeginPicture(int64_t time)
+{
+    Add([time](ThreadedBackend& self, std::byte*) { self.m_backend->BeginPicture(time); });
 }
 
 void ThreadedBackend::Present(uint32_t syncInterval)

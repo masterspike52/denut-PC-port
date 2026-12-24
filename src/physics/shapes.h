@@ -227,13 +227,14 @@ struct ShapePath
     ShapePath& operator=(const ShapePath&) = delete;
     uint32_t LeafKey() const { return levels[count - 1].key; } // kNoKey for a root that is no container
     bool IsEnabled() const;
-    // Whether the other root's filter info collides with every child on the way.
+    uint32_t FilterInfo(int32_t level) const { return levels[level - 1].shape->ChildFilterInfo(levels[level].key); }
+    // Whether the other root's filter info collides with every child on the way, from the given level down.
     template <typename Filter>
-    bool Collides(uint32_t otherInfo, const Filter& collide) const
+    bool Collides(uint32_t otherInfo, const Filter& collide, int32_t from = 1) const
     {
-        for (int32_t i = 1; i < count; ++i)
+        for (int32_t i = from; i < count; ++i)
         {
-            if (!collide(otherInfo, levels[i - 1].shape->ChildFilterInfo(levels[i].key)))
+            if (!collide(otherInfo, FilterInfo(i)))
                 return false;
         }
         return true;

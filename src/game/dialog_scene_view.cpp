@@ -5,6 +5,7 @@
 #include "game/display.h"
 #include "game/draw_context.h"
 #include "game/engine.h"
+#include "game/entity_math.h"
 #include "game/global_shaders.h"
 #include "game/ingame_view.h"
 #include "game/level_shapes.h"
@@ -25,11 +26,12 @@ void Set2900Byte(D3DDevice* device, uint32_t index, uint8_t value)
     device->dirtyStates |= 0x10000000;
 }
 
-// XMLoadColor: an ARGB colour as (r, g, b, a) from 0 to 1.
+// The XMLoadColor of a 0xRRGGBBAA colour.
 Vec4 ColourToVec4(uint32_t colour)
 {
-    return Vec4{static_cast<float>((colour >> 16) & 0xFF) / 255.0f, static_cast<float>((colour >> 8) & 0xFF) / 255.0f,
-                static_cast<float>(colour & 0xFF) / 255.0f, static_cast<float>(colour >> 24) / 255.0f};
+    Vec4 loaded;
+    Color_UnpackArgb(colour, &loaded.x);
+    return loaded;
 }
 
 Matrix44 Translation(float x, float y, float z)

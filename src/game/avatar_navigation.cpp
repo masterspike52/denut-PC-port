@@ -471,7 +471,7 @@ void avatar_util_helper_822BA350(Entity* entity)
         holder->walk->agentPosition = position;
 }
 
-// 0x822BA5F0
+// 0x822BA5F0. The agent runs ahead along the path for its entity to follow, and only comes back once it has strayed.
 void avatar_util_helper_822BA5F0(Entity* entity)
 {
     Entity_9B0* const navigation = entity->navigation;
@@ -482,13 +482,12 @@ void avatar_util_helper_822BA5F0(Entity* entity)
     if (at.cell <= -1)
         return;
     holder->walk->timeSinceStep += entity->frameTime;
-    if (banjoactorStrategy_util_8224A328(holder, &at))
-    {
-        actorMind_util_82397620(navigation);
-        if (holder->walk->path)
-            entityMindHuman_util_8236EB78(holder);
-        navigation->releasesWhenFree = 0;
-    }
+    if (!banjoactorStrategy_util_8224A328(holder, &at))
+        return;
+    actorMind_util_82397620(navigation);
+    if (holder->walk->path)
+        entityMindHuman_util_8236EB78(holder);
+    navigation->releasesWhenFree = 0;
     entityMindHuman_util_8236ED08(holder, &at);
 }
 

@@ -13,10 +13,12 @@
 #include "game/asset_handlers.h"
 #include "game/display.h"
 #include "game/entity_math.h"
+#include "game/kept_draws.h"
 #include "game/level_shapes.h"
 #include "game/loading_screen.h"
 #include "game/model_instance.h"
 #include "game/post_process.h"
+#include "game/render_graph_sets.h"
 #include "game/tone_mapping.h"
 #include "game/worlds.h"
 #include "libraries/d3d.h"
@@ -84,24 +86,6 @@ T* CaffAt(uint32_t address)
 {
     return reinterpret_cast<T*>(Caff_Pointer(address));
 }
-
-// 16 bytes of a render graph texture set, after its count and a word.
-struct TextureBinding
-{
-    uint32_t sampler;
-    uint16_t texture;         // 0x04, a graph texture
-    uint16_t fallbackTexture; // 0x06, the graph texture used unless texture's has as many levels
-    uint32_t addressU;        // 0x08, sampler fetch bits 10 to 12
-    uint32_t addressV;        // 0x0C, bits 13 to 15
-};
-
-// 12 bytes of a render graph constant set: count registers from reg.
-struct ConstantBinding
-{
-    uint32_t reg;
-    uint32_t data; // the values, or for the indirect ones a word holding their offset into the instance data
-    uint32_t count;
-};
 
 constexpr uint32_t kNoRegister = 0xFFFF;
 constexpr int32_t kNoPass = 255;
@@ -805,6 +789,7 @@ void Group821DFFF0_82375F98(DrawContext* context, const RenderGraphInstance* gra
     // The Xbox divides by matricesPerDraw as is; the port takes 0 there as no draws rather than faulting.
     context->fullDrawCount = perDraw ? count / perDraw : 0;
     context->leftoverMatrices = perDraw ? count % perDraw : 0;
+    KeptPass::ForgetPlaces();
     if (perDraw <= 1)
     {
         for (int32_t i = 0; i < count; ++i)
@@ -1139,6 +1124,7 @@ void Group821DFFF0_82376368(DrawContext* context, const RenderGraphInstance* gra
 void Group821DFFF0_82376450(DrawContext* context, const RenderGraphInstance* graph, int32_t pass)
 {
     const RenderGraphPass& entries = Passes(graph)->passes[pass];
+    KeptPass kept(context, graph, pass);
     for (uint32_t i = 0; i < entries.entryCount; ++i)
     {
         const RenderGraphDrawEntry& entry = CaffAt<const RenderGraphDrawEntry>(entries.entries)[i];
@@ -1146,7 +1132,10 @@ void Group821DFFF0_82376450(DrawContext* context, const RenderGraphInstance* gra
             continue;
         const auto* items = CaffAt<const RenderGraphDrawItem>(entry.items);
         for (uint32_t j = 0; j < entry.itemCount; ++j)
-            Group821DFFF0_82376630(context, graph, &items[j], pass);
+        {
+            if (!kept.Draw(items[j]))
+                Group821DFFF0_82376630(context, graph, &items[j], pass);
+        }
     }
 }
 
@@ -1257,14 +1246,13 @@ void Group821DFFF0_82376768(DrawContext* context, const RenderGraphInstance* gra
 // the instance data's byte for the sampler.
 void Group821DFFF0_82376878(DrawContext* context, const RenderGraphInstance* graph, uint32_t set)
 {
-    constexpr int32_t kFrameList = 4;
     const auto* words = CaffAt<const uint32_t>(set);
-    const auto* bindings = reinterpret_cast<const TextureBinding*>(words + 2);
+    const auto* bindings = reinterpret_cast<const GraphTextureBinding*>(words + 2);
     const auto* textures = CaffAt<const uint32_t>(graph->graph->textures);
     D3DDevice* const device = context->device;
     for (uint32_t i = 0; i < words[0]; ++i)
     {
-        const TextureBinding& binding = bindings[i];
+        const GraphTextureBinding& binding = bindings[i];
         SetFetchBits10And13(device, binding.sampler, binding.addressU, binding.addressV);
         const auto* first = CaffAt<const TextureAsset>(textures[binding.texture]);
         const auto* chosen = CaffAt<const TextureAsset>(textures[binding.fallbackTexture]);
@@ -1276,7 +1264,7 @@ void Group821DFFF0_82376878(DrawContext* context, const RenderGraphInstance* gra
         }
         Device_util(device, binding.sampler, value);
         D3DTexture* texture;
-        if (chosen->kind == kFrameList)
+        if (chosen->kind == kFrameListTexture)
         {
             const uint32_t block = *CaffAt<const uint32_t>(words[1]) + Caff_Address(graph->graphData);
             const uint8_t frame = CaffAt<const uint8_t>(CaffAt<const uint32_t>(block)[3])[binding.sampler];
@@ -1294,29 +1282,27 @@ void Group821DFFF0_82376878(DrawContext* context, const RenderGraphInstance* gra
 // ConstantBindings, which sit at 0x10, 0x70, 0xD0 and 0x130.
 void Group821DFFF0_823769E8(DrawContext* context, const RenderGraphInstance* graph, uint32_t set)
 {
-    const auto* counts = CaffAt<const uint32_t>(set);
+    const auto& constants = *CaffAt<const GraphConstantSet>(set);
     const uint32_t base = Caff_Address(graph->graphData);
     D3DDevice* const device = context->device;
-    const auto* vertex = CaffAt<const ConstantBinding>(set + 0x10);
-    for (uint32_t i = 0; i < counts[0]; ++i)
+    const GraphConstantBinding* const vertex = constants.vertex;
+    for (uint32_t i = 0; i < constants.vertexCount; ++i)
         D3DDevice_SetVertexShaderConstantF(device, vertex[i].reg, CaffAt<const float>(vertex[i].data), vertex[i].count,
                                            ConstantBits(vertex[i].reg, vertex[i].count));
-    const auto* vertexIndirect = CaffAt<const ConstantBinding>(set + 0x70);
-    for (uint32_t i = 0; i < counts[1]; ++i)
+    for (uint32_t i = 0; i < constants.vertexIndirectCount; ++i)
     {
-        const ConstantBinding& binding = vertexIndirect[i];
+        const GraphConstantBinding& binding = constants.vertexIndirect[i];
         const uint32_t data = *CaffAt<const uint32_t>(binding.data) + base;
         D3DDevice_SetVertexShaderConstantF(device, binding.reg, CaffAt<const float>(data), binding.count,
                                            ConstantBits(binding.reg, binding.count));
     }
-    const auto* pixel = CaffAt<const ConstantBinding>(set + 0xD0);
-    for (uint32_t i = 0; i < counts[2]; ++i)
+    const GraphConstantBinding* const pixel = constants.pixel;
+    for (uint32_t i = 0; i < constants.pixelCount; ++i)
         D3DDevice_SetPixelShaderConstantF(device, pixel[i].reg, CaffAt<const float>(pixel[i].data), pixel[i].count,
                                           ConstantBits(pixel[i].reg, pixel[i].count));
-    const auto* pixelIndirect = CaffAt<const ConstantBinding>(set + 0x130);
-    for (uint32_t i = 0; i < counts[3]; ++i)
+    for (uint32_t i = 0; i < constants.pixelIndirectCount; ++i)
     {
-        const ConstantBinding& binding = pixelIndirect[i];
+        const GraphConstantBinding& binding = constants.pixelIndirect[i];
         const uint32_t data = *CaffAt<const uint32_t>(binding.data) + base;
         D3DDevice_SetPixelShaderConstantF(device, binding.reg, CaffAt<const float>(data), binding.count,
                                           ConstantBits(binding.reg, binding.count));

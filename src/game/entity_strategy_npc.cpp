@@ -254,8 +254,10 @@ static void UsesStr_npc_idle(NPCStrategy* self, Entity* entity)
 // 0x8248CCE0. Shows the HUD indicator for how far its challenge is.
 static void entityStrategyNPC_Slot5_helper_8248CCE0(NPCStrategy* self)
 {
+    if (!HasChallengeFlags(self))
+        return;
     int32_t indicator = self->undoneIndicator;
-    if (HasChallengeFlags(self) && AllDone(self))
+    if (AllDone(self))
         indicator = self->doneIndicator;
     else if (self->flagIndicator && PlayerHasFlag(self->recordFlag))
         indicator = self->flagIndicator;

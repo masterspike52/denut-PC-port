@@ -4,12 +4,13 @@
 #include <map>
 #include <span>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "render/backend.h"
+#include "render/flat_map.h"
 #include "render/shader_bindings.h"
+#include "render/sharing.h"
 
 // The shaders in src/render/shaders. They were compiled when the game was built and are part of its exe.
 namespace render
@@ -44,21 +45,27 @@ struct alignas(16) ShaderReference
 };
 static_assert(sizeof(ShaderReference) == 16);
 
-// The backend's objects for them, made when they're first drawn with.
+// The backend's objects for them, made when they're first drawn with. Several threads can ask for them at once while the
+// caches are shared.
 class ShaderObjects
 {
 public:
-    explicit ShaderObjects(Backend& backend) : m_backend(backend)
+    ShaderObjects(Backend& backend, Sharing& sharing)
+        : m_backend(backend), m_sharing(sharing), m_shaders(sharing), m_layouts(sharing)
     {
     }
 
     ShaderId Get(const Program& program, bool tested = false);
     ShaderId Get(std::string_view name); // it has to be there
     LayoutId Layout(const std::vector<LayoutElement>& elements, ShaderId shader);
+    void EndSharing();
 
 private:
+    using LayoutKey = std::pair<ShaderId, std::vector<uint32_t>>;
+
     Backend& m_backend;
-    std::unordered_map<const uint8_t*, ShaderId> m_shaders; // by their code
-    std::map<std::pair<ShaderId, std::vector<uint32_t>>, LayoutId> m_layouts;
+    Sharing& m_sharing;
+    SharedMap<FlatMap<uintptr_t, ShaderId>> m_shaders; // by where their code is
+    SharedMap<std::map<LayoutKey, LayoutId>> m_layouts;
 };
 } // namespace render

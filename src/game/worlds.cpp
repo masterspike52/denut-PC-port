@@ -2201,11 +2201,12 @@ void Level_Destroy_helper_82219598(SortedBoxes* pool)
 
 namespace
 {
-// XMLoadColor: an ARGB colour as (r, g, b, a) from 0 to 1.
+// The XMLoadColor of a 0xRRGGBBAA colour.
 Vec4 LoadColour(uint32_t colour)
 {
-    return Vec4{static_cast<float>((colour >> 16) & 0xFF) / 255.0f, static_cast<float>((colour >> 8) & 0xFF) / 255.0f,
-                static_cast<float>(colour & 0xFF) / 255.0f, static_cast<float>(colour >> 24) / 255.0f};
+    Vec4 loaded;
+    Color_UnpackArgb(colour, &loaded.x);
+    return loaded;
 }
 
 // XMVector3Normalize: all four lanes scaled, or zero for a zero length.
@@ -2450,15 +2451,6 @@ void Vehicle_util(WorldEnvironment* environment, int32_t handle, const Matrix44&
 
 namespace
 {
-// XMLoadColor: a D3DCOLOR's channels over 255, as (r, g, b, a).
-Vec4 LoadD3DColor(uint32_t color)
-{
-    constexpr float kByteScale = 1.0f / 255.0f;
-    return {static_cast<float>((color >> 16) & 0xFF) * kByteScale,
-            static_cast<float>((color >> 8) & 0xFF) * kByteScale, static_cast<float>(color & 0xFF) * kByteScale,
-            static_cast<float>(color >> 24) * kByteScale};
-}
-
 // A record's three 0x60-byte fog blocks: 0x70 blends from, 0xD0 blends to and 0x130 is the one in use.
 void CopyFogBlock(void* to, const void* from)
 {
@@ -2537,12 +2529,12 @@ void Group8221EEB8(WorldEnvironment* environment, uint32_t color0, uint32_t colo
     record.bloomValues[2] = f11;
     record.bloomValues[3] = f12;
     record.bloomValues[4] = f13;
-    record.ambientColor = LoadD3DColor(color0);
-    record.lightColor = LoadD3DColor(color1);
+    record.ambientColor = LoadColour(color0);
+    record.lightColor = LoadColour(color1);
     record.lightDirection = direction;
-    record.secondLightColor = LoadD3DColor(color2);
+    record.secondLightColor = LoadColour(color2);
     record.secondLightDirection = direction;
-    record.fogColor = LoadD3DColor(color3);
+    record.fogColor = LoadColour(color3);
     environment->recordIndex = 1;
     environment->isApplied = 0;
     WorldMessage message;
@@ -2592,8 +2584,7 @@ void WorldEnvironment_Apply_helper(float intensity)
     top.w = 0.0f;
     bottom.w = 0.0f;
 
-    // The Xbox's direction is a vector it never sets; the port passes zero.
-    const Vec4 direction{};
+    const Vec4 direction{kVecNegUnitY.x, kVecNegUnitY.y, kVecNegUnitY.z, kVecNegUnitY.w}; // v69
     WorldEnvironment_util(kShOrder, &direction, top, bottom, constants.ambientRed, constants.ambientGreen, constants.ambientBlue);
 
     const float* const sources[] = {constants.ambientRed, constants.ambientGreen, constants.ambientBlue};
@@ -5782,8 +5773,8 @@ bool entityAvatarBuggy_util_822A2A98(Entity* entity)
     return (effects.settleTime > 0.0f) | held;
 }
 
-// 0x82536B18. Direction index of 13: axis tilted by coneAngle about the matrix's origin (not for 12), turned index/13
-// of a circle about axis. The Xbox's origin is an unset VMX register (v72) put through the matrix, taken as zero.
+// 0x82536B18. Direction index of 13: axis tilted by coneAngle about the unit y point moved by placement (not for 12),
+// turned index/13 of a circle about axis.
 Vec4 WorldHook6_util(LevelPusher* object, uint32_t index)
 {
     constexpr uint32_t kDirections = 13;
@@ -5791,7 +5782,10 @@ Vec4 WorldHook6_util(LevelPusher* object, uint32_t index)
     Vec4 tilt{0.0f, 0.0f, 0.0f, 1.0f}; // kDefaultRotation
     if (index != kDirections - 1)
     {
-        const Vec4 axis = Vec3_Normalize(object->placement.r[3]);
+        const Vec4& up = object->placement.r[1];
+        const Vec4& origin = object->placement.r[3];
+        const Vec4 axis =
+            Vec3_Normalize(Vec4{up.x + origin.x, up.y + origin.y, up.z + origin.z, up.w + origin.w});
         const float half = object->coneAngle * 0.5f;
         const float s = std::sin(half);
         tilt = Vec4{axis.x * s, axis.y * s, axis.z * s, std::cos(half)};

@@ -301,6 +301,11 @@ void Common_util_helper_826366F8(D3DDevice* device, uint32_t sampler, uint32_t v
 void Common_util_helper_82636B10(D3DDevice* device, uint32_t sampler, uint32_t value);    // 0x82636B10
 // Inlined on the Xbox: flags the first count sampler fetch constants dirty.
 void D3DDevice_DirtySamplerStates(D3DDevice* device, uint32_t count);
+// Port-only: what a place in clip space, times the matrix, changes by back to where the next draws had it a frame ago.
+// Null for draws that stay where they are.
+void D3DDevice_SetMotion(D3DDevice* device, const Matrix44* motion);
+// Port-only: from here on the frame may be drawn several times, up to how things were at that time.
+void D3DDevice_BeginPicture(D3DDevice* device, int64_t time);
 
 // Draws.
 void* D3DDevice_BeginVertices(D3DDevice* device, uint32_t primitiveType, uint32_t vertexCount,

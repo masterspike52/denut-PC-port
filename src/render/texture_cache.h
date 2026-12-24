@@ -5,12 +5,13 @@
 #include <deque>
 #include <map>
 #include <span>
-#include <unordered_map>
 #include <vector>
 
 #include "assets/d3d_texture.h"
 #include "render/backend.h"
 #include "render/copy_allowance.h"
+#include "render/flat_map.h"
+#include "render/sharing.h"
 
 namespace render
 {
@@ -19,7 +20,8 @@ namespace render
 class TextureCache
 {
 public:
-    TextureCache(Backend& backend, CopyAllowance& allowance) : m_backend(backend), m_allowance(allowance)
+    TextureCache(Backend& backend, CopyAllowance& allowance, Sharing& sharing)
+        : m_backend(backend), m_allowance(allowance), m_sharing(sharing), m_images(sharing), m_assets(sharing)
     {
     }
 
@@ -29,7 +31,8 @@ public:
         uint32_t firstLevel; // the texture's level that is this one's first
         uint32_t levels;
     };
-    // Brought up to date; without a texture when there's nothing to show or the view can't be of it.
+    // Brought up to date; without a texture when there's nothing to show or the view can't be of it. Several threads can
+    // call it at once while the caches are shared.
     Image Find(const D3DTexture& texture, ViewKind view);
 
     struct Place
@@ -49,7 +52,10 @@ public:
     void ReadBack(const D3DTexture& texture, uint32_t slice, uint32_t level, bool recent);
     void Forget(uint32_t address, uint32_t size); // the memory was freed
 
+    void EndSharing();
     void EndFrame(bool ages); // what isn't used gets older only when ages is set
+
+    uint32_t Drops() const { return m_drops; } // goes up when any that Find gave are gone
 
 private:
     struct Key
@@ -113,12 +119,14 @@ private:
 
     Backend& m_backend;
     CopyAllowance& m_allowance;
-    std::map<Key, MemoryImage> m_images;
+    Sharing& m_sharing;
+    SharedMap<std::map<Key, MemoryImage>> m_images;
     std::map<uint32_t, Region> m_regions;
-    std::unordered_map<uint64_t, AssetImage> m_assets; // by revision, and whether it's a line
+    SharedMap<FlatMap<uint64_t, AssetImage>> m_assets; // by revision, and whether it's a line
     std::vector<uint8_t> m_padded;
     uint64_t m_stamp = 0;
     uint64_t m_changes = 1; // counts what makes an image out of date
     uint64_t m_frame = 0;
+    uint32_t m_drops = 0;
 };
 } // namespace render

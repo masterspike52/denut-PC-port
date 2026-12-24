@@ -25,6 +25,7 @@
 #include "game/global_shaders.h"
 #include "game/loading_screen.h"
 #include "game/particle_render.h"
+#include "game/picture_motion.h"
 #include "game/post_process.h"
 #include "game/profiles.h"
 #include "game/render_passes.h"
@@ -185,6 +186,7 @@ WorldRenderer* WorldRenderer_Init(WorldRenderer* renderer, GameWorld* world)
             lists.lightsCapacityEnd = lists.changedLights + 4;
             lists.lightCount = 0;
             buffer->world = nullptr;
+            buffer->motion = new PictureMotion{};
         }
         renderer->buffers[i] = buffer;
 
@@ -289,6 +291,7 @@ void WorldRenderer_Destroy(WorldRenderer* renderer)
                 lists.handleCount = 0;
                 Mem_Free(lists.knownHandles);
             }
+            delete buffer->motion;
             Mem_Free(buffer);
         }
         if (RendererDrawItems* const items = renderer->drawItems[i])
@@ -528,6 +531,9 @@ void Game_RenderFrame()
     Hooks_Call(48, 0);
     if (!g_klungoPongScenes && g_app)
         SceneTable_ForEach(g_app->sceneTable, Game_RenderFrame_callback_823B8128, g_app);
+    const bool hasPictures = CurrentWorld() && PictureMotion_BeginPicture(g_device, world->renderer);
+    if (hasPictures && !g_backgroundSkipsColourClear)
+        uiPass = 63; // or each picture would need the screen from before
     Game_util_82246AF0(uiPass);
     Game_RenderFrame_helper_82283918();
     if (CurrentWorld())
@@ -536,6 +542,8 @@ void Game_RenderFrame()
     Game_RenderFrame_helper();
     Display_PresentFrame();
     Render_ResetDeviceState();
+    if (hasPictures)
+        PictureMotion_WaitForNextUpdate();
 }
 
 void Game_PrepareWorld()
@@ -684,9 +692,16 @@ void Game_RenderFrame_helper_82283918()
 // 0x822416D8
 void Game_RenderFrame_helper_822416D8(int32_t pass, int32_t viewport)
 {
+    constexpr int32_t kLastPassInWorld = 2;
     GameWorld* const world = CurrentWorld();
     if (world)
+    {
+        const WorldRenderer* const renderer = world->renderer;
+        if (pass <= kLastPassInWorld && renderer->drawnBuffer != kNoBuffer)
+            PictureMotion_SetView(g_device, renderer->buffers[renderer->drawnBuffer], viewport);
         Game_RenderFrame_helper_822412B8(world, pass, viewport);
+        D3DDevice_SetMotion(g_device, nullptr);
+    }
     else if (pass == 4 && !g_klungoPongScenes)
         Game_shared_821D6F28(0, 0);
     if (g_afterWorldRenderHook)
@@ -815,6 +830,7 @@ void Game_RenderFrame_helper_821CE958(WorldRenderer* renderer)
             renderer->isOverloaded = 1;
     }
     Game_RenderFrame_helper_821CECD0(renderer->buffers[renderer->filledBuffer], renderer->world, &renderer->lights);
+    PictureMotion_NoteViews(renderer);
 
     RendererDrawItems* items = renderer->drawItems[renderer->filledBuffer];
     GameWorld* world = renderer->world;

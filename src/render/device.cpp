@@ -6,10 +6,13 @@
 #include <iterator>
 #include <new>
 #include <span>
+#include <utility>
 
 #include "platform/low_heap.h"
 #include "platform/platform.h"
 #include "platform/window.h"
+#include "render/draw_queue.h"
+#include "render/kept_models.h"
 #include "render/material.h"
 #include "render/render_states.h"
 #include "render/renderer.h"
@@ -34,20 +37,15 @@ constexpr uint32_t kMinAnisotropic = 0x800;
 constexpr uint32_t kPointMips = 2u << 23; // D3DTEXF_NONE, which reads one level
 constexpr uint8_t kMostLevels = 13;
 
-// The registers of shaders/model.hlsl's textures: flat ones from 0 on, the shadows', then the other kinds'.
-constexpr uint32_t kFirstShadowSlot = 12;
-constexpr uint32_t kFirstMaterialCube = 16;
-constexpr uint32_t kFirstMaterialVolume = 32;
+constexpr uint32_t kLeastModelDraws = 8; // that a command has room for
+
+// The registers that the shaders of kept models read, by TakeChanges' groups: the eye and what pushes, then what brushes
+// against models; and the pixel shaders', from the sun's colour to the last light.
+constexpr uint64_t kModelVertexGroups = (1ull << 63 >> 24 / kGroupRegisters) | (1ull << 63 >> 32 / kGroupRegisters);
+constexpr uint64_t kModelPixelGroups = (~0ull >> 32 / kGroupRegisters) & ~(~0ull >> 104 / kGroupRegisters);
 
 // dword_82003CA8: what the fetch constant has for up to so many samples.
 constexpr uint32_t kAnisotropyCodes[17] = {0, 0, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5};
-
-const float* ConstantsOf(const DeviceImpl& device, uint32_t stage)
-{
-    constexpr size_t kOffsets[] = {offsetof(D3DDevice, vertexConstant0), offsetof(D3DDevice, pixelConstant0)};
-    return reinterpret_cast<const float*>(reinterpret_cast<const uint8_t*>(static_cast<const D3DDevice*>(&device)) +
-                                          kOffsets[stage]);
-}
 
 void SetConstants(D3DDevice* device, uint32_t stage, uint32_t start, const float* data, uint32_t count)
 {
@@ -184,38 +182,32 @@ void ResetViewport(DeviceImpl& device)
     SetViewport(device, {0, 0, kLargest, kLargest, 0.0f, 1.0f});
 }
 
-// Where the next command goes, everything before it being done or recorded.
-Arena& ArenaFor(DeviceImpl& device)
+void Do(const DrawCommand& command)
 {
-    if (device.list)
-        return device.list->arena;
-    FlushDraw(device);
-    device.arena.Reset();
-    return device.arena;
+    const DrawState& state = command.state;
+    Draw(command, {{LiveConstants(kVertexConstants, state.vertex.changes), LiveConstants(kPixelConstants, state.pixel.changes)},
+                   &state.targets,
+                   state.tileMasks[0],
+                   false});
 }
 
-void Perform(DeviceImpl& device, const DrawCommand* command)
+void Do(const ClearCommand& command)
+{
+    Clear(command);
+}
+
+void Do(const ResolveCommand& command)
+{
+    Resolve(command);
+}
+
+template <typename Command>
+void Perform(DeviceImpl& device, const Command* command)
 {
     if (device.list)
         device.list->commands.push_back(command);
     else if (!device.records)
-        Draw(*command);
-}
-
-void Perform(DeviceImpl& device, const ClearCommand* command)
-{
-    if (device.list)
-        device.list->commands.push_back(command);
-    else if (!device.records)
-        Clear(*command);
-}
-
-void Perform(DeviceImpl& device, const ResolveCommand* command)
-{
-    if (device.list)
-        device.list->commands.push_back(command);
-    else if (!device.records)
-        Resolve(*command);
+        PostJob([command] { Do(*command); });
 }
 
 RenderStates StatesOf(const DeviceImpl& device)
@@ -241,16 +233,21 @@ RenderStates StatesOf(const DeviceImpl& device)
     return states;
 }
 
-// The textures and samplers that a stage reads. A material's are its own, and the shadows when it has any.
+// The textures and samplers that a stage reads. A material's are its own, and the shadows when it has any. Kept models
+// have their own, so with them it's the shadows alone.
 class FetchList
 {
 public:
-    FetchList(const DeviceImpl& device, Arena& arena, ShaderState& state) : m_device(device)
+    FetchList(const DeviceImpl& device, Arena& arena, ShaderState& state, bool forModels = false) : m_device(device)
     {
         const Program& program = *state.program;
-        m_textures = arena.Array<TextureFetch>(program.textures.size());
-        m_samplers = arena.Array<SamplerFetch>(program.samplers.size());
-        if (program.stage == Stage::Pixel && state.data)
+        m_textures = arena.Array<TextureFetch>(forModels ? kSharedSlots : program.textures.size());
+        m_samplers = arena.Array<SamplerFetch>(forModels ? kSharedSlots : program.samplers.size());
+        if (forModels)
+        {
+            AddShadows(program);
+        }
+        else if (program.stage == Stage::Pixel && state.data)
         {
             AddMaterial(program, *static_cast<const MaterialData*>(state.data));
         }
@@ -283,15 +280,15 @@ private:
         for (uint8_t i = 0; i < material.readCount; ++i)
         {
             const MaterialReadData& read = material.reads[i];
-            const bool cube = read.kind == MaterialReadKind::Cube;
-            const bool volume = read.kind == MaterialReadKind::Volume;
-            const uint32_t first = cube ? kFirstMaterialCube : volume ? kFirstMaterialVolume : 0;
-            const ViewKind view = cube ? ViewKind::Cube : volume ? ViewKind::Array : ViewKind::Flat;
-            Add({static_cast<uint8_t>(first + i), read.constant, view}, i);
+            Add(TextureUseOf(read, i), i);
             Add({i, read.constant});
         }
-        if (!material.shadowed)
-            return;
+        if (material.shadowed)
+            AddShadows(program);
+    }
+
+    void AddShadows(const Program& program)
+    {
         for (const TextureUse& use : program.textures)
         {
             if (IsShadowSlot(use.slot))
@@ -306,7 +303,7 @@ private:
 
     static bool IsShadowSlot(uint32_t slot)
     {
-        return slot >= kFirstShadowSlot && slot < kFirstMaterialCube;
+        return slot >= kFirstSharedSlot && slot < kFirstSharedSlot + kSharedSlots;
     }
 
     const DeviceImpl& m_device;
@@ -316,36 +313,68 @@ private:
     size_t m_samplerCount = 0;
 };
 
-// Those a command buffer starts with are all there is of them, and after that each draw only has what changed.
-const ConstantChanges* RecordChanges(DeviceImpl& device, uint32_t stage)
+void CaptureStates(const DeviceImpl& device, DrawState* state)
 {
-    uint64_t& dirty = stage == kVertexConstants ? device.dirtyVertexConstants : device.dirtyPixelConstants;
-    const ConstantChanges*& last = device.changes[stage];
-    if (last && !dirty)
-        return last;
-    const uint64_t changed = last ? dirty : device.ownGroups[stage] | dirty;
-    Arena& arena = device.list->arena;
-    auto* const packed = static_cast<float*>(
-        arena.Allocate(static_cast<size_t>(std::popcount(changed)) * kGroupRegisters * kRegisterBytes));
-    const float* const values = ConstantsOf(device, stage);
-    float* to = packed;
-    ForEachRun(changed,
-               [&](uint32_t first, uint32_t count)
-               {
-                   std::memcpy(to, values + size_t{first} * 4, count * kRegisterBytes);
-                   to += size_t{count} * 4;
-               });
-    dirty = 0;
-    last = arena.New(ConstantChanges{changed, reinterpret_cast<const float (*)[4]>(packed)});
-    return last;
+    std::copy(std::begin(device.boolConstants), std::end(device.boolConstants), state->boolConstants);
+    state->states = StatesOf(device);
+    state->targets = device.targets;
+    std::copy(std::begin(device.viewport), std::end(device.viewport), state->viewport);
+    state->scissor = device.scissorRect;
+    std::copy(std::begin(device.tileMasks), std::end(device.tileMasks), state->tileMasks);
+    state->motion = device.motion;
 }
 
-void TakeConstants(DeviceImpl& device, uint32_t stage, ShaderState* state)
+// A command for kept models to be added to, with what they have in common.
+DrawCommand* CaptureForModels(DeviceImpl& device, Arena& arena, bool drawsColours)
 {
-    if (device.list)
-        state->changes = RecordChanges(device, stage);
-    else
-        state->constants = CurrentConstants(device, stage);
+    constexpr uint32_t kTriangles = 4; // D3DPT_TRIANGLELIST
+    static const Program* const vertex = FindProgram("model_vertex_kept");
+    static const Program* const pixel = FindProgram("model");
+    auto* const command = arena.New(DrawCommand{});
+    command->parameters = {DrawKind::Indexed, kTriangles, 0, 0, 1};
+    DrawState& state = command->state;
+    state.vertex.program = vertex;
+    state.vertex.changes = TakeChanges(device, kVertexConstants);
+    if (drawsColours)
+    {
+        state.pixel.program = pixel;
+        state.pixel.changes = TakeChanges(device, kPixelConstants);
+        FetchList(device, arena, state.pixel, true);
+    }
+    CaptureStates(device, &state);
+    return command;
+}
+
+template <typename Item>
+bool IsSame(const Item& a, const Item& b)
+{
+    return !std::memcmp(&a, &b, sizeof(a));
+}
+
+// Whether a command of kept models would be the same if it was captured now.
+bool HasStatesOf(const DeviceImpl& device, const DrawCommand& command)
+{
+    const DrawState& state = command.state;
+    if (device.dirtyVertexConstants & kModelVertexGroups ||
+        (state.pixel.program && device.dirtyPixelConstants & kModelPixelGroups))
+        return false;
+    const TargetStates& targets = state.targets;
+    if (!IsSame(state.states, StatesOf(device)) || !IsSame(state.boolConstants, device.boolConstants) ||
+        !IsSame(state.viewport, device.viewport) || !IsSame(state.scissor, device.scissorRect) ||
+        !IsSame(state.tileMasks, device.tileMasks) || !IsSame(targets.colors, device.targets.colors) ||
+        !IsSame(targets.depth, device.targets.depth) || targets.ofRunner != device.targets.ofRunner)
+        return false;
+    for (const TextureFetch& fetched : state.pixel.textures)
+    {
+        if (!IsSame(fetched.texture, device.textures[fetched.use.constant % kFetchConstants]))
+            return false;
+    }
+    for (const SamplerFetch& sampler : state.pixel.samplers)
+    {
+        if (!IsSame(sampler.fetch.words, device.fetchConstants[sampler.use.constant % kFetchConstants]))
+            return false;
+    }
+    return true;
 }
 
 // The draw as the device's state makes it. Null when there's no vertex shader to do it with.
@@ -367,10 +396,10 @@ DrawCommand* Capture(DeviceImpl& device, Arena& arena, const DrawParameters& par
     }
     state.declaration = device.vertexDeclaration ? device.vertexDeclaration : vertexShader->declaration;
     if (state.vertex.program->floatConstants || !state.vertex.program->memory.empty())
-        TakeConstants(device, kVertexConstants, &state.vertex);
+        state.vertex.changes = TakeChanges(device, kVertexConstants);
     if (state.pixel.program && (state.pixel.program->floatConstants || state.pixel.data))
-        TakeConstants(device, kPixelConstants, &state.pixel);
-    std::copy(std::begin(device.boolConstants), std::end(device.boolConstants), state.boolConstants);
+        state.pixel.changes = TakeChanges(device, kPixelConstants);
+    CaptureStates(device, &state);
     FetchList(device, arena, state.vertex);
     if (state.pixel.program)
         FetchList(device, arena, state.pixel);
@@ -387,12 +416,6 @@ DrawCommand* Capture(DeviceImpl& device, Arena& arena, const DrawParameters& par
     }
     state.streams = copies;
     state.indices = device.indices;
-
-    state.states = StatesOf(device);
-    state.targets = device.targets;
-    std::copy(std::begin(device.viewport), std::end(device.viewport), state.viewport);
-    state.scissor = device.scissorRect;
-    std::copy(std::begin(device.tileMasks), std::end(device.tileMasks), state.tileMasks);
     return command;
 }
 
@@ -455,29 +478,113 @@ DeviceImpl& ImplOf(D3DDevice* device)
     return *static_cast<DeviceImpl*>(device);
 }
 
-void FlushDraw(DeviceImpl& device)
+const float* ConstantsOf(const DeviceImpl& device, uint32_t stage)
 {
-    if (const DrawCommand* const command = device.waiting)
-    {
-        device.waiting = nullptr;
-        Draw(*command);
-    }
+    constexpr size_t kOffsets[] = {offsetof(D3DDevice, vertexConstant0), offsetof(D3DDevice, pixelConstant0)};
+    return reinterpret_cast<const float*>(reinterpret_cast<const uint8_t*>(static_cast<const D3DDevice*>(&device)) +
+                                          kOffsets[stage]);
 }
 
-const ConstantBlock* CurrentConstants(DeviceImpl& device, uint32_t stage)
+KeptDraw& AddKeptDraw(DeviceImpl& device, bool drawsColours, bool readsShadows, bool isSame)
+{
+    CommandList& list = *device.list;
+    const DrawCommand* const* const last =
+        list.commands.empty() ? nullptr : std::get_if<const DrawCommand*>(&list.commands.back());
+    const DrawCommand* const command = device.modelCommand;
+    if (!command || !last || *last != command || (command->state.pixel.program != nullptr) != drawsColours ||
+        command->modelCount == kKeptMostInRow || !(isSame || HasStatesOf(device, *command)))
+    {
+        device.modelCommand = CaptureForModels(device, list.arena, drawsColours);
+        device.modelDraws = list.arena.Array<KeptDraw>(kLeastModelDraws).data();
+        device.modelRoom = kLeastModelDraws;
+        device.modelCommand->models = device.modelDraws;
+        list.commands.push_back(device.modelCommand);
+    }
+    else if (command->modelCount == device.modelRoom)
+    {
+        const std::span<KeptDraw> more = list.arena.Array<KeptDraw>(2 * size_t{device.modelRoom});
+        std::copy_n(device.modelDraws, device.modelRoom, more.begin());
+        device.modelDraws = more.data();
+        device.modelRoom *= 2;
+        device.modelCommand->models = device.modelDraws;
+    }
+    device.modelCommand->modelsReadShadows |= readsShadows;
+    return device.modelDraws[device.modelCommand->modelCount++];
+}
+
+void FlushDraw(DeviceImpl& device)
+{
+    if (const DrawCommand* const command = std::exchange(device.waiting, nullptr))
+        Perform(device, command);
+}
+
+Arena& ArenaFor(DeviceImpl& device)
+{
+    if (device.list)
+        return device.list->arena;
+    FlushDraw(device);
+    Arena& arena = device.arenas[device.arena];
+    if (device.records) // but not now, so nothing is done with what goes there
+    {
+        arena.Reset();
+        std::fill(std::begin(device.changes), std::end(device.changes), nullptr);
+    }
+    return arena;
+}
+
+// The first since a command buffer or a frame began has all groups there are, and after that they're only what changed.
+const ConstantChanges* TakeChanges(DeviceImpl& device, uint32_t stage)
 {
     uint64_t& dirty = stage == kVertexConstants ? device.dirtyVertexConstants : device.dirtyPixelConstants;
-    ConstantBlock*& block = device.constants[stage];
-    if (block && !dirty)
-        return block;
-    const float* const values = ConstantsOf(device, stage);
-    const uint64_t changed = block ? dirty : kAllGroups;
-    block = &device.ownConstants[stage];
-    ForEachRun(changed, [&](uint32_t first, uint32_t count)
-               { std::memcpy(block->values[first], values + size_t{first} * 4, count * kRegisterBytes); });
-    block->version = NextConstantVersion();
+    const ConstantChanges*& last = device.changes[stage];
+    if (last && !dirty)
+        return last;
+    const uint64_t changed = last ? dirty : device.ownGroups[stage] | dirty;
     dirty = 0;
-    return block;
+    Arena& arena = device.list ? device.list->arena : device.arenas[device.arena];
+    last = PackChanges(arena, changed, reinterpret_cast<const float (*)[4]>(ConstantsOf(device, stage)));
+    return last;
+}
+
+const ConstantChanges* PackChanges(Arena& arena, uint64_t changed, const float (*values)[4])
+{
+    const std::span<ConstantChanges> changes = arena.Array<ConstantChanges>(1);
+    auto* const packed = static_cast<float (*)[4]>(
+        arena.Allocate(static_cast<size_t>(std::popcount(changed)) * kGroupRegisters * kRegisterBytes));
+    float (*to)[4] = packed;
+    ForEachRun(changed,
+               [&](uint32_t first, uint32_t count)
+               {
+                   std::memcpy(to, values + first, count * kRegisterBytes);
+                   to += count;
+               });
+    changes.front() = {changed, packed, NextConstantVersion()};
+    return changes.data();
+}
+
+void ApplyChanges(const ConstantChanges& changes, float (*values)[4])
+{
+    const float (*from)[4] = changes.values;
+    ForEachRun(changes.changed,
+               [&](uint32_t first, uint32_t count)
+               {
+                   std::memcpy(values + first, from, count * kRegisterBytes);
+                   from += count;
+               });
+}
+
+const ConstantBlock* LiveConstants(uint32_t stage, const ConstantChanges* changes)
+{
+    static ConstantBlock blocks[2] = {};
+    if (!changes)
+        return nullptr;
+    ConstantBlock& block = blocks[stage];
+    if (block.version != changes->version)
+    {
+        ApplyChanges(*changes, block.values);
+        block.version = changes->version;
+    }
+    return &block;
 }
 } // namespace render
 
@@ -511,7 +618,10 @@ void D3DDevice_Release(D3DDevice* device)
     if (--impl.references)
         return;
     if (!impl.records)
+    {
         FlushDraw(impl);
+        WaitForDraws();
+    }
     impl.~DeviceImpl();
     platform::low_heap::Free(&impl);
 }
@@ -537,7 +647,7 @@ void D3DDevice_BlockUntilIdle(D3DDevice* device)
     Finish();
 }
 
-// 0x821DFFF0. Everything the GPU is given is copied first, so a fence has always passed.
+// 0x821DFFF0. Only leaving a world waits for a fence, so they aren't told apart: all there is to draw has to be done.
 void Game_util_821DFFF0(D3DDevice* device)
 {
     DeviceImpl& impl = ImplOf(device);
@@ -551,16 +661,19 @@ void Game_util_821DFFF0(D3DDevice* device)
 // 0x8225D1D0
 void D3D_BlockOnFence(uint32_t)
 {
+    WaitForDraws();
 }
 
 // 0x8225D370
 void D3DDevice_BlockOnFence(uint32_t, uint32_t, uint32_t)
 {
+    WaitForDraws();
 }
 
 // 0x8225D468
 bool D3DDevice_IsFencePending(uint32_t)
 {
+    WaitForDraws();
     return false;
 }
 
@@ -584,14 +697,44 @@ void D3DDevice_DirtySamplerStates(D3DDevice*, uint32_t)
 {
 }
 
-// 0x822554F8
-void D3DDevice_Swap_822554F8(D3DDevice* device, void* frontBuffer, const void*)
+// Port-only.
+void D3DDevice_SetMotion(D3DDevice* device, const Matrix44* motion)
+{
+    DeviceImpl& impl = ImplOf(device);
+    if (!motion && !impl.motion)
+        return;
+    float (*rows)[4] = nullptr;
+    if (motion)
+    {
+        rows = static_cast<float (*)[4]>(ArenaFor(impl).Allocate(sizeof(*motion)));
+        std::memcpy(rows, motion, sizeof(*motion));
+    }
+    else
+        FlushDraw(impl);
+    impl.motion = rows;
+}
+
+// Port-only.
+void D3DDevice_BeginPicture(D3DDevice* device, int64_t time)
 {
     FlushDraw(ImplOf(device));
+    BeginPicture(time);
+}
+
+// 0x822554F8. The frame before this one is done after it, so what its commands were in can be used for the next.
+void D3DDevice_Swap_822554F8(D3DDevice* device, void* frontBuffer, const void*)
+{
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
     device->frontBuffer = static_cast<D3DTexture*>(frontBuffer);
     // The game asks for 30 frames a second, which -30fps brings back.
     static const bool isCapped = platform::HasArgument("-30fps");
     Swap(*device->frontBuffer, isCapped ? SwapInterval(device->presentationInterval) : 0);
+    impl.arena ^= 1;
+    impl.arenas[impl.arena].Reset();
+    impl.motion = nullptr;
+    std::fill(std::begin(impl.changes), std::end(impl.changes), nullptr);
+    CountKeptFrame();
 }
 
 // 0x82636F48

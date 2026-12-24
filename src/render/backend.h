@@ -2,7 +2,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 
@@ -36,6 +38,10 @@ enum class LayoutId : uint32_t
     None,
 };
 enum class ReadId : uint32_t
+{
+    None,
+};
+enum class ModelId : uint32_t
 {
     None,
 };
@@ -103,6 +109,11 @@ constexpr uint32_t kMaxLayoutElements = 16;
 constexpr uint32_t kMaxTextureSlot = 64;    // textures are t0 to t63
 constexpr uint32_t kFirstRawSlot = 64;      // raw buffers are t64 to t127, vertex shaders' only
 constexpr uint32_t kMaxRawSlot = 128;
+constexpr uint32_t kModelVertexSlot = 120;  // those from here on are for ModelDraws alone
+constexpr uint32_t kModelBoneSlot = 121;
+constexpr uint32_t kFirstSharedSlot = 12;   // textures and samplers that a pixel shader's ModelDraws have in common
+constexpr uint32_t kSharedSlots = 4;
+constexpr uint32_t kMaxModelTextureSlot = 42;
 constexpr uint32_t kMaxSamplerSlot = 16;
 constexpr uint32_t kFirstMemorySlot = 4;    // written buffers are u4 to u19, vertex shaders' only
 constexpr uint32_t kMaxMemorySlot = 20;
@@ -149,6 +160,7 @@ struct BufferSlice
 
 struct VertexBufferBinding
 {
+    uint32_t slot;
     BufferSlice slice;
     uint32_t stride;
 };
@@ -233,6 +245,33 @@ struct Viewport
     float maxZ;
 };
 
+// What the backend keeps on the GPU for a part of a model: all that its draws don't bring.
+struct ModelDesc
+{
+    BufferSlice vertices; // read by the vertex shader at kModelVertexSlot; neither buffer is written to any more
+    BufferSlice indices;  // of triangles
+    uint32_t indexSize;
+    ShaderId pixel[2]; // without and with the alpha test, or None when it draws no colours
+    std::span<const std::byte> vertexConstants; // b2, as the pixel shader's, which are empty when draws bring their own
+    std::span<const std::byte> pixelConstants;
+    std::span<const TextureBinding> textures; // the pixel shader's, but not the shared ones
+    std::span<const SamplerBinding> samplers;
+};
+constexpr uint32_t kMostModels = 10240;
+constexpr uint32_t kMostVertexModelConstants = 768;
+constexpr uint32_t kMostPixelModelConstants = 2048;
+
+// A draw of one, with the rest from a DrawCall.
+struct ModelDraw
+{
+    ModelId model;
+    uint32_t count; // of indices
+    BufferSlice place;  // the vertex shader's b3
+    BufferSlice bones;  // its buffer at kModelBoneSlot; None reads as zeros
+    BufferSlice pixelDraw;      // the pixel shader's b1
+    BufferSlice pixelConstants; // its b2, when the model has none
+};
+
 struct DrawCall
 {
     PipelineState pipeline;
@@ -243,7 +282,6 @@ struct DrawCall
     float blendFactor[4];
     uint32_t stencilRef;
 
-    VertexBufferBinding vertexBuffers[kMaxVertexBuffers]; // a None buffer reads as zeros
     BufferSlice indices; // None for a draw without indices
     uint32_t indexSize;  // 2 or 4
     BufferSlice constants[kStageCount][kConstantSlots]; // from Upload; None for those a stage doesn't read
@@ -251,6 +289,7 @@ struct DrawCall
     // Slots the shaders read but these don't list read as zeros.
     std::span<const TextureBinding> textures;
     std::span<const SamplerBinding> samplers;
+    std::span<const VertexBufferBinding> vertexBuffers;
     std::span<const RawBinding> raw;    // read
     std::span<const RawBinding> memory; // written, whole buffers' worth of ordering between draws included
 
@@ -259,6 +298,11 @@ struct DrawCall
     int32_t baseVertex;
     bool waits; // for its pipeline to be made, instead of being left out until then
     ShaderId generalPixel; // draws the same as the pipeline's pixel shader, for until that pipeline is made, or None
+
+    // When there are any, it's these that are drawn, in order. Of the above they use the targets, the states, b0 and b1,
+    // the pipeline's vertex shader, its pixel shader until their own is ready, and the shared textures and samplers.
+    std::span<const ModelDraw> models;
+    bool modelsTest; // with the alpha test
 };
 
 enum class UploadKind
@@ -268,11 +312,53 @@ enum class UploadKind
     Raw,       // read through RawBinding, and aligned to kRawAlignment
 };
 
-class Backend
+// A buffer the CPU writes in place, for draws to read.
+struct MappedBuffer
+{
+    BufferId buffer;
+    std::byte* memory; // null when there's none
+};
+
+// What draws are given to, with what they read.
+class DrawSink
 {
 public:
-    virtual ~Backend() = default;
+    virtual ~DrawSink() = default;
 
+    // Data goes in at once, so the pointers needn't outlive the call.
+    virtual BufferSlice Upload(UploadKind kind, const void* data, uint32_t size) = 0;
+    virtual void Draw(const DrawCall& draw) = 0;
+};
+
+struct DrawTargets
+{
+    TextureId colors[kMaxTargets];
+    TextureId depth;
+};
+
+// Gives take a part's draws in order, until it returns false. It can be called for a part more than once, and for
+// different parts on several threads at the same time.
+using TakeCall = std::function<bool(const DrawCall& draw)>;
+using PartCalls = std::function<void(uint32_t part, const TakeCall& take)>;
+
+// Draws that a DrawList took down.
+class DrawPart
+{
+public:
+    virtual ~DrawPart() = default;
+};
+
+// Takes down draws for later. A thread can fill one while others fill theirs, and its uploads can be used by the draws
+// of any list that it fills until the next Submit.
+class DrawList : public DrawSink
+{
+public:
+    virtual std::unique_ptr<DrawPart> Take() = 0; // the draws since the last time, for Backend::Play
+};
+
+class Backend : public DrawSink
+{
+public:
     virtual bool CanDrawTo(Format format) = 0; // whether a colour texture of it can be a target
 
     // Destroying something only drops the caller's handle: work already given to the backend still finishes with it.
@@ -288,12 +374,21 @@ public:
     // at full speed. The bytecode, for a vertex shader that feeds it, has to stay where it is.
     virtual void WarmPixelShaders(ShaderId, std::span<const std::span<const uint8_t>>, uint32_t /*firstCount*/) {}
 
+    // Without it there are no models and none can be drawn. What a model's made from has to stay while it's drawn.
+    virtual bool KeepsModels() const { return false; }
+    virtual ModelId CreateModel(const ModelDesc& /*desc*/) { return ModelId::None; }
+    virtual void DestroyModel(ModelId /*model*/) {}
+
     // Data goes in at once, so the pointers needn't outlive the call. Rows and slices are of blocks, and a volume gets all
     // its slices from the given one on. Depth is written and read as rows of R32_FLOAT.
     virtual void WriteTexture(TextureId texture, uint32_t slice, uint32_t level, const void* data, uint32_t rowPitch,
                               uint32_t slicePitch) = 0;
     virtual void WriteBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size) = 0;
-    virtual BufferSlice Upload(UploadKind kind, const void* data, uint32_t size) = 0;
+
+    // Kept for good. What a draw reads of it has to stay as it is until the submit after that draw has finished.
+    virtual MappedBuffer CreateMappedBuffer(uint32_t /*size*/) { return {}; }
+    virtual uint64_t LastSubmit() const { return 0; }
+    virtual bool HasFinished(uint64_t /*submit*/) const { return true; }
 
     // These two wait for the GPU. ReadTexture takes one level of one slice, not of a multisampled texture.
     virtual bool ReadTexture(TextureId texture, uint32_t slice, uint32_t level, void* out, uint32_t rowPitch) = 0;
@@ -316,12 +411,34 @@ public:
     virtual void ClearColor(TextureId target, const float (&color)[4]) = 0;
     virtual void ClearDepth(TextureId target, bool clearDepth, bool clearStencil, float depth, uint8_t stencil) = 0;
 
-    virtual void Draw(const DrawCall& draw) = 0;
+    // Draws that all have these targets, part after part. Only a part on its own may have some that write memory.
+    virtual void DrawParts(const DrawTargets& /*targets*/, uint32_t count, const PartCalls& calls)
+    {
+        for (uint32_t part = 0; part < count; ++part)
+            calls(part,
+                  [this](const DrawCall& draw)
+                  {
+                      Draw(draw);
+                      return true;
+                  });
+    }
+
     virtual uint32_t TakeDrawsLeftOut() { return 0; } // since the last call, as their pipelines weren't made yet
+
+    // Null when the backend has none. While lists are being filled, whoever calls the backend holds calls, and the lists
+    // take it when they need the backend themselves.
+    virtual std::unique_ptr<DrawList> CreateDrawList(std::mutex& /*calls*/) { return nullptr; }
+    virtual void Play(std::unique_ptr<DrawPart>) {} // does the draws now
 
     // Hands what there is to the GPU.
     virtual void Submit() = 0;
     virtual void WaitIdle() = 0;
+
+    // What comes from here up to the next Present may be drawn several times, on the way from the frame before to how
+    // things were at that time by platform::QueryCounter. Vertex shaders are told how far it is, in b4.
+    virtual bool ShowsPicturesBetween() const { return false; } // or a frame is shown once and BeginPicture does nothing
+    virtual void BeginPicture(int64_t /*time*/) {}
+    virtual uint64_t PicturesShown() const { return 0; } // so far, or 0 when each Present shows one
 
     // The window's next image, a target in kBackBufferFormat that's good until Present, which also submits.
     virtual TextureId BackBuffer() = 0;

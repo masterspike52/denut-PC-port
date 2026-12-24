@@ -11,6 +11,9 @@ static const uint kMostShapes = 8;
 static const uint kOutputs = 11;
 static const uint kWorldRow = 120;
 static const uint kFirstCopy = 133; // three rows a copy
+static const uint kFixedConstants = 16;
+static const uint kPlaceRows = 160;
+static const uint kInPlaceRows = 0x200;
 static const float kPi = 3.14159;
 
 // ModelOutputKind
@@ -50,13 +53,72 @@ cbuffer ModelVertex : register(b2)
     uint4 placesOffsets[2];
     uint4 colourOffsets;
     uint4 outputs[kOutputs]; // kind, index, places of x and y, places of w and z
+#ifdef KEPT_MODEL
+    float4 fixedConstants[kFixedConstants]; // render::KeptVertexData's
+#endif
 };
 
+#ifdef KEPT_MODEL
+// What differs between the draws of a kept model, by src/render/kept_models.h: the rows to the world, those to the
+// screen, batch, its motion, then its own constants and the copies of a batch.
+cbuffer ModelPlace : register(b3)
+{
+    float4 placeRows[kPlaceRows];
+};
+
+ByteAddressBuffer vertices : register(t120);
+ByteAddressBuffer boneMatrices : register(t121);
+
+static float4 batch = placeRows[7]; // as below, but with the first copy's row
+
+// The model's numbers for these say which of the two has them.
+float4 OwnConstant(uint number)
+{
+    return number & kInPlaceRows ? placeRows[number & 0x7F] : fixedConstants[number & 0xF];
+}
+
+float3x4 ToWorld()
+{
+    return float3x4(placeRows[0], placeRows[1], placeRows[2]);
+}
+
+float4x4 ToClip()
+{
+    return float4x4(placeRows[3], placeRows[4], placeRows[5], placeRows[6]);
+}
+
+float3x4 CopyRows(uint constant)
+{
+    const uint row = min(uint(batch.z) + constant, kPlaceRows - 3);
+    return float3x4(placeRows[row], placeRows[row + 1], placeRows[row + 2]);
+}
+#else
 ByteAddressBuffer vertices : register(t64);
 ByteAddressBuffer shapes[kMostShapes] : register(t65);
 ByteAddressBuffer boneMatrices : register(t74);
 
 static float4 batch = c[132]; // 1 / the copies, minus the copies, unused, the constants of each
+
+float4 OwnConstant(uint number)
+{
+    return c[number];
+}
+
+float3x4 ToWorld()
+{
+    return Rows3(kWorldRow);
+}
+
+float4x4 ToClip()
+{
+    return Rows4(clipRow);
+}
+
+float3x4 CopyRows(uint constant)
+{
+    return Rows3(min(kFirstCopy + constant, 253));
+}
+#endif
 
 static uint at = 0; // the vertex's address
 
@@ -94,7 +156,7 @@ float3x4 FindCopy(inout uint number)
     const float all = float(number);
     const float read = floor(all * batch.x);
     number = uint(read);
-    return Rows3(min(kFirstCopy + uint(floor((read * batch.y + all) * batch.w + 0.5)), 253));
+    return CopyRows(uint(floor((read * batch.y + all) * batch.w + 0.5)));
 }
 
 float2 ReadPlaces(uint set)

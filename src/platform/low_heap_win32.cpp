@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <bit>
 #include <cstdint>
 #include <cstring>
@@ -49,6 +50,7 @@ struct Arena
 };
 Arena g_arena;
 FreeObserver g_observer = nullptr; // called with the lock held
+std::atomic<FullHandler> g_fullHandler{nullptr};
 
 size_t SizeOf(const Block* block)
 {
@@ -309,6 +311,12 @@ void* AllocLocked(size_t size, size_t alignment)
     return PayloadOf(block);
 }
 
+void ReleaseBlock(Block* block)
+{
+    if (!g_observer || !g_observer(PayloadOf(block), SizeOf(block)))
+        FreeBlock(block);
+}
+
 void* ReallocLocked(void* payload, size_t size)
 {
     if (size > g_arena.reserved)
@@ -337,7 +345,7 @@ void* ReallocLocked(void* payload, size_t size)
     if (!moved)
         return nullptr;
     std::memcpy(moved, payload, current);
-    FreeBlock(block);
+    ReleaseBlock(block);
     return moved;
 }
 
@@ -355,22 +363,39 @@ public:
     LockGuard(const LockGuard&) = delete;
     LockGuard& operator=(const LockGuard&) = delete;
 };
+
+bool MakeRoom()
+{
+    const FullHandler handler = g_fullHandler;
+    return handler && handler();
+}
+
+void* TryAlloc(size_t size, size_t alignment)
+{
+    LockGuard guard;
+    return AllocLocked(size, alignment);
+}
+
+void* TryRealloc(void* block, size_t size)
+{
+    LockGuard guard;
+    return InArena(block) ? ReallocLocked(block, size) : nullptr;
+}
 } // namespace
 
 void* Alloc(size_t size, size_t alignment)
 {
-    LockGuard guard;
-    return AllocLocked(size, alignment < kAlign ? kAlign : alignment);
+    alignment = alignment < kAlign ? kAlign : alignment;
+    void* const block = TryAlloc(size, alignment);
+    return block || !MakeRoom() ? block : TryAlloc(size, alignment);
 }
 
 void* Realloc(void* block, size_t size)
 {
     if (!block)
         return Alloc(size, kAlign);
-    LockGuard guard;
-    if (!InArena(block))
-        return nullptr;
-    return ReallocLocked(block, size);
+    void* const moved = TryRealloc(block, size);
+    return moved || !MakeRoom() ? moved : TryRealloc(block, size);
 }
 
 bool Free(void* block)
@@ -380,10 +405,19 @@ bool Free(void* block)
     LockGuard guard;
     if (!InArena(block))
         return false;
-    if (g_observer)
-        g_observer(block, SizeOf(BlockOf(block)));
-    FreeBlock(BlockOf(block));
+    ReleaseBlock(BlockOf(block));
     return true;
+}
+
+void FreeKept(void* block)
+{
+    LockGuard guard;
+    FreeBlock(BlockOf(block));
+}
+
+void SetFullHandler(FullHandler handler)
+{
+    g_fullHandler = handler;
 }
 
 void SetFreeObserver(FreeObserver observer)

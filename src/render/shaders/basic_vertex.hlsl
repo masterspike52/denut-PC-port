@@ -144,10 +144,11 @@ VertexOutput Texture25d(TextureInput input)
     return TexturedAt(mul(Rows4(kProjectionRow), ToScreen(input.position)), input.coordinates);
 }
 
+// The packed position has no w; its two spare bits are 0, where the Xbox gives a 1.
 VertexOutput TextureWithOffset(TextureInput input)
 {
     const float3 position = input.position.xyz * placement.w + placement.xyz;
-    return TexturedAt(ToScreen(float4(position, input.position.w)), input.coordinates);
+    return TexturedAt(ToScreen(float4(position, 1.0)), input.coordinates);
 }
 
 VertexOutput Butterfly(TextureInput input)

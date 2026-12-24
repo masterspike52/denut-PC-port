@@ -136,6 +136,8 @@ struct RendererLightChanges
     int32_t lightCount;  // 0x24, how many
 };
 
+struct PictureMotion;
+
 // One of a renderer's two buffers. Offsets in comments are the Xbox's.
 struct RendererFrameBuffer
 {
@@ -164,6 +166,7 @@ struct RendererFrameBuffer
     float bloomSettings[5]; // 0xE50, the environment record's bloomValues
     float bloomTint;   // 0xE64, its bloomTint
     RendererWorkerStats workerStats[2]; // 0xE68, per viewport
+    PictureMotion* motion; // port only
 };
 
 // The renderer's copy of a light: the light, then the grid cells it reaches.

@@ -66,7 +66,7 @@ MeshOutput Water(MeshInput input)
     MeshOutput output = (MeshOutput)0;
     const Surface surface = SurfaceAt(input, float2(1.0, 0.0));
     PlaceNearer(output.vertex, surface.clip);
-    output.vertex.texcoord0 = surface.clip;
+    output.vertex.texcoord0 = ToPicture(surface.clip);
     output.vertex.texcoord1.xyz = surface.normal;
     output.vertex.texcoord2.xyz = surface.inView.xyz;
     output.cullDistance = surface.isDry ? -1.0 : 1.0;
@@ -79,7 +79,7 @@ MeshOutput Liquid(MeshInput input)
     const Surface surface = SurfaceAt(input, heightToWorld);
     PlaceNearer(output.vertex, surface.clip);
     output.vertex.texcoord0 = float4(input.coordinates, surface.inView.z, 0.0);
-    output.vertex.texcoord1 = surface.clip;
+    output.vertex.texcoord1 = ToPicture(surface.clip);
     output.vertex.texcoord2 = mul(Rows4(kClipBeforeRow), float4(surface.world, 1.0));
     output.vertex.texcoord3.xyz = surface.normal;
     output.vertex.texcoord4.xy = surface.slopes * slopeToSpeed;

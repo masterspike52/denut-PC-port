@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <deque>
 #include <map>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -11,6 +10,8 @@
 #include "render/backend.h"
 #include "render/copy_allowance.h"
 #include "render/draw_state.h"
+#include "render/flat_map.h"
+#include "render/sharing.h"
 
 // The GPU's copies of the game's vertex and index buffers, and the vertices and indices that take the place of what the
 // Xbox draws and PCs don't.
@@ -51,13 +52,24 @@ constexpr uint32_t kPatchSecondOffset = 12;
 class GeometryCache
 {
 public:
-    GeometryCache(Backend& backend, CopyAllowance& allowance) : m_backend(backend), m_allowance(allowance)
+    GeometryCache(Backend& backend, CopyAllowance& allowance, Sharing& sharing)
+        : m_backend(backend), m_allowance(allowance), m_sharing(sharing), m_buffers(sharing)
     {
     }
 
-    // At most size bytes from the offset on; None past the end. Buffers that can change go to the GPU anew each time.
-    BufferSlice Slice(const Memory& memory, uint32_t offset, uint32_t size, UploadKind kind);
+    // The first five can be used by several threads at once while the caches are shared, each with its own sink.
+
+    // At most size bytes from the offset on; None past the end. Buffers that can change go to the sink anew each time.
+    BufferSlice Slice(DrawSink& sink, const Memory& memory, uint32_t offset, uint32_t size, UploadKind kind);
+    BufferId Keep(const Memory& memory); // the copy of one that can't change, which isn't written to again
     bool IsOnGpu(const Memory& memory) const; // whatever part of it is asked for, it costs nothing
+
+    // Indices of triangles in place of a fan, quads or a strip of quads, whose vertices are numbered from 0. 32-bit.
+    BufferSlice TriangleIndices(DrawSink& sink, uint32_t primitive, uint32_t count, uint32_t* indices);
+    // The same for a draw with indices of its own.
+    static BufferSlice TriangleIndices(DrawSink& sink, uint32_t primitive, const uint8_t* source, uint32_t indexSize,
+                                       uint32_t count, uint32_t* indices);
+    static bool NeedsTriangles(uint32_t primitive);
 
     // Where a vertex shader is to write; None for an address that no export was begun for.
     BufferSlice Export(uint32_t address);
@@ -65,17 +77,13 @@ public:
     void RequestExport(const uint8_t* data);
     void ReadBackExport(const uint8_t* data);
 
-    // Indices of triangles in place of a fan, quads or a strip of quads, whose vertices are numbered from 0. 32-bit.
-    BufferSlice TriangleIndices(uint32_t primitive, uint32_t count, uint32_t* indices);
-    // The same for a draw with indices of its own.
-    BufferSlice TriangleIndices(uint32_t primitive, const uint8_t* source, uint32_t indexSize, uint32_t count,
-                                uint32_t* indices);
-    static bool NeedsTriangles(uint32_t primitive);
-
     PatchMesh Patches(uint32_t primitive, uint32_t count);
 
     void Forget(uint32_t address, uint32_t size); // the memory was freed
+    void EndSharing();
     void EndFrame(bool ages); // what isn't used gets older only when ages is set
+
+    uint32_t Drops() const { return m_drops; } // goes up when any that Keep gave are gone
 
 private:
     struct StaticBuffer
@@ -99,6 +107,11 @@ private:
         std::vector<uint8_t> shadow;
         std::deque<Read> reads;
         bool hasRead;
+
+        // The first part that was compared while the caches were shared, which needn't be again until the next run.
+        uint64_t comparedRun = 0;
+        uint32_t comparedFrom = 0;
+        uint32_t comparedTo = 0;
     };
 
     struct Pattern
@@ -108,7 +121,10 @@ private:
     };
 
     ExportBuffer* FindExport(uint32_t address);
-    void Synchronize(ExportBuffer& target);
+    BufferId StaticBufferOf(const Memory& memory);
+    const Pattern* GrowPattern(uint32_t primitive, uint32_t triangles); // null when it can't
+    void Synchronize(ExportBuffer& target, uint32_t offset, uint32_t size);
+    void GiveChanges(ExportBuffer& target, uint32_t offset, uint32_t last);
     void WriteRun(ExportBuffer& target, uint32_t offset, uint32_t size);
     void CollectReads(ExportBuffer& target, bool wait);
     void Drop(ExportBuffer& target);
@@ -116,12 +132,15 @@ private:
 
     Backend& m_backend;
     CopyAllowance& m_allowance;
-    std::unordered_map<uint32_t, StaticBuffer> m_buffers; // by revision
+    Sharing& m_sharing;
+    SharedMap<FlatMap<uint32_t, StaticBuffer>> m_buffers; // by revision
     std::map<uint32_t, ExportBuffer> m_exports;           // by address
     std::map<uint32_t, Pattern> m_patterns;               // by primitive
+    std::map<uint32_t, uint32_t> m_wantedPatterns; // the triangles that draws lacked while the caches were shared
     std::map<uint32_t, std::pair<Pattern, Pattern>> m_patches;
     std::vector<uint32_t> m_indices;
     std::vector<uint8_t> m_read;
     uint64_t m_frame = 0;
+    uint32_t m_drops = 0;
 };
 } // namespace render

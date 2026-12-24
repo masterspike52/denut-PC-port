@@ -19,6 +19,7 @@
 #include "game/render_passes.h"
 #include "libraries/d3d.h"
 #include "platform/low_heap.h"
+#include "render/draw_queue.h"
 #include "render/formats.h"
 #include "render/renderer.h"
 #include "render/shader_library.h"
@@ -114,6 +115,8 @@ uint8_t* LockLevel(D3DTexture* texture, uint32_t slice, uint32_t level, uint32_t
         return nullptr;
     if (texture->d3dFormat)
         ReadBackTexture(*texture, slice, level, (flags & kLockReadOnly) != 0);
+    else if (!(flags & kLockReadOnly))
+        WaitForDraws();
     if (!(flags & kLockReadOnly))
         NoteLock(texture, {TextureTypeOf(*texture), slice, level});
     return layout->data;
@@ -210,7 +213,8 @@ void D3DResource_Release(void* resource)
     resources.created.erase(found);
     resources.locked.erase(resource);
     lock.unlock();
-    platform::low_heap::Free(data);
+    if (data) // there may be draws with it to do yet, which have copies of the resource itself
+        PostJob([data] { platform::low_heap::Free(data); });
     platform::low_heap::Free(resource);
 }
 
@@ -375,9 +379,12 @@ void* D3DResource_Lock(void* resource, uint32_t type, uint32_t, uint32_t, uint32
     uint8_t* const data = type == kLockIndexBuffer ? static_cast<D3DIndexBuffer*>(resource)->data
                                                    : static_cast<D3DVertexBuffer*>(resource)->data;
     if (flags & kLockReadOnly)
+    {
         ReadBackExport(data);
-    else
-        NoteLock(resource, {type, 0, 0});
+        return data;
+    }
+    WaitForDraws(); // as they read the data when they're done
+    NoteLock(resource, {type, 0, 0});
     return data;
 }
 

@@ -31,6 +31,7 @@ using physics::World;
 namespace
 {
 constexpr float kLeastRadius = 1e-4f; // Jolt has no sphere of none
+constexpr float kCastAccuracy = 1e-5f;
 
 static_assert(sizeof(Collidable) <= sizeof(HavokCollidable));
 
@@ -376,6 +377,9 @@ void LinearCast(const World& world, const Probe& probe, const std::vector<Candid
     JPH::ShapeCastSettings settings;
     settings.mActiveEdgeMode = JPH::EActiveEdgeMode::CollideWithAll;
     settings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
+    // Without these some normals are far off, and a wheel's suspension pushes along its cast's.
+    settings.mUseShrunkenShapeAndConvexRadius = true;
+    settings.mCollisionTolerance = kCastAccuracy;
     std::vector<LeafPair> nearPairs;
     for (const Candidate& candidate : candidates)
     {

@@ -34,7 +34,7 @@ constexpr int32_t kMaxImpacts = 10;           // 0x82D9E288
 constexpr int32_t kMaxScrapes = 10;           // 0x82D9E28C
 constexpr float kMinImpact = 0.5f;            // 0x82D9E298
 constexpr float kMaxImpact = 100.0f;          // 0x82D9E29C
-constexpr float kMinImpactForce = 0.35f;      // 0x82D9E2A0
+constexpr float kMostImpactForce = 0.35f;     // 0x82D9E2A0
 constexpr float kDefaultSharpness = 7.5f;     // 0x82D9E2A4
 constexpr float kFlag10000Sharpness = 0.0f;   // 0x82D9E2A8
 constexpr float kMinScrapeSpeed = 0.5f;       // 0x82D9E2B4
@@ -207,7 +207,7 @@ int32_t PhysicsAudio_PlayImpact(CollisionSounds* sounds, Entity* entity, float i
     Stop(&slot.surfaceEmitter);
     Stop(&slot.objectEmitter);
 
-    const float force = std::max(Math_Remap(impulse, kMinImpact, kMaxImpact, 0.0f, 1.0f), kMinImpactForce);
+    const float force = std::min(Math_Remap(impulse, kMinImpact, kMaxImpact, 0.0f, 1.0f), kMostImpactForce);
     if (sounds->playsWithoutSlots)
     {
         void* const sound = World_PlayCue(world, cue, &point, nullptr, 1.0f);

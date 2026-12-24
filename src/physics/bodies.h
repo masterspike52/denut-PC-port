@@ -137,6 +137,7 @@ private:
     JPH::RefConst<JPH::Shape> PlacedShape();
     JPH::EMotionType JoltMotionType() const;
     bool ReducesManifolds() const;
+    bool HasTriangles() const;
 
     JPH::RefConst<JPH::Shape> m_shape; // the one PlacedShape last placed
     uint32_t m_shapeRevision = 0;

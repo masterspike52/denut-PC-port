@@ -1,7 +1,9 @@
 #include "render/surfaces.h"
 
 #include <algorithm>
+#include <cstring>
 #include <span>
+#include <type_traits>
 #include <vector>
 
 #include "render/formats.h"
@@ -135,6 +137,15 @@ void Surfaces::Grow(const Key& key, Surface& surface, uint32_t width, uint32_t h
 
 bool Surfaces::Bind(const TargetStates& targets, uint32_t writes, BoundTargets* bound)
 {
+    static_assert(std::has_unique_object_representations_v<SurfaceInfo>);
+    if (m_lastBind.set && m_lastBind.writes == writes &&
+        !std::memcmp(m_lastBind.targets.colors, targets.colors, sizeof(targets.colors)) &&
+        !std::memcmp(&m_lastBind.targets.depth, &targets.depth, sizeof(targets.depth)))
+    {
+        *bound = m_lastBind.bound;
+        return true;
+    }
+    m_lastBind.set = false;
     *bound = {};
     Surface* surfaces[kMaxTargets + 1] = {};
     const SurfaceInfo* infos[kMaxTargets + 1] = {};
@@ -183,11 +194,14 @@ bool Surfaces::Bind(const TargetStates& targets, uint32_t writes, BoundTargets* 
         if (writes & (1u << i))
             m_lastUses[key.base] = {key, false, {}};
     }
+    bound->isTiled = IsTiled(targets);
+    m_lastBind = {true, targets, writes, *bound};
     return true;
 }
 
 void Surfaces::SetFrameSize(const TargetStates& targets, uint32_t width, uint32_t height)
 {
+    m_lastBind.set = false;
     for (const SurfaceInfo* const info : {&targets.colors[0], &targets.depth})
     {
         Surface* const surface = Find(*info);
@@ -275,6 +289,7 @@ void Surfaces::ClearDepth(const SurfaceInfo& info, bool depth, bool stencil, flo
 
 void Surfaces::Clear(const ClearCommand& clear)
 {
+    m_lastBind.set = false;
     std::vector<Rect> rects;
     for (const D3DRect& rect : clear.rects)
         rects.push_back(Clip(rect, INT32_MAX, INT32_MAX));
@@ -413,6 +428,7 @@ void Surfaces::ResolveDepth(const ResolveCommand& resolve, const SurfaceInfo& in
 
 void Surfaces::Resolve(const ResolveCommand& resolve)
 {
+    m_lastBind.set = false;
     const uint32_t from = resolve.flags & kResolveSourceMask;
     const bool isDepth = from == kResolveDepthSource;
     const SurfaceInfo& info = isDepth ? resolve.targets.depth : resolve.targets.colors[from & 3];
@@ -504,6 +520,7 @@ void Surfaces::Show(TextureId texture, uint32_t width, uint32_t height, const ui
 
 void Surfaces::EndFrame(bool ages)
 {
+    m_lastBind.set = false;
     if (!ages || ++m_frame % kSweepFrames)
         return;
     std::erase_if(m_surfaces,

@@ -843,7 +843,7 @@ void* HavokExtendedMeshShape_Container(HavokReferencedObject* shape)
     return static_cast<HavokShape*>(shape);
 }
 
-// 0x8292D3E0. Jolt finds the edges between a mesh's triangles as it makes its shape.
+// 0x8292D3E0. Bodies with triangles have Jolt take the hits on the edges between them out as it finds them.
 void hkpExtendedMeshShape_computeWeldingInfo(HavokReferencedObject*, HavokReferencedObject*, int32_t) {}
 
 const HavokMeshMaterial* hkpExtendedMeshShape_getMeshMaterial(const void* shape, uint32_t key)

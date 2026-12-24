@@ -236,7 +236,7 @@ int32_t entityMindHuman_util_helper_82232A08(Entity* entity, PathEngineContext* 
             entityMindHuman_util_helper_823A7328(entity);
             return kActorGoalFailed;
         }
-        holder->walk->stepFailed = 1;
+        holder->walk->followsPath = 1;
     }
     if (!entityMindHuman_util_821E7E60(holder, setup, &at, 1.5f, context))
     {
@@ -261,7 +261,7 @@ int32_t entityMindHuman_util_helper_82232A08(Entity* entity, PathEngineContext* 
                 entityMindHuman_util_helper_823A7010(job, navigation, holder, context, entities, count, mask, move);
                 holder->walk->timeSinceStep = 0.0f;
             }
-            else if (!holder->walk->stepFailed && here.cell > -1)
+            else if (!holder->walk->followsPath && here.cell > -1)
             {
                 entityMindHuman_util_helper_823A7328(entity);
                 entityMindHuman_util_8236ED08(holder, &here);
@@ -270,7 +270,7 @@ int32_t entityMindHuman_util_helper_82232A08(Entity* entity, PathEngineContext* 
         else
         {
             if (!CanGoTo(holder, setup, &goal, context, mask, entities, count, count) ||
-                (holder->walk->path && !holder->walk->stepFailed))
+                (holder->walk->path && !holder->walk->followsPath))
             {
                 entityMindHuman_util_helper_823A7328(entity);
                 return kActorGoalFailed;
@@ -281,7 +281,7 @@ int32_t entityMindHuman_util_helper_82232A08(Entity* entity, PathEngineContext* 
                                                  mask, boundNear, 0, curve, noDirection, curveLength, curve1, curve2);
         }
     }
-    if (holder->walk->timeSinceStep > 0.0f || holder->walk->stepFailed)
+    if (holder->walk->timeSinceStep > 0.0f || holder->walk->followsPath)
         entityMindHuman_util_helper_823A7200(here.x, here.y, at.x, at.y, distance, slow, speed, pad);
     return kActorGoalRunning;
 }
@@ -573,7 +573,7 @@ int32_t entityMindHuman_shared_823A3890(Entity* entity, const Entity* other, flo
         else
             PathEngineContext_vf14(context, bounds);
     }
-    holder->walk->stepFailed = 0;
+    holder->walk->followsPath = 0;
     if (holder->walk->path)
         entityMindHuman_util_8236EB78(holder);
     const int32_t awayFrom[3] = {position.x, position.y, position.cell};
@@ -740,7 +740,7 @@ int32_t entityMindHuman_util_82274BA8(NavigationHolder* holder, const PathQueryB
     }
     if (item->kind == 2 && !static_cast<const PathStepQuery*>(item)->result)
     {
-        walk->stepFailed = 1;
+        walk->followsPath = 1;
         return 1;
     }
     return 0;
@@ -878,7 +878,7 @@ void entityMindHuman_util_helper_823A6DF8(WorldNavigation* job, Entity* entity, 
         }
     }
     entityMindHuman_util_82263F30(job, &item);
-    holder->walk->stepFailed = 0;
+    holder->walk->followsPath = 0;
 }
 
 // 0x823A7010
@@ -902,7 +902,7 @@ int32_t entityMindHuman_util_helper_823A70D0(const NavigationHolder* holder, con
     if (PathEnginePath_vf1(holder->walk->path) <= 1)
         return 0;
     const int32_t distanceSq = DistanceSq(*here, *at);
-    const bool near = holder->walk->stepFailed
+    const bool near = holder->walk->followsPath
                           ? distanceSq < Square(ToInt(offMesh * kUnits))
                           : static_cast<float>(std::sqrt(static_cast<double>(distanceSq))) * kMetres + step < reach;
     if (near)

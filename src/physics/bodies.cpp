@@ -579,6 +579,13 @@ bool RigidBody::ReducesManifolds() const
     return !IsList(collidable.shape);
 }
 
+// What slides over triangles must not catch on the edges between them, which Havok's welding sees to.
+bool RigidBody::HasTriangles() const
+{
+    const ExtendedMeshShape* const mesh = MeshOf(collidable.shape);
+    return mesh && !mesh->triangles.empty();
+}
+
 JPH::RefConst<JPH::Shape> RigidBody::PlacedShape()
 {
     if (!collidable.shape)
@@ -603,6 +610,7 @@ void RigidBody::CreateJoltBody(World* into, bool activate)
     settings.mAllowDynamicOrKinematic = true;
     settings.mAllowSleeping = !neverSleeps;
     settings.mUseManifoldReduction = ReducesManifolds();
+    settings.mEnhancedInternalEdgeRemoval = HasTriangles();
     settings.mFriction = friction;
     settings.mRestitution = restitution;
     settings.mOverrideMassProperties = JPH::EOverrideMassProperties::MassAndInertiaProvided;
@@ -728,6 +736,7 @@ void RigidBody::PushShape()
     m_pending &= ~kPendingShape;
     Interface().SetShape(jolt->GetID(), PlacedShape(), false, JPH::EActivation::DontActivate);
     jolt->SetUseManifoldReduction(ReducesManifolds());
+    jolt->SetEnhancedInternalEdgeRemoval(HasTriangles());
     world->BodyMoved(this);
 }
 

@@ -74,7 +74,8 @@ public:
     int32_t ZoneCount(int32_t cell) const { return static_cast<int32_t>(cellZones[cell].size()); }
     ZoneView Zone(int32_t cell, int32_t index) const;
     bool Blocked(const Place& place) const;
-    // Follows the segment and gives the cell it ends in, or kBlocked. Obstacles can be null.
+    // Follows the segment and gives the cell it ends in, or kBlocked. Obstacles can be null, and one the segment
+    // starts inside of isn't in its way.
     int32_t Free(int32_t cell, Point a, Point b, const std::vector<const Obstacle*>* obstacles, bool walls = true) const;
 
     const std::shared_ptr<const MeshData> mesh;

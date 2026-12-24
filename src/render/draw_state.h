@@ -14,8 +14,8 @@
 #include "render/resources.h"
 #include "render/shader_library.h"
 
-// Everything a draw, clear or resolve depends on, copied from a device when the game asks for it. A command buffer keeps
-// these to run later, so they hold no pointers to what the game can change or free but the resources' data.
+// Everything a draw, clear or resolve depends on, copied from a device when the game asks for it. They're carried out
+// later, so they hold no pointers to what the game can change or free but the resources' data.
 namespace render
 {
 constexpr uint32_t kFetchConstants = 32;
@@ -93,12 +93,13 @@ struct ConstantBlock
 };
 uint64_t NextConstantVersion();
 
-// What a command buffer keeps of the constants: only the groups that changed since its draw before, one after another
-// from the first. Running it puts them together again, on top of those of the device that runs it.
+// What a draw keeps of the constants: only the groups that changed since the one before, one after another from the
+// first. They're put together again when it's done, a command buffer's on top of those of the device that runs it.
 struct ConstantChanges
 {
     uint64_t changed;
     const float (*values)[4];
+    uint64_t version; // no others have the same
 };
 
 struct FetchConstant
@@ -159,8 +160,7 @@ struct ShaderState
 {
     const Program* program;
     const void* data; // ShaderReference::Data()
-    const ConstantBlock* constants;
-    const ConstantChanges* changes; // instead of the constants, in a command buffer
+    const ConstantChanges* changes; // null when it has no use for constants
     std::span<const TextureFetch> textures;
     std::span<const SamplerFetch> samplers;
 };
@@ -179,7 +179,16 @@ struct DrawState
     float viewport[6]; // x, y, width, height, minZ, maxZ
     D3DRect scissor;
     uint32_t tileMasks[2]; // two bits for each screen tile to draw in, or 0 for all; both have to let it
-    bool inTile;           // places are from the corner of the tile it's drawn in, not from the screen's
+    const float (*motion)[4]; // four rows, as D3DDevice_SetMotion gets them, or null for none
+};
+
+// What a command buffer leaves open, mostly from the device that runs it. Other draws have it filled in with their own.
+struct RunState
+{
+    const ConstantBlock* constants[2]; // the vertex and the pixel shader's
+    const TargetStates* targets;
+    uint32_t tileMask; // the first
+    bool inTile;       // places are from the corner of the tile it's drawn in, not from the screen's
 };
 
 enum class DrawKind : uint8_t
@@ -198,10 +207,17 @@ struct DrawParameters
     uint32_t count; // of vertices, indices or patches
 };
 
+struct KeptDraw;
+
 struct DrawCommand
 {
     DrawState state;
     DrawParameters parameters;
+
+    // When there are any, it's these that are drawn, in order. The state has what they share, down to the shadows.
+    const KeptDraw* models;
+    uint32_t modelCount;
+    bool modelsReadShadows;
 };
 
 struct ClearCommand

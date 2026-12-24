@@ -30,3 +30,4 @@ extern bool g_threadRegistryReady;      // 0x82E198D3
 
 void ThreadRegistry_Init();                       // 0x823ADCB8
 int32_t ThreadRegistry_GetSlot(uint32_t threadId); // 0x8220F350
+void ThreadRegistry_FreeOwnSlot(); // port-only: gives back the slot a short-lived thread took on its first lookup

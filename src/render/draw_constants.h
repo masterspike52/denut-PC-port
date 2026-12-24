@@ -22,8 +22,9 @@ struct VertexDrawConstants
     float pixelScale[2]; // 2 / the viewport's size
     float greatestPointSize;
     uint32_t vertexElements[kShaderElements][4]; // the first vertex's offset, and the stride
+    float motion[4][4]; // DrawState's; kept models have it in their place instead
 };
-static_assert(sizeof(VertexDrawConstants) == 480);
+static_assert(sizeof(VertexDrawConstants) == 544);
 
 struct PixelDrawConstants
 {

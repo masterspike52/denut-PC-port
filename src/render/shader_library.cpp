@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <unordered_map>
 
 #include "render/material.h"
 #include "render/shader_table.h"
@@ -140,10 +141,15 @@ std::vector<std::span<const uint8_t>> ModelPixelShaders(uint32_t* firstCount)
 ShaderId ShaderObjects::Get(const Program& program, bool tested)
 {
     const std::span<const uint8_t> code = tested ? program.tested : program.code;
-    const auto [place, added] = m_shaders.try_emplace(code.data(), ShaderId::None);
-    if (added)
-        place->second = m_backend.CreateShader(program.stage, code);
-    return place->second;
+    if (code.empty())
+        return ShaderId::None;
+    const auto key = reinterpret_cast<uintptr_t>(code.data());
+    if (const ShaderId* const found = m_shaders.Find(key))
+        return *found;
+    const std::lock_guard lock(m_sharing.mutex);
+    if (const ShaderId* const added = m_shaders.FindAdded(key))
+        return *added;
+    return m_shaders.Add(key, m_backend.CreateShader(program.stage, code));
 }
 
 ShaderId ShaderObjects::Get(std::string_view name)
@@ -155,15 +161,25 @@ LayoutId ShaderObjects::Layout(const std::vector<LayoutElement>& elements, Shade
 {
     if (elements.empty())
         return LayoutId::None;
-    std::vector<uint32_t> key;
+    thread_local LayoutKey key; // kept for its memory
+    key.first = shader;
+    key.second.clear();
     for (const LayoutElement& element : elements) // the shader says which semantics they are
     {
-        key.push_back(element.format);
-        key.push_back(element.stream << 16 | element.offset);
+        key.second.push_back(element.format);
+        key.second.push_back(element.stream << 16 | element.offset);
     }
-    const auto [place, added] = m_layouts.try_emplace({shader, std::move(key)}, LayoutId::None);
-    if (added)
-        place->second = m_backend.CreateLayout(elements, shader);
-    return place->second;
+    if (const LayoutId* const found = m_layouts.Find(key))
+        return *found;
+    const std::lock_guard lock(m_sharing.mutex);
+    if (const LayoutId* const added = m_layouts.FindAdded(key))
+        return *added;
+    return m_layouts.Add(key, m_backend.CreateLayout(elements, shader));
+}
+
+void ShaderObjects::EndSharing()
+{
+    m_shaders.EndSharing();
+    m_layouts.EndSharing();
 }
 } // namespace render

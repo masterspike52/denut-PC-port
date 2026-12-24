@@ -1,0 +1,41 @@
+#pragma once
+
+#include <cstdint>
+
+struct DrawContext;
+struct RenderGraphDrawItem;
+struct RenderGraphInstance;
+
+namespace render
+{
+struct DeviceImpl;
+struct KeptDraw;
+struct KeptModel;
+struct StreamState;
+} // namespace render
+
+struct KeptItem;
+
+// Draws the items of a render graph's pass as models that the graphics card keeps, which is most of them.
+class KeptPass
+{
+public:
+    KeptPass(DrawContext* context, const RenderGraphInstance* graph, int32_t pass);
+
+    // False, with nothing done, for an item that has to be drawn with all it needs instead.
+    bool Draw(const RenderGraphDrawItem& item);
+
+    static void ForgetPlaces(); // the context has other matrices now
+
+private:
+    render::KeptModel* Choose(KeptItem& item);
+    void AddMaterial(const KeptItem& item, render::KeptDraw* draw);
+
+    DrawContext* const m_context;
+    const RenderGraphInstance* const m_graph;
+    render::DeviceImpl* m_device = nullptr; // null when nothing can be kept
+    uint64_t m_frame = 0;
+    uint64_t m_samplers = 0; // the states that items don't set themselves
+    const render::StreamState* m_bones = nullptr;
+    bool m_isSame = false; // nothing was done with the device since the last kept draw
+};

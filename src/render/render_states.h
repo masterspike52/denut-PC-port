@@ -35,6 +35,6 @@ LevelRange LevelsOf(const FetchConstant& fetch, uint32_t firstLevel, uint32_t le
 // How the layers of a stack of pictures are read, as bits for its textureComponents value.
 uint32_t StackBits(const FetchConstant& fetch, const SamplerUse& use);
 
-// levels is how many the sampler sees from the binding's first on.
+// levels is how many the sampler sees from the binding's first on, or 0 for all, so that few samplers differ.
 SamplerState SamplerOf(const FetchConstant& fetch, const SamplerUse& use, bool volume, uint32_t levels);
 } // namespace render

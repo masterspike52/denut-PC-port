@@ -22,8 +22,9 @@ VertexOutput GlowAt(float3 position)
 
     VertexOutput output = (VertexOutput)0;
     Place(output, clip);
-    output.texcoord0.xy = ScreenCoordinates(clip) * clip.w;
-    output.texcoord1 = clip;
+    const float4 shown = ToPicture(clip);
+    output.texcoord0.xy = ScreenCoordinates(shown) * shown.w;
+    output.texcoord1 = shown;
     return output;
 }
 

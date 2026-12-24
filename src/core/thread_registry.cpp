@@ -65,3 +65,19 @@ int32_t ThreadRegistry_GetSlot(uint32_t threadId)
     RecursiveLock_Leave(&g_threadRegistry.lock);
     return slot;
 }
+
+void ThreadRegistry_FreeOwnSlot()
+{
+    const uint32_t threadId = platform::CurrentThreadId();
+    RecursiveLock_Enter(&g_threadRegistry.lock, 0, threadId + 1);
+    for (int32_t i = 6; i < kThreadSlotCount; ++i)
+    {
+        ThreadRecord& record = g_threadRegistry.records[i];
+        if (record.threadId != threadId)
+            continue;
+        record.handle = nullptr;
+        record.threadId = kNoThreadId;
+        break;
+    }
+    RecursiveLock_Leave(&g_threadRegistry.lock);
+}

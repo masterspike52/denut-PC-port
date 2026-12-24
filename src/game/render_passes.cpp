@@ -18,6 +18,7 @@
 #include "game/level_shapes.h"
 #include "game/model_instance.h"
 #include "game/multiplayer.h"
+#include "game/picture_motion.h"
 #include "game/post_process.h"
 #include "game/volume_clouds.h"
 #include "game/water_render.h"
@@ -839,6 +840,7 @@ void ShadowBallPass::Run()
     D3DDevice* const device = context->device;
     const Matrix44 projection = frame.projection;
     Group823A8798(commands, device, 0, 1);
+    PictureMotion_SetView(device, buffer, viewport);
     D3DDevice_SetViewport(device, &frame.viewport);
     Set2E6C(device, 1);
     device->depthStencil &= ~4u;
@@ -997,6 +999,7 @@ void DrawObjectGroup(RendererPass* pass, GameWorld* world, int32_t group, int32_
     if (fadePoint)
         context->fadePoint = buffer->players[viewport].point;
     Group823A8798(pass->commands, device, untiled, 1);
+    PictureMotion_SetView(device, buffer, viewport);
     D3DDevice_SetViewport(device, &frame.viewport);
     Set2E6C(device, 1);
     device->depthStencil &= ~4u;
@@ -1020,6 +1023,7 @@ void BloomObjectGroupPass::Run()
     const RenderFrameMessage message = PassMessage(context, 4, buffer, viewport);
     SetUpContext(context, buffer, viewport, view, projection);
     Group823A8798(commands, device, 1, 1);
+    PictureMotion_SetView(device, buffer, viewport);
     D3DDevice_SetViewport(device, &frame.viewport);
     Set2E6C(device, 0);
     device->depthStencil &= ~4u;
@@ -1369,6 +1373,7 @@ void WorldPatchesPass::Run()
     context->objectBitsSlot = viewport;
     Group8237CE80(this);
     Group823A8798(commands, device, 0, 1);
+    PictureMotion_SetView(device, buffer, viewport);
     Common_util_82373EB8(&frame.viewport, context, 4);
     D3DDevice_SetViewport(device, &frame.viewport);
     Set2E6C(device, 1);
@@ -1426,6 +1431,10 @@ void ViewItemsPass::Run()
     bool first = true;
     int32_t lastCell = 0;
     const RendererDrawItems* const items = drawItems;
+    EntryMotionSetter motions(device, buffer, items->drawList, viewport,
+                              viewSlice == 0   ? PictureProjection::FirstBiased
+                              : viewSlice == 1 ? PictureProjection::SecondBiased
+                                               : PictureProjection::Whole);
     for (int32_t i = 0; i < items->itemCounts[viewport]; ++i)
     {
         const RendererDrawItem& item = items->items[viewport][i];
@@ -1438,6 +1447,7 @@ void ViewItemsPass::Run()
             Group821DFFF0_8237ACC0(lights, context, 4, item.gridCell);
         lastCell = item.gridCell;
         Group822E5020_8237D080(this, entry);
+        motions.Set(entry);
         if (!(entry->flags[viewport] & 0x20) || !(entry->color[3] < 1.0f))
             Group821DFFF0_8237D1B8(entry, &message);
         Group822E5020_8237D268(this, entry);
@@ -1462,6 +1472,7 @@ void FirstObjectGroupPass::Run()
     const RenderFrameMessage entryMessage = PassMessage(context, 64, buffer, viewport);
     SetUpContext(context, buffer, viewport, view, projection);
     Group823A8798(commands, device, 0, 1);
+    PictureMotion_SetView(device, buffer, viewport);
     D3DDevice_SetViewport(device, &frame.viewport);
     Set2E6C(device, 1);
     device->depthStencil |= 4;
@@ -1477,6 +1488,7 @@ void FirstObjectGroupPass::Run()
         bool first = true;
         int32_t lastCell = 0;
         const RendererDrawItems* const items = drawItems;
+        EntryMotionSetter motions(device, buffer, items->drawList, viewport);
         for (int32_t i = 0; i < items->itemCounts[viewport]; ++i)
         {
             const RendererDrawItem& item = items->items[viewport][i];
@@ -1487,6 +1499,7 @@ void FirstObjectGroupPass::Run()
                 Group821DFFF0_8237ACC0(lights, context, 6, item.gridCell);
             lastCell = item.gridCell;
             Group822E5020_8237D080(this, entry);
+            motions.Set(entry);
             Group821DFFF0_8237D1B8(entry, &entryMessage);
             Group822E5020_8237D268(this, entry);
             first = false;
@@ -1529,10 +1542,10 @@ void Group822E5020(ModelInstance* model, const RenderFrameMessage* message, cons
     Common_util_822E4EE0(model, message, &matrix, 1, 0, -1);
 }
 
-// 0x8239FD90. Draws the world's skyModels for the viewport at the camera, or with staysAtOrigin at kSkyOrigin, which
-// the Xbox makes once from unset registers; marksStencil sets stencil bit 1 around the draw.
+// 0x8239FD90. Draws the world's skyModels at the camera, or with staysAtOrigin at kSkyOrigin, with stencil bit 1 for
+// marksStencil. Port only: buffer has the view's motion, or is null for a view without one.
 void Group822E5020_8239FD90(SkyModels* models, const RenderFrameMessage* message, int32_t viewport,
-                            D3DDevice* device, int32_t worker)
+                            D3DDevice* device, int32_t worker, const RendererFrameBuffer* buffer)
 {
     static const Vec4 kSkyOrigin = {0.0f, 0.0f, 0.0f, 0.0f}; // 0x82E2B730
     if (!models->models[0].model)
@@ -1549,6 +1562,10 @@ void Group822E5020_8239FD90(SkyModels* models, const RenderFrameMessage* message
         Vec4 camera{};
         if (g_currentCamera)
             camera = g_currentCamera->position;
+        if (buffer && entry.staysAtOrigin)
+            PictureMotion_SetView(device, buffer, viewport);
+        else if (buffer)
+            PictureMotion_SetAtEye(device, buffer, viewport);
         Group822E5020(model, message, entry.staysAtOrigin ? &kSkyOrigin : &camera, entry.angles, entry.scale);
         if (entry.marksStencil)
             Group822E5020_8249FF38(device, 1, worker);
@@ -1630,7 +1647,7 @@ void ReflectionPass::Run()
             if (item.isInView)
                 Group821DFFF0_8237D1B8(item.entry, &message);
         }
-        Group822E5020_8239FD90(buffer->world->skyModels, &message, viewport, device, worker);
+        Group822E5020_8239FD90(buffer->world->skyModels, &message, viewport, device, worker, nullptr);
     }
     Common_util_8225D188(device, 0);
     device->alphaTest &= ~8u;
@@ -1731,7 +1748,7 @@ void SkyModelsPass::Run()
     device->dirtyStates |= 0x20800;
     Group824A0190(device, worker);
     Group822E5020_8249FE70(device, 32, worker);
-    Group822E5020_8239FD90(buffer->world->skyModels, &message, viewport, device, worker);
+    Group822E5020_8239FD90(buffer->world->skyModels, &message, viewport, device, worker, buffer);
     Group822E5020_8249FF38(device, 32, worker);
     Group823A8910(commands, device);
 }
@@ -1824,6 +1841,7 @@ void BackToFrontItemsPass::Run()
     const RendererDrawItems* const items = drawItems;
     const int32_t last = items->itemCounts[viewport] - 1;
     int32_t lastCell = 0;
+    EntryMotionSetter motions(device, buffer, items->drawList, viewport);
     for (int32_t i = last; i >= 0; --i)
     {
         const RendererDrawItem& item = items->items[viewport][i];
@@ -1836,6 +1854,7 @@ void BackToFrontItemsPass::Run()
             Group821DFFF0_8237ACC0(lights, context, 4, item.gridCell);
         lastCell = item.gridCell;
         Group822E5020_8237D080(this, entry);
+        motions.Set(entry);
         if ((entry->flags[viewport] & 0x20) && g_isOnline)
             Group821DFFF0_8237D1B8(entry, &entryMessage);
         Group821DFFF0_8237D1B8(entry, &message);
@@ -1960,6 +1979,7 @@ void DrawItemSortPass::Run()
     }
     Array28_RadixSortU16Key(items->items[viewport], items->sortBuffers[viewport], items->itemCounts[viewport]);
     DataRef_helper_82378018(shadowBalls, items, buffer, viewport);
+    PictureMotion_NoteEntries(buffer, items->drawList, viewport);
 }
 } // namespace
 

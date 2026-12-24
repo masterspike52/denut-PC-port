@@ -369,8 +369,10 @@ int32_t ShapeData::Free(int32_t cell, Point a, Point b, const std::vector<const 
     {
         for (const Obstacle* const obstacle : *obstacles)
         {
+            // As in 0x82C88090, one it starts in lets it out: a walking agent is itself among its context's obstacles.
+            const ZoneView zone = obstacle->View();
             Span span;
-            if (obstacle->View().Crosses(a, b, span))
+            if (!zone.Contains(a) && zone.Crosses(a, b, span))
                 hits.push_back({obstacle, span});
         }
     }

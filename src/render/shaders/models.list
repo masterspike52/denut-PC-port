@@ -1,5 +1,6 @@
 # <stage> <file> <entry point> <what the installer finds the model shaders by that model.hlsl has no material for>
 vertex model_vertex.hlsl main -
+vertex model_vertex_kept.hlsl main -
 vertex model_vertex_character.hlsl main -
 vertex model_vertex_flag.hlsl main -
 vertex model_vertex_grass.hlsl main -

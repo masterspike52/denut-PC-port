@@ -18,6 +18,8 @@ public:
         m_left = platform::QueryFrequency() * milliseconds / 1000;
     }
 
+    bool IsLimited() const { return m_isLimited; }
+
     // While it's set, nothing is left out: the draw's results may be needed later.
     void SetRequired(bool isRequired) { m_isRequired = isRequired; }
 

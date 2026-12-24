@@ -1,0 +1,234 @@
+#include "render/kept_models.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <iterator>
+
+#include "platform/window.h"
+#include "render/formats.h"
+#include "render/render_states.h"
+
+namespace render
+{
+namespace
+{
+constexpr uint64_t kLookAges = 32; // a model in use has what it's made from looked at this often, so that none of it goes
+constexpr uint64_t kSweepAges = 60;
+constexpr uint64_t kUnusedAges = 600;
+constexpr uint64_t kCrowdedAges = 90; // the same while there are many
+constexpr size_t kCrowd = kMostModels / 4 * 3;
+
+// The registers of shaders/model.hlsl's cube and volume textures; flat ones start at 0.
+constexpr uint32_t kFirstMaterialCube = 16;
+constexpr uint32_t kFirstMaterialVolume = 32;
+
+std::atomic<bool> g_keepsModels{false};
+std::atomic<uint64_t> g_frame{0};
+
+const SamplerFetch* FindSampler(std::span<const SamplerFetch> samplers, uint32_t constant)
+{
+    const auto found = std::find_if(samplers.begin(), samplers.end(),
+                                    [&](const SamplerFetch& sampler) { return sampler.use.constant == constant; });
+    return found == samplers.end() ? nullptr : &*found;
+}
+} // namespace
+
+TextureUse TextureUseOf(const MaterialReadData& read, uint8_t n)
+{
+    const bool cube = read.kind == MaterialReadKind::Cube;
+    const bool volume = read.kind == MaterialReadKind::Volume;
+    const uint32_t first = cube ? kFirstMaterialCube : volume ? kFirstMaterialVolume : 0;
+    return {static_cast<uint8_t>(first + n), read.constant,
+            cube     ? ViewKind::Cube
+            : volume ? ViewKind::Array
+                     : ViewKind::Flat};
+}
+
+bool KeepsModels()
+{
+    return g_keepsModels.load(std::memory_order_relaxed);
+}
+
+void SetKeepsModels(bool backendCan)
+{
+    g_keepsModels = backendCan && !platform::HasArgument("-oldmodels");
+}
+
+uint64_t KeptFrame()
+{
+    return g_frame.load(std::memory_order_relaxed);
+}
+
+void CountKeptFrame()
+{
+    ++g_frame;
+}
+
+void AddTextures(TextureCache& cache, std::span<const TextureFetch> textures, std::span<const SamplerFetch> samplers,
+                 Stage stage, std::span<uint32_t> components, std::vector<TextureBinding>* textureBindings,
+                 std::vector<SamplerBinding>* samplerBindings)
+{
+    struct Seen
+    {
+        uint32_t levels; // from the binding's first on, or 0 for all
+        bool volume;
+    };
+    Seen seen[kFetchConstants] = {};
+    for (const TextureFetch& fetched : textures)
+    {
+        const TextureUse& use = fetched.use;
+        const D3DTexture& texture = fetched.texture;
+        TextureBinding binding{stage, use.view, use.slot, 0, TextureId::None};
+        if (const TextureCache::Image image = cache.Find(texture, use.view); image.texture != TextureId::None)
+        {
+            const uint32_t last = image.firstLevel + image.levels - 1;
+            LevelRange levels{image.firstLevel, last};
+            const SamplerFetch* const sampler = FindSampler(samplers, use.constant);
+            if (sampler)
+                levels = LevelsOf(sampler->fetch, image.firstLevel, image.levels);
+            binding.texture = image.texture;
+            binding.firstLevel = static_cast<uint8_t>(levels.first - image.firstLevel);
+            if (use.constant < kFetchConstants)
+                seen[use.constant] = {levels.last == last ? 0 : levels.last - levels.first + 1,
+                                      use.view == ViewKind::Volume};
+            if (fetched.place < components.size())
+                components[fetched.place] = PackComponents(texture.components[0], texture.components[1],
+                                                           texture.components[2], texture.components[3]);
+            if (fetched.place < components.size() && sampler && use.view == ViewKind::Array)
+                components[fetched.place] |= StackBits(sampler->fetch, sampler->use);
+        }
+        textureBindings->push_back(binding);
+    }
+    for (const auto& [use, fetch] : samplers)
+    {
+        const Seen used = use.constant < kFetchConstants ? seen[use.constant] : Seen{};
+        samplerBindings->push_back({stage, use.slot, SamplerOf(fetch, use, used.volume, used.levels)});
+    }
+}
+
+// It changes when something may have gone that models are made from, and every kLookAges, at another time for each model.
+uint32_t ModelObjects::StampFor(const KeptModel& model) const
+{
+    return static_cast<uint32_t>(1 + (m_age + model.turn) / kLookAges + m_textures.Drops() + m_geometry.Drops());
+}
+
+ModelId ModelObjects::Get(KeptModel& model)
+{
+    const uint32_t stamp = StampFor(model);
+    const uint64_t made = model.made.load(std::memory_order_acquire);
+    if (made >> 32 != stamp)
+        return Look(model, stamp);
+    for (uint32_t i = 0; model.hasLive && i < model.readCount; ++i) // which brings them up to date
+        m_textures.Find(model.textures[i].texture, model.textures[i].use.view);
+    return static_cast<ModelId>(static_cast<uint32_t>(made));
+}
+
+ModelId ModelObjects::Look(KeptModel& model, uint32_t stamp)
+{
+    thread_local std::vector<TextureBinding> textures; // kept for their memory
+    thread_local std::vector<SamplerBinding> samplers;
+    textures.clear();
+    samplers.clear();
+    uint32_t components[kMaterialReads] = {};
+    AddTextures(m_textures, std::span(model.textures, model.readCount), std::span(model.samplers, model.readCount),
+                Stage::Pixel, components, &textures, &samplers);
+    const BufferId buffers[2] = {
+        m_geometry.Keep({model.vertices.data, model.vertices.size, model.vertices.revision}),
+        m_geometry.Keep({model.indices.data, model.indices.size, model.indices.revision})};
+    if (buffers[0] == BufferId::None || buffers[1] == BufferId::None)
+        return ModelId::None;
+    ShaderId pixel[2] = {};
+    if (model.pixel)
+    {
+        pixel[0] = m_shaders.Get(*model.pixel);
+        pixel[1] = m_shaders.Get(*model.pixel, true);
+        if (pixel[0] == ShaderId::None || pixel[1] == ShaderId::None)
+            return ModelId::None;
+    }
+
+    const std::lock_guard lock(m_sharing.mutex);
+    const uint64_t before = model.made.load(std::memory_order_relaxed);
+    auto id = static_cast<ModelId>(static_cast<uint32_t>(before));
+    if (before >> 32 == stamp) // another thread was faster
+        return id;
+    bool isSame = id != ModelId::None && std::equal(std::begin(buffers), std::end(buffers), model.madeBuffers);
+    for (uint32_t i = 0; isSame && i < model.readCount; ++i)
+        isSame = textures[i].texture == model.madeTextures[i];
+    if (!isSame)
+    {
+        if (id != ModelId::None)
+            m_backend.DestroyModel(id);
+        else if (m_all.size() >= kMostModels)
+            return ModelId::None;
+        std::copy(std::begin(buffers), std::end(buffers), model.madeBuffers);
+        for (uint32_t i = 0; i < model.readCount; ++i)
+            model.madeTextures[i] = textures[i].texture;
+        std::copy(std::begin(components), std::end(components), model.components);
+        id = Make(model, textures, samplers, pixel);
+    }
+    if (id != ModelId::None && !model.isListed)
+    {
+        model.isListed = true;
+        model.turn = m_turns++ % kLookAges;
+        stamp = StampFor(model);
+        m_all.push_back(&model);
+    }
+    model.lookedAt = m_age;
+    // What's left out now to save time is looked for again with the next draw.
+    const uint64_t valid = m_allowance.IsLimited() || id == ModelId::None ? 0 : stamp;
+    model.made.store(valid << 32 | static_cast<uint32_t>(id), std::memory_order_release);
+    return id;
+}
+
+ModelId ModelObjects::Make(const KeptModel& model, std::span<const TextureBinding> textures,
+                           std::span<const SamplerBinding> samplers, const ShaderId (&pixel)[2])
+{
+    ModelDesc desc{};
+    desc.vertices = {model.madeBuffers[0], 0, model.vertices.size};
+    desc.indices = {model.madeBuffers[1], 0, model.indices.size};
+    desc.indexSize = model.indices.indexSize;
+    std::copy(std::begin(pixel), std::end(pixel), desc.pixel);
+    desc.vertexConstants = std::as_bytes(std::span(&model.vertexData, 1));
+    desc.pixelConstants = std::as_bytes(std::span(&model.material, 1)).first(model.materialBytes);
+    desc.textures = textures;
+    desc.samplers = samplers;
+    return m_backend.CreateModel(desc);
+}
+
+void ModelObjects::Destroy(KeptModel& model)
+{
+    m_backend.DestroyModel(static_cast<ModelId>(static_cast<uint32_t>(model.made.exchange(0))));
+    model.isListed = false;
+}
+
+void ModelObjects::Drop(std::span<KeptModel* const> models)
+{
+    bool wasListed = false;
+    for (KeptModel* const model : models)
+    {
+        if (!model->isListed)
+            continue;
+        Destroy(*model);
+        wasListed = true;
+    }
+    if (wasListed)
+        std::erase_if(m_all, [](const KeptModel* model) { return !model->isListed; });
+    for (const KeptModel* const model : models)
+        delete model;
+}
+
+void ModelObjects::EndFrame(bool ages)
+{
+    if (!ages || ++m_age % kSweepAges)
+        return;
+    const uint64_t most = m_all.size() > kCrowd ? kCrowdedAges : kUnusedAges;
+    std::erase_if(m_all,
+                  [&](KeptModel* model)
+                  {
+                      if (m_age - model->lookedAt < most)
+                          return false;
+                      Destroy(*model);
+                      return true;
+                  });
+}
+} // namespace render

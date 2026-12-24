@@ -6118,7 +6118,7 @@ void EntityGenerateEffect::vf2(const RenderFrameMessage* message, int32_t slot)
     isTextureDrawn = SelectEffect_util(values.drawnModels, values.drawnModelCount, &values.frameCentre, message, entityTexture, 0, 0, nullptr, 0);
 }
 
-// 0x82306848. "texturewithoffset" and "modulatetextureconstantdiffuse", alpha blended without depth writes.
+// 0x82306848. "texturewithoffset" and "modulatetextureconstantdiffuse", alpha blended with depth writes.
 void EntityGenerateEffect::vf3(const RenderFrameMessage* message)
 {
     DrawContext* const context = message->drawContext;
@@ -6644,7 +6644,7 @@ void EntityBreakUpEffect::vf2(const RenderFrameMessage* message, int32_t)
     flags &= ~4u;
 }
 
-// 0x82302DE8. "texturewithoffset" and "texture", alpha blended at 0x40 without depth writes.
+// 0x82302DE8. "texturewithoffset" and "texture", alpha blended with depth writes, its alpha written as 0x40.
 void EntityBreakUpEffect::vf3(const RenderFrameMessage* message)
 {
     DrawContext* const context = message->drawContext;

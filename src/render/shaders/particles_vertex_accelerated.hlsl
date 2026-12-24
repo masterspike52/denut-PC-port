@@ -93,7 +93,7 @@ SpriteOutput Perturbation(AcceleratedInput input)
     if (!particle.isDead)
     {
         output = PlaceSprite(particle.world, particle.size);
-        const float4 position = mul(Rows4(kScreenRow), float4(particle.world, 1.0));
+        const float4 position = ToPicture(mul(Rows4(kScreenRow), float4(particle.world, 1.0)));
         output.vertex.texcoord0.xyz = 1.0;
         output.vertex.texcoord0.w = lerp(input.velocityAndAlpha.w, input.accelerationAndAlpha.w, particle.used);
         output.vertex.texcoord1.xy = position.xy / position.w;

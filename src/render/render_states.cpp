@@ -203,7 +203,7 @@ SamplerState SamplerOf(const FetchConstant& fetch, const SamplerUse& use, bool v
         sampler.address[i] = kAddressModes[Bits(fetch.words[0], 10 + 3 * i, 3)];
     const uint32_t border = fetch.words[5];
     sampler.border = border & 3 ? 2 : border & 4 ? 1 : 0;
-    sampler.maxLevel = mip == kBaseMipFilter ? 0 : static_cast<uint8_t>(levels ? levels - 1 : 0);
+    sampler.maxLevel = mip == kBaseMipFilter ? 0 : static_cast<uint8_t>(levels ? levels - 1 : UINT8_MAX);
     const auto bias = static_cast<int32_t>(fetch.words[4] << 10) >> 22; // ten signed bits from bit 12 on
     sampler.bias = static_cast<float>(bias) / 32.0f;
     return sampler;

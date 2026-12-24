@@ -161,6 +161,9 @@ uint32_t TextureComponents(uint32_t d3dFormat)
         components[i] = (d3dFormat >> (18 + 3 * i)) & 7;
         if (swizzled && components[i] < kComponentZero)
             components[i] = kSwapped[components[i]];
+        // The Xbox reads the depth in all four, and the game's shaders use the first, the third and the last.
+        if (IsDepthFormat(d3dFormat) && components[i] < kComponentZero)
+            components[i] = 0;
     }
     return PackComponents(components[0], components[1], components[2], components[3]);
 }

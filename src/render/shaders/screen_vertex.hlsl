@@ -87,7 +87,8 @@ VertexOutput ScreenColourExport(PointInput input, uint id : SV_VertexID)
 
     float2 size;
     scene.GetDimensions(size.x, size.y);
-    const float2 coordinates = saturate(CoordinatesOf(clip.xy / clip.w)) + 0.5 / size;
+    const float4 shown = ToPicture(clip);
+    const float2 coordinates = saturate(CoordinatesOf(shown.xy / shown.w)) + 0.5 / size;
     const float3 colour = Arranged(scene.SampleLevel(sceneSampler_linear, coordinates, 0.0), 0).xyz;
     Export(memory196, c[196], id + baseVertex, float4(colour, 1.0));
     return output;

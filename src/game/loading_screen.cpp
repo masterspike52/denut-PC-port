@@ -66,7 +66,10 @@ void LoadingScreen_RunBeside(const std::function<void()>& work)
         work();
         return;
     }
-    const std::future<void> done = std::async(std::launch::async, work);
+    const std::future<void> done = std::async(std::launch::async, [&work] {
+        work();
+        ThreadRegistry_FreeOwnSlot();
+    });
     while (done.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready)
         LoadingScreen_KeepAlive();
 }

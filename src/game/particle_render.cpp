@@ -548,7 +548,7 @@ void ParticleEmitter_RenderDualTextureSprites(ParticleEmitter* emitter, bool dua
 }
 
 // 0x823295C0. Pixel constants 1 to 5: the light's direction in view space, its colour, the ambient, a half vector
-// and the emitter's colour. Trap: the Xbox flips the camera's forward through an uninitialised register; zero here.
+// between the flipped camera forward and the light, and the emitter's colour.
 void Game_shared_helper_823295C0(const ParticleEmitter* emitter, D3DDevice* device, const Matrix44* view)
 {
     const Matrix44& m = *view;
@@ -572,8 +572,8 @@ void Game_shared_helper_823295C0(const ParticleEmitter* emitter, D3DDevice* devi
         device->dirtyPixelConstants |= 1ull << 63;
     }
 
-    const Vec4 half = Vec3_Normalize(Vec4{g_cameraForward.x - direction.x, g_cameraForward.y - direction.y,
-                                          g_cameraForward.z - direction.z, g_cameraForward.w - direction.w});
+    const Vec4 half = Vec3_Normalize(Vec4{-g_cameraForward.x - direction.x, -g_cameraForward.y - direction.y,
+                                          -g_cameraForward.z - direction.z, -g_cameraForward.w - direction.w});
     device->pixelConstant4[0] = half.x;
     device->pixelConstant4[1] = half.y;
     device->pixelConstant4[2] = half.z;

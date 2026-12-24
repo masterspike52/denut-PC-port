@@ -113,15 +113,16 @@ JPH::ValidateResult World::OnContactValidate(const JPH::Body& body1, const JPH::
         return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
 
     const auto collide = [this](uint32_t x, uint32_t y) { return physics::Collide(filter, x, y); };
-    const auto isOff = [&collide](const RigidBody* own, const JPH::SubShapeID& id, const RigidBody* other) {
-        if (!own->collidable.shape->IsContainer())
-            return false;
-        const ShapePath path(own->collidable.shape, id, own->IsDynamic());
-        return !path.IsEnabled() || !path.Collides(other->collidable.filterInfo, collide);
-    };
-    if (isOff(a, result.mSubShapeID1, b) || isOff(b, result.mSubShapeID2, a))
-        return JPH::ValidateResult::RejectContact;
-    return JPH::ValidateResult::AcceptContact;
+    const ShapePath pathA(shapeA, result.mSubShapeID1, a->IsDynamic());
+    const ShapePath pathB(shapeB, result.mSubShapeID2, b->IsDynamic());
+    // Two containers' children go by each other's filter info (0x82344570), a lone one's by the other root's.
+    const bool both = pathA.count > 1 && pathB.count > 1;
+    const int32_t from = both ? 2 : 1;
+    const bool accepts = pathA.IsEnabled() && pathB.IsEnabled() &&
+                         (!both || collide(pathA.FilterInfo(1), pathB.FilterInfo(1))) &&
+                         pathA.Collides(b->collidable.filterInfo, collide, from) &&
+                         pathB.Collides(a->collidable.filterInfo, collide, from);
+    return accepts ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::RejectContact;
 }
 
 void World::OnContactAdded(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold,

@@ -1,8 +1,11 @@
 #include "render/texture_cache.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
+#include <iterator>
 #include <set>
+#include <utility>
 
 #include "render/formats.h"
 #include "render/texture_memory.h"
@@ -107,23 +110,43 @@ TextureCache::MemoryImage* TextureCache::FindMemoryImage(const D3DTexture& textu
 {
     if (!texture.data || !texture.format || !texture.width || !texture.height || !texture.levels)
         return nullptr;
-    MemoryImage& image = m_images[KeyOf(texture, line)];
-    image.frame = m_frame;
-    if (image.texture == TextureId::None)
+    // Nearly every draw of a pass reads the same few, such as the shadows, so each thread keeps those of its run.
+    struct Recent
     {
-        FormatInfo format = {};
-        if (!GetFormatInfo(texture.d3dFormat, &format))
-            return nullptr;
-        image.header = texture;
-        image.desc = DescOf(texture, line, 0, texture.levels, format.blockWidth);
-        image.desc.target = image.desc.kind == TextureKind::Flat && format.blockWidth == 1 &&
-                            m_backend.CanDrawTo(image.desc.format); // not every GPU can to the font's B4G4R4A4
-        if (!m_allowance.Use([&] { image.texture = m_backend.CreateTexture(image.desc); }))
-            return nullptr;
-        image.stamps.assign(size_t{SliceCount(image.desc)} * image.desc.levels, 0);
-        image.checked = 0;
+        uint64_t run = 0;
+        Key key{};
+        MemoryImage* image = nullptr;
+    };
+    thread_local Recent recents[8];
+
+    const Key key = KeyOf(texture, line);
+    Recent& recent = recents[(key.address >> 12) % std::size(recents)];
+    if (m_sharing.isOn && recent.run == m_sharing.run && recent.key == key)
+        return recent.image;
+    if (MemoryImage* const found = m_images.Find(key))
+    {
+        Touch(found->frame, m_frame);
+        if (m_sharing.isOn)
+            recent = {m_sharing.run, key, found};
+        return found;
     }
-    return image.texture == TextureId::None ? nullptr : &image;
+    const std::lock_guard lock(m_sharing.mutex);
+    if (MemoryImage* const added = m_images.FindAdded(key))
+        return added;
+    FormatInfo format = {};
+    if (!GetFormatInfo(texture.d3dFormat, &format))
+        return nullptr;
+    MemoryImage image;
+    image.header = texture;
+    image.desc = DescOf(texture, line, 0, texture.levels, format.blockWidth);
+    image.desc.target = image.desc.kind == TextureKind::Flat && format.blockWidth == 1 &&
+                        m_backend.CanDrawTo(image.desc.format); // not every GPU can to the font's B4G4R4A4
+    if (!m_allowance.Use([&] { image.texture = m_backend.CreateTexture(image.desc); }) ||
+        image.texture == TextureId::None)
+        return nullptr;
+    image.stamps.assign(size_t{SliceCount(image.desc)} * image.desc.levels, 0);
+    image.frame = m_frame;
+    return &m_images.Add(key, std::move(image));
 }
 
 // Blocks past the level's own, which rounding its first level up makes, repeat the last ones.
@@ -175,12 +198,14 @@ void TextureCache::Update(MemoryImage& image, uint32_t slice, uint32_t level)
 
     const uint32_t width = LevelEdge(image.desc.width, level);
     const uint32_t height = LevelEdge(image.desc.height, level);
+    bool sameLayout = region.inMemory || region.sources.empty();
     for (const Source& source : region.sources)
     {
-        const auto found = m_images.find(source.key);
-        if (found == m_images.end())
+        const MemoryImage* const found = m_images.Find(source.key);
+        if (!found)
             continue;
-        const TextureDesc& from = found->second.desc;
+        const TextureDesc& from = found->desc;
+        sameLayout |= source.key.pitch == image.header.pitch && source.level == level;
         if (from.format != image.desc.format || from.kind == TextureKind::Volume ||
             image.desc.kind == TextureKind::Volume || LevelEdge(from.width, source.level) != width ||
             LevelEdge(from.height, source.level) != height)
@@ -188,10 +213,12 @@ void TextureCache::Update(MemoryImage& image, uint32_t slice, uint32_t level)
         if ((from.kind == TextureKind::Line) != (image.desc.kind == TextureKind::Line))
             continue;
         const Rect whole{0, 0, static_cast<int32_t>(width), static_cast<int32_t>(height)};
-        m_backend.CopyTexture(image.texture, slice, level, 0, 0, found->second.texture, source.slice, source.level,
-                              whole);
+        m_backend.CopyTexture(image.texture, slice, level, 0, 0, found->texture, source.slice, source.level, whole);
         return;
     }
+    // Scratch memory that something else was drawn to since: this image isn't read before it's drawn anew.
+    if (!sameLayout)
+        return;
     Fetch(region, false);
     Upload(image.header, image.desc, image.texture, slice, level, level);
 }
@@ -228,25 +255,33 @@ TextureCache::Image TextureCache::Find(const D3DTexture& texture, ViewKind view)
         if (!texture.revision)
             return {};
         const uint64_t key = uint64_t{texture.revision} << 1 | (line ? 1 : 0);
-        auto found = m_assets.find(key);
-        if (found == m_assets.end() &&
-            !m_allowance.Use([&] { found = m_assets.insert({key, {MakeAssetImage(texture, line), m_frame}}).first; }))
+        if (AssetImage* const found = m_assets.Find(key))
+        {
+            Touch(found->frame, m_frame);
+            return found->image;
+        }
+        const std::lock_guard lock(m_sharing.mutex);
+        const AssetImage* added = m_assets.FindAdded(key);
+        if (!added &&
+            !m_allowance.Use([&] { added = &m_assets.Add(key, {MakeAssetImage(texture, line), m_frame}); }))
             return {};
-        found->second.frame = m_frame;
-        return found->second.image;
+        return added->image;
     }
 
     MemoryImage* const image = FindMemoryImage(texture, line);
     if (!image)
         return {};
-    if (image->checked != m_changes)
+    const std::atomic_ref<uint64_t> checked(image->checked);
+    if (checked.load(std::memory_order_acquire) != m_changes)
     {
-        for (uint32_t slice = 0; slice < SliceCount(image->desc); ++slice)
+        const std::lock_guard lock(m_sharing.mutex);
+        const bool isLate = checked.load(std::memory_order_relaxed) != m_changes;
+        for (uint32_t slice = 0; isLate && slice < SliceCount(image->desc); ++slice)
         {
             for (uint32_t level = 0; level < image->desc.levels; ++level)
                 Update(*image, slice, level);
         }
-        image->checked = m_changes;
+        checked.store(m_changes, std::memory_order_release);
     }
     return {image->texture, 0, image->desc.levels};
 }
@@ -282,10 +317,10 @@ void TextureCache::Drawn(std::span<const D3DTexture> textures, uint32_t slice, u
     for (const D3DTexture& texture : textures)
     {
         const Key key = KeyOf(texture, false);
-        const auto found = m_images.find(key);
-        if (found == m_images.end())
+        MemoryImage* const found = m_images.Find(key);
+        if (!found)
             continue;
-        MemoryImage& image = found->second;
+        MemoryImage& image = *found;
         const uint32_t stampSlice = image.desc.kind == TextureKind::Volume ? 0 : slice;
         image.stamps[size_t{stampSlice} * image.desc.levels + level] = region.stamp;
         region.sources.push_back({key, slice, level});
@@ -297,7 +332,7 @@ void TextureCache::Drawn(std::span<const D3DTexture> textures, uint32_t slice, u
         Fetch(region, true);
     if (region.reads.size() < kMostReads)
     {
-        const ReadId read = m_backend.BeginReadTexture(m_images[region.sources.front().key].texture);
+        const ReadId read = m_backend.BeginReadTexture(m_images.Find(region.sources.front().key)->texture);
         if (read != ReadId::None)
             region.reads.push_back(read);
     }
@@ -325,9 +360,9 @@ void TextureCache::Fetch(Region& region, bool recent)
     if (region.inMemory || region.sources.empty())
         return;
     const Source& source = region.sources.front();
-    const auto found = m_images.find(source.key);
+    const MemoryImage* const found = m_images.Find(source.key);
     TextureLevel layout = {};
-    if (found == m_images.end() || !GetTextureLevel(found->second.header, source.slice, source.level, &layout))
+    if (!found || !GetTextureLevel(found->header, source.slice, source.level, &layout))
         return;
     if (recent)
     {
@@ -345,7 +380,7 @@ void TextureCache::Fetch(Region& region, bool recent)
     }
     DropReads(region);
     region.inMemory =
-        m_backend.ReadTexture(found->second.texture, source.slice, source.level, layout.data, layout.rowPitch);
+        m_backend.ReadTexture(found->texture, source.slice, source.level, layout.data, layout.rowPitch);
 }
 
 void TextureCache::ReadBack(const D3DTexture& texture, uint32_t slice, uint32_t level, bool recent)
@@ -371,18 +406,25 @@ void TextureCache::Forget(uint32_t address, uint32_t size)
     }
 }
 
+void TextureCache::EndSharing()
+{
+    m_images.EndSharing();
+    m_assets.EndSharing();
+}
+
 void TextureCache::EndFrame(bool ages)
 {
     if (!ages || ++m_frame % kSweepFrames)
         return;
-    std::erase_if(m_assets,
-                  [&](const auto& entry)
-                  {
-                      if (m_frame - entry.second.frame < kAssetFrames)
-                          return false;
-                      m_backend.DestroyTexture(entry.second.image.texture);
-                      return true;
-                  });
+    m_assets.All().EraseIf(
+        [&](const auto& entry)
+        {
+            if (m_frame - entry.second.frame < kAssetFrames)
+                return false;
+            m_backend.DestroyTexture(entry.second.image.texture);
+            ++m_drops;
+            return true;
+        });
     std::set<Key> needed;
     for (const auto& [address, region] : m_regions)
     {
@@ -391,12 +433,13 @@ void TextureCache::EndFrame(bool ages)
         for (const Source& source : region.sources)
             needed.insert(source.key);
     }
-    std::erase_if(m_images,
+    std::erase_if(m_images.All(),
                   [&](const auto& entry)
                   {
                       if (m_frame - entry.second.frame < kMemoryFrames || needed.contains(entry.first))
                           return false;
                       m_backend.DestroyTexture(entry.second.texture);
+                      ++m_drops;
                       return true;
                   });
 }

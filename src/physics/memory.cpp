@@ -5,7 +5,6 @@
 #include <set>
 
 #include "core/memory.h"
-#include "game/havok_block_pool.h"
 #include "libraries/havok.h"
 #include "physics/jolt.h"
 
@@ -178,15 +177,15 @@ HavokError* g_havokError = &g_errorReporter;
 
 void* physics::Allocate(std::size_t size)
 {
-    void* const block = HavokSystem_Alloc(static_cast<uint32_t>(std::max<std::size_t>(size, 1)), kAlignment);
-    // A pool bin that has run out gives nothing.
-    return block ? block : Mem_AllocAligned(static_cast<uint32_t>(size), kAlignment);
+    // Not from g_havokBlockPool, which goes with its level: an asset's shapes are small objects of their own here,
+    // and the asset may stay loaded after it.
+    return Mem_AllocAligned(static_cast<uint32_t>(std::max<std::size_t>(size, 1)), kAlignment);
 }
 
 void physics::Free(void* block)
 {
     if (block)
-        HavokSystem_Free(block);
+        Mem_Free(block);
 }
 
 // 0x82920960

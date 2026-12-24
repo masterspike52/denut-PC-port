@@ -8,6 +8,7 @@
 #include "core/frame_timer.h"
 #include "core/memory.h"
 #include "core/thread_registry.h"
+#include "core/vector_constants.h"
 #include "game/entity.h"
 #include "game/level_script.h"
 #include "game/level_shapes.h"
@@ -722,10 +723,10 @@ int32_t ScriptCondition_Test18(void*, ScriptCondition* condition)
     return MetResult(condition);
 }
 
-// 0x82537C48. The Xbox dots with v72, which nothing on this path sets; zero here, so it is never met.
+// 0x82537C48. Whether vehicle firstArg, or any vehicle when it's 0, stands upright: its up axis is near the world's.
 int32_t ScriptCondition_Test19(void* world, ScriptCondition* condition)
 {
-    constexpr Vec4 kUnsetV72{};
+    constexpr Vec4 kUp{kVecUnitY.x, kVecUnitY.y, kVecUnitY.z, kVecUnitY.w}; // v72
     const WorldLevel* level = World(world)->level;
     const int32_t id = condition->firstArg.i;
     for (Entity* const* it = InlineArray_Begin<Entity*>(level->vehicles); it < InlineArray_End<Entity*>(level->vehicles);
@@ -736,7 +737,7 @@ int32_t ScriptCondition_Test19(void* world, ScriptCondition* condition)
             continue;
         Vec4 v;
         Common_util_82257258(entity, &v);
-        if (Dot3(v, kUnsetV72) >= kTest19Threshold)
+        if (Dot3(v, kUp) >= kTest19Threshold)
             return 1;
     }
     return 0;

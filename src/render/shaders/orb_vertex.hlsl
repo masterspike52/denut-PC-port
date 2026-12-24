@@ -15,6 +15,6 @@ VertexOutput Orb(ScreenInput input)
     VertexOutput output = (VertexOutput)0;
     Place(output, clip);
     output.texcoord0.xy = input.position * float2(1.0, -1.0);
-    output.texcoord0.zw = ScreenCoordinates(clip);
+    output.texcoord0.zw = ScreenCoordinates(ToPicture(clip));
     return output;
 }
