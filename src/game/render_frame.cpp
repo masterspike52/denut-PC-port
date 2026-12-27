@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <new>
+#include <vector>
 
 #include "core/array.h"
 #include "core/game_callbacks.h"
@@ -23,7 +24,9 @@
 #include "game/game_hooks.h"
 #include "game/game_mode.h"
 #include "game/global_shaders.h"
+#include "game/graphics_quality.h"
 #include "game/loading_screen.h"
+#include "game/occlusion.h"
 #include "game/particle_render.h"
 #include "game/picture_motion.h"
 #include "game/post_process.h"
@@ -150,6 +153,8 @@ WorldRenderer* WorldRenderer_Init(WorldRenderer* renderer, GameWorld* world)
     renderer->filledBuffer = -1;
     renderer->holdsDevices = 1;
     renderer->drawnBuffer = -1;
+    for (Occlusion*& occlusion : renderer->occlusion)
+        occlusion = new Occlusion;
 
     constexpr uint32_t kQueues[2] = {2, 3};
     for (int i = 0; i < 2; ++i)
@@ -313,6 +318,8 @@ void WorldRenderer_Destroy(WorldRenderer* renderer)
         RenderTargetsUser_Destroy(targets);
         Mem_Free(targets);
     }
+    for (Occlusion* const occlusion : renderer->occlusion)
+        delete occlusion;
     for (RenderSpatial* spatial : renderer->spatials)
     {
         if (!spatial)
@@ -485,12 +492,52 @@ void StartViewportTasks(WorldRenderer* renderer)
             Game_util_8226DF08(renderer, viewport);
     }
 }
+
+// Port only: draws a frame that isn't shown, once wait has passed and the loading screen is ahead. Returns how long to
+// wait before the next one, which draws what this one had to leave out, or 0 when that was nothing.
+uint32_t DrawHiddenFrame(uint32_t wait, bool isFirst)
+{
+    constexpr uint32_t kFirstTakesMs = 1000; // or so, as it makes most of what the world needs
+    constexpr uint32_t kOthersTakeMs = 34;
+    constexpr uint32_t kCopyIntervalMs = 8; // for the GPU to draw the loading screen in
+    constexpr uint32_t kRetryIntervalMs = 12;
+    constexpr uint32_t kLongestExtraMs = 100;
+    constexpr uint32_t kCopyTimeMs = 8;
+
+    // The loading screen's pictures can't be drawn while the world is.
+    const uint32_t start = platform::TickCount();
+    const uint32_t takes = isFirst ? kFirstTakesMs : kOthersTakeMs;
+    uint32_t waited = 0;
+    while ((waited < wait || !LoadingScreen_HasTime(takes)) && waited < wait + kLongestExtraMs)
+    {
+        platform::SleepThread(1);
+        LoadingScreen_KeepAlive();
+        waited = platform::TickCount() - start;
+    }
+    render::TakeDrawsLeftOut();
+
+    // An asset loaded by the frame would otherwise draw the loading screen in the middle of it.
+    ++g_keepAliveBlockCount;
+    g_isPreparingWorld = true;
+    render::BeginHidden(kCopyTimeMs);
+    Game_RenderFrame();
+    const bool areCopiesLeft = render::EndHidden() != 0;
+    g_isPreparingWorld = false;
+    --g_keepAliveBlockCount;
+    if (areCopiesLeft)
+        return kCopyIntervalMs;
+    return render::TakeDrawsLeftOut() ? kRetryIntervalMs : 0; // pipelines take the other threads a while
+}
 } // namespace
 
 // 0x821F1460
 void Game_RenderFrame()
 {
-    if ((LoadingScreen_ShouldPump() && !g_isPreparingWorld) || !g_loadingScreenReady)
+    const bool isLoading = LoadingScreen_ShouldPump();
+    render::SetLoads(isLoading);
+    if (isLoading && !g_isPreparingWorld && Transitions_CoversPlay())
+        DrawHiddenFrame(0, true);
+    if ((isLoading && !g_isPreparingWorld) || !g_loadingScreenReady)
         return;
 
     GameWorld* world = CurrentWorld();
@@ -542,47 +589,32 @@ void Game_RenderFrame()
     Game_RenderFrame_helper();
     Display_PresentFrame();
     Render_ResetDeviceState();
-    if (hasPictures)
-        PictureMotion_WaitForNextUpdate();
+    if (!g_isPreparingWorld)
+        PictureMotion_WaitForNextUpdate(hasPictures);
 }
 
 void Game_PrepareWorld()
 {
-    constexpr uint32_t kCopyIntervalMs = 60; // of two of the loading screen's frames, which the GPU needs too
-    constexpr uint32_t kRetryIntervalMs = 250;
-    constexpr uint32_t kLongestExtraMs = 100;
-    constexpr uint32_t kCopyTimeMs = 8;
-    if (!CurrentWorld() || !g_loadingScreenReady)
+    if (!g_loadingScreenReady)
+        return;
+
+    // A load can be over before the wall is in; let go then, it would show both places through its gaps.
+    while (g_transitionIsLoading && g_transitionModel && !g_transitionCameIn)
+    {
+        platform::SleepThread(1);
+        LoadingScreen_KeepAlive();
+    }
+    if (!CurrentWorld())
         return;
 
     uint32_t wait = 0;
-    while (g_transitionIsLoading)
+    for (bool isFirst = true; g_transitionIsLoading; isFirst = false)
     {
-        // Starting just after one of the loading screen's frames leaves the most time before its next.
-        const uint32_t start = platform::TickCount();
-        uint32_t waited = 0;
-        for (bool isJustAfter = false; (waited < wait || !isJustAfter) && waited < wait + kLongestExtraMs;)
-        {
-            platform::SleepThread(1);
-            const int32_t last = g_lastLoadingPumpTime;
-            LoadingScreen_KeepAlive();
-            isJustAfter = g_lastLoadingPumpTime != last;
-            waited = platform::TickCount() - start;
-        }
-        render::TakeDrawsLeftOut();
-
-        // An asset loaded by the frame would otherwise draw the loading screen in the middle of it.
-        ++g_keepAliveBlockCount;
-        g_isPreparingWorld = true;
-        render::BeginHidden(kCopyTimeMs);
-        Game_RenderFrame();
-        const bool areCopiesLeft = render::EndHidden() != 0;
-        g_isPreparingWorld = false;
-        --g_keepAliveBlockCount;
-        if (!render::TakeDrawsLeftOut() && !areCopiesLeft)
-            return;
-        wait = areCopiesLeft ? kCopyIntervalMs : kRetryIntervalMs; // pipelines take the other threads a while
+        wait = DrawHiddenFrame(wait, isFirst);
+        if (!wait)
+            break;
     }
+    LoadingScreen_FinishAhead();
 }
 
 // 0x823B8128. Draws each scene whose XUI object is still alive, unless the entry's isRemoved is set.
@@ -663,6 +695,9 @@ void Game_RenderFrame_helper_82283918()
     Game_RenderFrame_helper_8224F2F8(world);
     if (g_secondToneSwitch || g_adaptsExposure)
         ToneMapping_Render();
+    // Port only: the scene is whole here, and what's drawn from now on is mostly text and signs.
+    if (const EdgeSmoothing smoothing = g_graphicsQuality.edgeSmoothing; world && smoothing != EdgeSmoothing::Off)
+        D3DDevice_SmoothEdges(g_device, smoothing == EdgeSmoothing::Smaa);
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
     {
         if (Game_shared_8223B520(world, viewport))
@@ -975,6 +1010,16 @@ void Game_RenderFrame_helper_82284400()
     g_drawsOverlay = 0;
 }
 
+namespace
+{
+constexpr uint32_t kShadowTileSize = 512; // on the Xbox, as the next two
+constexpr uint32_t kShadowMapSize = 1024;
+constexpr uint32_t kFarShadowMapSize = 2048;
+uint32_t s_wantedShadowScale = 1; // what g_shadowScale was made for, which there may not have been room for
+} // namespace
+
+uint32_t g_shadowScale = 1;
+
 // 0x82267458. When the started viewports change, remakes their surfaces and the texture headers placed over
 // g_shadowMapTextures; with two viewports the second's sit one surface's EDRAM size further in.
 void Game_util_82267458(RendererTargets* targets, const uint8_t* started)
@@ -1019,7 +1064,7 @@ void Game_util_82267458(RendererTargets* targets, const uint8_t* started)
             continue;
         for (int i = 0; i < 2; ++i)
         {
-            const uint32_t size = count == 1 ? (i == 0 ? 1024 : 768) : 512;
+            const uint32_t size = (count == 1 ? (i == 0 ? 1024 : 768) : 512) * g_shadowScale;
             uint32_t stride = 0;
             if (count != 1)
             {
@@ -1064,13 +1109,220 @@ void FreeHeader(D3DTexture*& header)
     Mem_Free(header);
     header = nullptr;
 }
+
+// A texture that an option changed the size of. The workers have recorded each world's next frame with it by then.
+struct OldTexture
+{
+    D3DTexture* texture;
+    int32_t recorded[kWorldSlotCount]; // each world's buffer that has to be drawn first, or kNoBuffer
+};
+
+std::vector<OldTexture> s_oldTextures;
+
+bool IsDrawn(const OldTexture& old)
+{
+    for (int i = 0; i < kWorldSlotCount; ++i)
+    {
+        const GameWorld* const world = g_worldSlots[i].world;
+        if (old.recorded[i] != kNoBuffer && world && world->renderer && world->renderer->drawnBuffer != old.recorded[i])
+            return false;
+    }
+    return true;
+}
+
+void ReleaseOnceDrawn(D3DTexture*& texture)
+{
+    if (!texture)
+        return;
+    OldTexture old{texture, {}};
+    for (int i = 0; i < kWorldSlotCount; ++i)
+    {
+        const GameWorld* const world = g_worldSlots[i].world;
+        old.recorded[i] = world && world->renderer ? world->renderer->filledBuffer : kNoBuffer;
+    }
+    s_oldTextures.push_back(old);
+    texture = nullptr;
+}
+
+void ReleaseDrawnTextures(bool all)
+{
+    for (size_t i = s_oldTextures.size(); i-- > 0;)
+    {
+        if (!all && !IsDrawn(s_oldTextures[i]))
+            continue;
+        Resource_UnbindAndRelease(&s_oldTextures[i].texture);
+        s_oldTextures.erase(s_oldTextures.begin() + static_cast<ptrdiff_t>(i));
+    }
+}
+
+uint32_t WantedShadowScale()
+{
+    const uint32_t chosen = g_graphicsQuality.shadowScale;
+    return chosen ? chosen : (g_displaySettings.height + kLayoutHeight - 1) / kLayoutHeight;
+}
+
+// The part of the Xbox's code that makes the shadows' targets, which the graphics options change the size of.
+void CreateShadowTargets()
+{
+    const D3DSurfaceParameters parameters = {};
+    if (!g_farShadowMap)
+    {
+        s_wantedShadowScale = WantedShadowScale();
+        for (g_shadowScale = s_wantedShadowScale; g_shadowScale; --g_shadowScale)
+        {
+            const uint32_t size = kShadowMapSize * g_shadowScale;
+            const uint32_t farSize = kFarShadowMapSize * g_shadowScale;
+            g_shadowMapTextures[0] = CreatePlainTexture(size, size, kTargetShadowFormat);
+            g_farShadowMap = CreatePlainTexture(farSize, farSize, 0x2DA2AB5E);
+            if ((g_shadowMapTextures[0] && g_farShadowMap) || g_shadowScale == 1)
+                break;
+            if (g_shadowMapTextures[0])
+                Resource_UnbindAndRelease(&g_shadowMapTextures[0]);
+        }
+    }
+    if (!g_shadowMapTextures[1])
+    {
+        g_shadowMapTextures[1] = static_cast<D3DTexture*>(Mem_Alloc(sizeof(D3DTexture)));
+        const uint32_t size = kShadowMapSize * g_shadowScale;
+        D3DTexture header;
+        std::memcpy(g_shadowMapTextures[1], PostProcess_LargeBufferTexture(&header, size, size, kTargetShadowFormat, 0, nullptr),
+                    sizeof(D3DTexture));
+    }
+    const uint32_t tileSize = kShadowTileSize * g_shadowScale;
+    if (!g_shadowTileTarget)
+        g_shadowTileTarget = D3DDevice_CreateSurface(tileSize, tileSize, kTargetShadowFormat, 0, &parameters);
+    if (!g_shadowTileTexture)
+    {
+        g_shadowTileTexture = static_cast<D3DTexture*>(Mem_Alloc(sizeof(D3DTexture)));
+        XGSetTextureHeaderEx(tileSize, tileSize, 1, 0x200, kTargetShadowFormat, 0, 0, 0, 0, 0, g_shadowTileTexture, nullptr,
+                             nullptr);
+        XGOffsetResourceAddress(g_shadowTileTexture, reinterpret_cast<void*>(
+                                                    static_cast<uintptr_t>(g_shadowMapTextures[0]->baseAddressWord & 0xFFFFF000u)));
+    }
+    if (!g_shadowTileCopyTarget)
+        g_shadowTileCopyTarget = D3DDevice_CreateSurface(tileSize, tileSize, 0x2D22AB9F, 0, &parameters);
+}
+
+void ReleaseShadowTargets()
+{
+    ReleaseOnceDrawn(g_shadowMapTextures[0]);
+    FreeHeader(g_shadowMapTextures[1]);
+    ReleaseSurface(g_shadowTileTarget);
+    ReleaseOnceDrawn(g_farShadowMap);
+    FreeHeader(g_shadowTileTexture);
+    ReleaseSurface(g_shadowTileCopyTarget);
+}
+
+// The same for the water's reflections, 320 by 180 at the Xbox's size of the picture.
+void GetReflectionSize(uint32_t* width, uint32_t* height)
+{
+    const uint32_t share = g_graphicsQuality.reflectionShare;
+    *width = g_displaySettings.width / share;
+    *height = g_displaySettings.height / share;
+}
+
+void CreateReflectionTargets()
+{
+    uint32_t width = 0;
+    uint32_t height = 0;
+    GetReflectionSize(&width, &height);
+    D3DSurfaceParameters parameters = {};
+    if (!g_reflectionColourTarget)
+        g_reflectionColourTarget = D3DDevice_CreateSurface(width, height, kTargetColourFormat, 2, &parameters);
+    if (!g_reflectionDepthTarget)
+    {
+        parameters.base += EdramTiles(width, height, kTargetColourFormat, 2);
+        g_reflectionDepthTarget = D3DDevice_CreateSurface(width, height, 0x1A220197, 2, &parameters);
+    }
+    if (!g_reflectionTexture)
+        g_reflectionTexture = CreatePlainTexture(width, height, kTargetColourFormat);
+}
+
+void ReleaseReflectionTargets()
+{
+    ReleaseSurface(g_reflectionColourTarget);
+    ReleaseSurface(g_reflectionDepthTarget);
+    ReleaseOnceDrawn(g_reflectionTexture);
+}
+
+// The world is drawn into the far map again over the next frames, and until then nothing in it shades anything.
+void ClearFarShadowMap()
+{
+    const Vec4 farthest{1.0f, 1.0f, 1.0f, 1.0f};
+    D3DDevice_SetRenderTarget(g_device, 0, g_shadowTileCopyTarget);
+    D3DDevice_ClearF(g_device, 1, nullptr, &farthest, 0.0f, 0);
+    const auto size = static_cast<int32_t>(kShadowTileSize * g_shadowScale);
+    const D3DRect source{0, 0, size, size};
+    constexpr int32_t kTiles = kFarShadowMapSize / kShadowTileSize;
+    for (int32_t i = 0; i < kTiles * kTiles; ++i)
+    {
+        const int32_t point[2] = {i % kTiles * size, i / kTiles * size};
+        D3DDevice_Resolve(g_device, 0, &source, g_farShadowMap, point, 0, 0, nullptr, 0.0f, 0, nullptr);
+    }
+    D3DDevice_SetRenderTarget(g_device, 0, g_screenColourTarget);
+}
 } // namespace
+
+void RenderTargets_WaitForWorkers()
+{
+    for (const WorldSlot& slot : g_worldSlots)
+    {
+        if (!slot.world || !slot.world->renderer)
+            continue;
+        for (RendererWorker* const worker : slot.world->renderer->workers)
+        {
+            EmptyTask fence;
+            WorkerTask_Post(worker, &fence);
+            WorkerTask_Wait(&fence);
+        }
+    }
+}
+
+void RenderTargets_FollowOptions()
+{
+    if (!g_renderTargetUsers)
+        return;
+    ReleaseDrawnTextures(false);
+    uint32_t width = 0;
+    uint32_t height = 0;
+    GetReflectionSize(&width, &height);
+    D3DSurfaceDesc reflection;
+    D3DTexture_GetLevelDesc(g_reflectionTexture, 0, &reflection);
+    const bool fitsReflections = reflection.width == width && reflection.height == height;
+    const bool fitsShadows = s_wantedShadowScale == WantedShadowScale();
+    if (fitsReflections && fitsShadows)
+        return;
+
+    D3DDevice_BlockUntilIdle(g_device);
+    RenderTargets_WaitForWorkers();
+    Device_UnbindTextures(g_device);
+    if (!fitsReflections)
+    {
+        ReleaseReflectionTargets();
+        CreateReflectionTargets();
+    }
+    if (fitsShadows)
+        return;
+    constexpr uint8_t kNoneStarted[2] = {0, 0};
+    for (const WorldSlot& slot : g_worldSlots)
+    {
+        if (!slot.world || !slot.world->renderer)
+            continue;
+        for (RendererTargets* const targets : slot.world->renderer->targets)
+            Game_util_82267458(targets, kNoneStarted); // which are made again with the next frame
+        slot.world->drawsShadowTiles = 1;
+        slot.world->shadowTileColumn = 0;
+        slot.world->shadowTileRow = 0;
+    }
+    ReleaseShadowTargets();
+    CreateShadowTargets();
+    ClearFarShadowMap();
+}
 
 // 0x8237BF58
 RendererTargets* RenderTargetsUser_Init(RendererTargets* targets, uint32_t index)
 {
     targets->bufferIndex = index;
-    D3DSurfaceParameters parameters = {};
     for (D3DDevice*& device : g_workerDevices)
     {
         if (!device)
@@ -1089,42 +1341,13 @@ RendererTargets* RenderTargetsUser_Init(RendererTargets* targets, uint32_t index
         if (!g_workerContexts[i])
             g_workerContexts[i] = DrawContext_Create(g_workerDevices[i]);
     }
-    if (!g_shadowMapTextures[0])
-        g_shadowMapTextures[0] = CreatePlainTexture(1024, 1024, kTargetShadowFormat);
-    if (!g_shadowMapTextures[1])
-    {
-        g_shadowMapTextures[1] = static_cast<D3DTexture*>(Mem_Alloc(sizeof(D3DTexture)));
-        D3DTexture header;
-        std::memcpy(g_shadowMapTextures[1], PostProcess_LargeBufferTexture(&header, 1024, 1024, kTargetShadowFormat, 0, nullptr),
-                    sizeof(D3DTexture));
-    }
-    if (!g_shadowTileTarget)
-        g_shadowTileTarget = D3DDevice_CreateSurface(512, 512, kTargetShadowFormat, 0, &parameters);
-    if (!g_farShadowMap)
-        g_farShadowMap = CreatePlainTexture(2048, 2048, 0x2DA2AB5E);
-    if (!g_shadowTileTexture)
-    {
-        g_shadowTileTexture = static_cast<D3DTexture*>(Mem_Alloc(sizeof(D3DTexture)));
-        XGSetTextureHeaderEx(512, 512, 1, 0x200, kTargetShadowFormat, 0, 0, 0, 0, 0, g_shadowTileTexture, nullptr, nullptr);
-        XGOffsetResourceAddress(g_shadowTileTexture, reinterpret_cast<void*>(
-                                                    static_cast<uintptr_t>(g_shadowMapTextures[0]->baseAddressWord & 0xFFFFF000u)));
-    }
-    if (!g_shadowTileCopyTarget)
-        g_shadowTileCopyTarget = D3DDevice_CreateSurface(512, 512, 0x2D22AB9F, 0, &parameters);
+    CreateShadowTargets();
     if (!g_rotationNoiseTexture)
     {
         g_rotationNoiseTexture = CreatePlainTexture(32, 32, 0x2D200199);
         RotationNoise_Fill();
     }
-    if (!g_reflectionColourTarget)
-        g_reflectionColourTarget = D3DDevice_CreateSurface(320, 180, kTargetColourFormat, 2, &parameters);
-    if (!g_reflectionDepthTarget)
-    {
-        parameters.base += EdramTiles(320, 180, kTargetColourFormat, 2);
-        g_reflectionDepthTarget = D3DDevice_CreateSurface(320, 180, 0x1A220197, 2, &parameters);
-    }
-    if (!g_reflectionTexture)
-        g_reflectionTexture = CreatePlainTexture(320, 180, kTargetColourFormat);
+    CreateReflectionTargets();
     if (!dword_82E199E4)
         dword_82E199E4 = CreatePlainTexture(64, 64, kTargetColourFormat);
     if (!dword_82E199E8)
@@ -1206,23 +1429,11 @@ void RenderTargetsUser_Destroy(RendererTargets* targets)
             context = nullptr;
         }
     }
-    if (g_shadowMapTextures[0])
-    {
-        D3DResource_Release(g_shadowMapTextures[0]);
-        g_shadowMapTextures[0] = nullptr;
-    }
-    FreeHeader(g_shadowMapTextures[1]);
-    ReleaseSurface(g_shadowTileTarget);
-    if (g_farShadowMap)
-        Resource_UnbindAndRelease(&g_farShadowMap);
-    FreeHeader(g_shadowTileTexture);
-    ReleaseSurface(g_shadowTileCopyTarget);
+    ReleaseShadowTargets();
     if (g_rotationNoiseTexture)
         Resource_UnbindAndRelease(&g_rotationNoiseTexture);
-    ReleaseSurface(g_reflectionColourTarget);
-    ReleaseSurface(g_reflectionDepthTarget);
-    if (g_reflectionTexture)
-        Resource_UnbindAndRelease(&g_reflectionTexture);
+    ReleaseReflectionTargets();
+    ReleaseDrawnTextures(true);
     if (dword_82E199E4)
         Resource_UnbindAndRelease(&dword_82E199E4);
     ReleaseSurface(dword_82E199E8);
@@ -1318,10 +1529,10 @@ void Game_util_8226DF08(WorldRenderer* renderer, int32_t viewport)
     renderer->hasTasks[viewport] = 0;
 }
 
-// 0x8237A0E8. Waits for the GPU and both workers, then resets the command buffers of every viewport that has tasks.
+// 0x8237A0E8. Waits for both workers, then resets the command buffers of every viewport that has tasks. The Xbox also
+// waits for the GPU, but here each buffer waits for its own last run.
 void Game_RenderFrame_helper_8237A0E8(WorldRenderer* renderer)
 {
-    D3DDevice_BlockUntilIdle(g_device);
     for (RendererWorker* worker : renderer->workers)
     {
         EmptyTask fence;
@@ -1358,27 +1569,38 @@ void Game_RenderFrame_helper_8237A270(RenderCommandBuffer* const* commands)
     Game_util_82640DE8(device);
 }
 
-// 0x8224CF70. Renders a scene that has its own pass into a 32-aligned rectangle, then resolves it into the scene's texture.
+// 0x8224CF70. Renders a scene that has its own pass into a rectangle aligned to 32 units, then resolves it into the
+// scene's texture.
 void Game_RenderFrame_callback_helper(UIScene* scene)
 {
     if (scene->transitionState == 5 || !scene->hasOwnRenderPass)
         return;
+    UIScene_FitRenderTexture(scene);
     void* context = scene->app->deviceContext;
     Vec4 position;
     XuiElementGetPosition(scene->object, &position);
     const int32_t x = static_cast<int32_t>(position.x);
     const int32_t y = static_cast<int32_t>(position.y);
+    const float scale = Layout_PixelsPerUnit();
+    const auto toPixels = [scale](int32_t units) { return static_cast<int32_t>(static_cast<float>(units) * scale); };
+    const int32_t left = x - (x & 31);
+    const int32_t top = y - (y & 31);
     D3DRect rect;
-    rect.x1 = x - (x & 31);
-    rect.y1 = y - (y & 31);
-    rect.x2 = rect.x1 + scene->renderWidth;
-    rect.y2 = rect.y1 + scene->renderHeight;
+    rect.x1 = toPixels(left);
+    rect.y1 = toPixels(top);
+    rect.x2 = toPixels(left + scene->renderWidth);
+    rect.y2 = toPixels(top + scene->renderHeight);
     Render_SaveTargetsAndClear(&rect);
     Game_util_821CB380(context, 0);
+    Matrix44 saved;
+    ComObject_CallVf24(context, &saved);
+    const Matrix44 view = Matrix44_Scaling(scale, scale, 1.0f);
+    ComObject_CallVf23(context, &view);
     XuiMessage message;
     XuiRenderData data;
     Game_util_823B2BA0(&message, &data, context);
     XuiSendMessage(scene->object, &message);
+    ComObject_CallVf23(context, &saved);
     CXuiModule_util(context);
     Game_util_821D53E8(g_device, 1);
     Render_ResolveAndRestoreTargets(scene->renderTexture);
@@ -1403,12 +1625,41 @@ void Game_RenderFrame_helper_821EEE28(WorldRenderer* renderer, int32_t viewport)
     RunCommands(WaitTask(renderer, renderer->scenePasses[0][viewport], viewport));
 }
 
+namespace
+{
+// Port only: the graphics options' shade in corners and reflections, over all that's solid and under what's drawn after
+// that. The reflections are of those draws whose start D3DDevice_BeginReflections was told of.
+void DrawSolidEffects(const WorldRenderer* renderer, int32_t viewport, EffectLevel reflections)
+{
+    const EffectLevel occlusion = g_graphicsQuality.occlusion;
+    if ((occlusion == EffectLevel::Off && reflections == EffectLevel::Off) || renderer->drawnBuffer == kNoBuffer)
+        return;
+    const RendererViewFrame& frame = renderer->buffers[renderer->drawnBuffer]->views[viewport];
+    const Matrix44& m = frame.projection;
+    const float port[4] = {static_cast<float>(frame.viewport.x), static_cast<float>(frame.viewport.y),
+                           static_cast<float>(frame.viewport.width), static_cast<float>(frame.viewport.height)};
+    if (!frame.isStarted || port[2] <= 0.0f || port[3] <= 0.0f || m.r[0].x == 0.0f || m.r[1].y == 0.0f)
+        return;
+    const float projection[4] = {m.r[2].z, m.r[3].z, 1.0f / m.r[0].x, 1.0f / m.r[1].y};
+    const auto pick = [](EffectLevel level, uint32_t low, uint32_t medium, uint32_t high)
+    { return level == EffectLevel::Low ? low : level == EffectLevel::Medium ? medium : high; };
+    if (occlusion != EffectLevel::Off)
+        D3DDevice_DrawOcclusion(g_device, port, projection, pick(occlusion, 8, 12, 16), occlusion != EffectLevel::High);
+    if (reflections != EffectLevel::Off)
+        D3DDevice_DrawReflections(g_device, port, projection, pick(reflections, 24, 48, 64),
+                                  reflections != EffectLevel::High);
+}
+} // namespace
+
 // 0x823946F8. Pass 0's scene: the recorded tasks, the first three particle tables, the effects over the scene copy
 // and the water; then the scene copies, the render hook and the 0x50C list's vf9.
 void Game_RenderFrame_helper_823946F8(GameWorld* world, int32_t viewport)
 {
     const RenderFrameMessage frame = ViewportMessage(world, viewport);
     const ScenePassMessage message{0, static_cast<uint32_t>(viewport), &frame};
+    const EffectLevel reflections = g_graphicsQuality.screenReflections;
+    if (reflections != EffectLevel::Off)
+        D3DDevice_BeginReflections(g_device);
     Game_RenderFrame_helper_821EEE28(world->renderer, viewport);
     WorldRenderer* renderer = world->renderer;
     Game_util_821EFD38(g_device, 0, 64, 64);
@@ -1416,6 +1667,7 @@ void Game_RenderFrame_helper_823946F8(GameWorld* world, int32_t viewport)
     renderer = world->renderer;
     Game_util_821EFD38(g_device, 0, 40, 88);
     RunCommands(WaitTask(renderer, renderer->worldPasses[2][viewport], viewport));
+    DrawSolidEffects(renderer, viewport, reflections);
     for (int i = 0; i < 3; ++i)
         Game_shared_82248010(world->particles.tables[i], world->particles.world, viewport);
     if (world->effectManager)
@@ -1429,9 +1681,11 @@ void Game_RenderFrame_helper_823946F8(GameWorld* world, int32_t viewport)
 
     D3DRect rect;
     Viewport_GetSplitScreenPixelRect(static_cast<uint32_t>(viewport), &rect, Common_util_82208B50());
-    D3DDevice_Resolve(g_device, 0x14, &rect, Common_util_82208B50(), nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
+    // Port only: until LoadingScreen_util resolves the depth again, just the decals read its words.
+    D3DDevice_Resolve(g_device, 0x14 | (world->decalEntries ? 0 : kResolveBriefWords), &rect, Common_util_82208B50(),
+                      nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
     Viewport_GetSplitScreenPixelRect(static_cast<uint32_t>(viewport), &rect, Game_util_821FFF38(viewport));
-    D3DDevice_Resolve(g_device, 0, &rect, Game_util_821FFF38(viewport), nullptr, 0, 0, nullptr, 1.0f, 0,
+    D3DDevice_Resolve(g_device, kResolveRare, &rect, Game_util_821FFF38(viewport), nullptr, 0, 0, nullptr, 1.0f, 0,
                       nullptr);
     renderer = world->renderer;
     Game_util_821EFD38(g_device, 0, 40, 88);

@@ -2488,7 +2488,7 @@ void Quaternion_Normalize(const Vec4* q, Vec4* out)
 float Quaternion_WrapAngle(float angle)
 {
     const float turns = angle * 0.15915494f;
-    return static_cast<float>((turns - static_cast<double>(static_cast<int64_t>(turns))) * 6.283185482025146);
+    return static_cast<float>((turns - std::nearbyint(static_cast<double>(turns))) * 6.283185482025146);
 }
 
 // 0x822081A8. Order bit 0x10 swaps a and c, 4 negates b, 8 picks the other composition; the low bits pick the axes.

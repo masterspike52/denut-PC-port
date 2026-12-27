@@ -214,10 +214,10 @@ void Game_Init()
 
     AssetId bundleId = AssetId_FromName("aid_bundle_banjox_ui_frontend_startscreen", 0);
     AssetId streamBundleId = AssetId_FromName("aid_streambundle_banjox_ui_frontend_startscreen", 0);
-    AssetBundle_LoadStream(nullptr, &streamBundleId, false);
-    platform::WaitEvent(g_logoMovieDoneEvent);
+    // The Xbox lets the logo movie end before Music_Init, and the boot-up movie waits for that. Here the movies' sound
+    // doesn't need it, so all of this loads while the logo plays.
+    AssetBundle_LoadStream(nullptr, &streamBundleId, true);
     Music_Init();
-    platform::SetEvent(g_introMusicStartedEvent);
     AssetBundle_Load(nullptr, &bundleId, true, false, false);
     Audio_Update();
 

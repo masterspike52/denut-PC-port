@@ -218,7 +218,7 @@ uint32_t FileStreamer_HasPending(FileStreamer* streamer, FileManager* manager, u
         bool idle;
         {
             std::lock_guard guard(manager->lock);
-            idle = manager->active.empty();
+            idle = !FileManager_IsBusy(manager);
         }
         if (!idle)
             return 1;

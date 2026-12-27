@@ -443,13 +443,7 @@ public:
     void* skippedEntity = nullptr;   // 0x74, the entity skipped
 };
 
-// A shape of an entity a spring may be on, 12 bytes on the Xbox.
-struct VehicleSpringContact
-{
-    void* entity;      // 0x00, the entity
-    uint32_t shapeKey; // 0x04, the shape key
-    uint32_t unk08;    // 0x08
-};
+struct BrokenOffPart; // game/worlds.h
 
 // A vehicle's springs (vtable 0x821159F4, 56 bytes on the Xbox), its vehicleParts' springs: an action on its body.
 class VehicleSpringArray821159F4 final : public HavokUnaryAction
@@ -462,8 +456,8 @@ public:
 
     // Class821159F4_CalcPhantomAabb, 0x8233B6E8; aabb is {min, max}, -1 to 1 without an entity.
     void CalcPhantomAabb(Vec4* aabb);
-    // Makes the springs pushing on any of the contacts, from contact to end, let go of it.
-    void ClearMatchingContacts(const VehicleSpringContact* contact, const VehicleSpringContact* end); // 0x8233B610
+    // Makes the springs pushing on any of the broken off parts, from part to end, let go of it.
+    void ClearMatchingContacts(const BrokenOffPart* part, const BrokenOffPart* end); // 0x8233B610
 
     HavokAabbPhantom* phantom = nullptr; // 0x1C
     HavokArray springs = {nullptr, 0, kHavokArrayDontDeallocate}; // 0x20, VehicleSpring

@@ -23,9 +23,11 @@ bool IsFloatDepthFormat(uint32_t d3dFormat); // 24 bits of 20e4 floating point i
 // The DXGI_FORMAT of a surface to draw to, 0 for none. Formats the PC can't draw to get a wider one.
 uint32_t TargetFormat(uint32_t d3dFormat);
 
-// A textureComponents value of render/draw_constants.h: what the fetch's four components read.
+// What the fetch's four components read, in three bits each: 0 to 3 are the texture's own, 4 is zero and 5 one. All of
+// it is 0 for the texture's own in their order.
 uint32_t TextureComponents(uint32_t d3dFormat);
 uint32_t PackComponents(uint32_t x, uint32_t y, uint32_t z, uint32_t w);
+uint32_t UnpackComponent(uint32_t packed, uint32_t place);
 
 // The DXGI_FORMAT of a vertex element, 0 for none. Signed components of 10 and 11 bits come as whole numbers, which the
 // shaders that have them unpack.

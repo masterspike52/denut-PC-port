@@ -1,7 +1,10 @@
 #include "xui/render.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <iterator>
+#include <limits>
 
 #include "game/global_shaders.h"
 #include "render/d3dx_shader.h"
@@ -155,7 +158,77 @@ int32_t Begin(DeviceContext& dc, uint32_t clearColour)
     SetVertexShader(dc, kFillVertexShader);
     return 0;
 }
+
+// Whether the shape goes from side to side of a canvas that's in the middle of a wider picture. The vertices begin with
+// their x and y.
+bool CrossesCanvas(const DeviceContext& dc, const uint8_t* vertices, uint32_t count, uint32_t stride)
+{
+    constexpr float kSlack = 0.002f; // of the canvas's width
+    if (dc.canvasLeft <= 0.0f || std::memcmp(&dc.view, &dc.canvasView, sizeof(dc.view)) != 0)
+        return false;
+    const Matrix44 matrix = WorldViewProjection(dc);
+    float least = std::numeric_limits<float>::max();
+    float most = std::numeric_limits<float>::lowest();
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        float at[2];
+        std::memcpy(at, vertices + size_t{i} * stride, sizeof(at));
+        const float w = at[0] * matrix.r[0].w + at[1] * matrix.r[1].w + matrix.r[3].w;
+        if (w <= 0.0f)
+            return false;
+        const float x = (at[0] * matrix.r[0].x + at[1] * matrix.r[1].x + matrix.r[3].x) / w;
+        least = std::min(least, x);
+        most = std::max(most, x);
+    }
+    const float slack = dc.canvasWidth * kSlack;
+    return least <= dc.canvasLeft + slack && most >= dc.canvasLeft + dc.canvasWidth - slack;
+}
+
+float WideStretch(const DeviceContext& dc)
+{
+    return 1.0f + dc.canvasLeft * 2.0f / dc.canvasWidth;
+}
+
+// Stretches what's drawn next about the picture's middle, and moves the clipping at the canvas's sides out with it.
+void BeginWide(DeviceContext& dc)
+{
+    constexpr float kSlack = 0.005f;
+    const float stretch = WideStretch(dc);
+    Matrix44 wide = Matrix44_Scaling(stretch, 1.0f, 1.0f);
+    wide.r[3].x = (1.0f - stretch) * (dc.canvasLeft + dc.canvasWidth * 0.5f);
+    const Matrix44 matrix = Matrix44_Transpose(Matrix44_Multiply(WorldViewProjection(dc), wide));
+    D3DDevice_SetVertexShaderConstantF(dc.device, kTransformConstants, &matrix.r[0].x, 4, 0);
+    if (!dc.clipMask)
+        return;
+    float planes[4][4];
+    std::copy_n(dc.clipPlanes[0], 16, planes[0]);
+    for (uint32_t i = 0; i < 4; ++i)
+    {
+        const bool isSide = std::fabs(planes[i][0]) > std::fabs(planes[i][1]) * 1000.0f;
+        if (isSide && std::fabs(planes[i][3]) * stretch >= std::fabs(planes[i][0]) * (1.0f - kSlack))
+            planes[i][0] /= stretch;
+        XuiDevice_util_826370E8(dc.device, i, planes[i]);
+    }
+    SetClipConstants(dc.device);
+}
+
+void EndWide(DeviceContext& dc)
+{
+    for (uint32_t i = 0; dc.clipMask && i < 4; ++i)
+        XuiDevice_util_826370E8(dc.device, i, dc.clipPlanes[i]);
+    UpdateTransform(dc);
+}
 } // namespace
+
+void XuiRender_SetCanvas(void* dc, const Matrix44& view, float width)
+{
+    if (!dc)
+        return;
+    DeviceContext& context = *ContextOf(dc);
+    context.canvasView = view;
+    context.canvasWidth = width;
+    context.canvasLeft = width > 0.0f ? view.r[3].x : 0.0f;
+}
 
 namespace xui
 {
@@ -258,9 +331,15 @@ int32_t Draw(DeviceContext& dc, uint32_t type, uint32_t primitives, const void* 
     if (type >= std::size(kPrimitives))
         return kXuiErrorArgument;
     const Primitive& primitive = kPrimitives[type];
-    if (primitives)
-        D3DDevice_DrawVerticesUP(dc.device, primitive.type, primitives * primitive.perPrimitive + primitive.more,
-                                 vertices, stride);
+    if (!primitives)
+        return 0;
+    const uint32_t count = primitives * primitive.perPrimitive + primitive.more;
+    const bool isWide = CrossesCanvas(dc, static_cast<const uint8_t*>(vertices), count, stride);
+    if (isWide)
+        BeginWide(dc);
+    D3DDevice_DrawVerticesUP(dc.device, primitive.type, count, vertices, stride);
+    if (isWide)
+        EndWide(dc);
     return 0;
 }
 

@@ -14,8 +14,9 @@
 #include "game/worlds.h"
 #include "libraries/d3d.h"
 #include "platform/platform.h"
+#include "render/renderer.h"
 
-D3DTexture g_screenTexture;            // 0x82DF03C8
+D3DTexture g_screenTexture;           // 0x82DF03C8
 D3DTexture g_depthTexture;             // 0x82DF03FC
 D3DTexture g_depthAsColourTexture;     // 0x82DF0430
 D3DTexture g_viewportDepthTexture;     // 0x82DF0464
@@ -58,8 +59,7 @@ constexpr uint32_t kFormat28280086 = 0x28280086;
 constexpr uint32_t kFormat1A220197 = 0x1A220197;
 constexpr uint32_t kNoMipOffset = 0xFFFFFFFF;
 constexpr uint32_t kPhysicalProtect = 0x404;
-constexpr uint32_t kLargeBufferSize = 0x730000;
-constexpr uint32_t kBufferSize = 0x398000;
+constexpr uint32_t kUpperViewHeight = 352; // of the 720 lines, in a stacked split screen
 constexpr uint32_t kEdramTileSize = 0x1400; // one 80x16 tile of 32-bit pixels
 
 // Fills a one-level texture header and returns the size of its base level.
@@ -165,39 +165,70 @@ WorldQuadLists* Group82301128()
     return object;
 }
 
-// 0x822E8660
+namespace
+{
+// Large enough for any picture size, so that what points into them still does after a change of it.
+void AllocateBuffers()
+{
+    D3DTexture largest;
+    const uint32_t most = SetTextureHeader(&largest, kMostDisplayWidth, kMostDisplayHeight, kFormatA8R8G8B8, kNoMipOffset);
+    g_largeBufferSize = most * 2;
+    g_largeBuffer = AllocBuffer(g_largeBufferSize, 0x1000);
+    g_screenBuffer = AllocBuffer(most, 0x1000);
+    g_depthBuffer = AllocBuffer(most, 0x1000);
+    g_photoBufferSize = SetTextureHeader(&g_photoTexture, kMenuCanvasWidth, kLayoutHeight, kFormat28280086, 0);
+    g_photoTextureBuffer = AllocBuffer(g_photoBufferSize, 0x1000);
+    XGOffsetResourceAddress(&g_photoTexture, g_photoTextureBuffer);
+}
+
+// What the buffers held goes too, or the card would keep every size's pictures.
+void ReleaseTargets()
+{
+    render::DropContents(g_largeBuffer, g_largeBufferSize);
+    render::DropContents(g_screenBuffer, g_largeBufferSize / 2);
+    render::DropContents(g_depthBuffer, g_largeBufferSize / 2);
+    D3DResource_Release(g_postColourTarget);
+    D3DResource_Release(g_postDepthTarget);
+    for (D3DSurface* const target : g_downscaledTargets)
+        D3DResource_Release(target);
+}
+
+// The depth buffer's memory seen as colours, with a pitch of 4 bytes a pixel.
+void ViewDepthAsColour(D3DTexture* view, uint32_t width, uint32_t height)
+{
+    XGSetTextureHeader(width, height, 1, 0, kFormatA8R8G8B8, 0, 0, 0, width * 4, view, nullptr, nullptr);
+    XGOffsetResourceAddress(view, g_depthBuffer);
+}
+} // namespace
+
+// 0x822E8660. It may be called again, for a picture of another size.
 void PostProcess_CreateBuffers()
 {
-    if (g_postBuffersMade != 0)
-        return;
+    if (g_postBuffersMade)
+        ReleaseTargets();
+    else
+        AllocateBuffers();
     g_postBuffersMade = 1;
 
-    g_largeBufferSize = kLargeBufferSize;
-    g_largeBuffer = AllocBuffer(kLargeBufferSize, 0x1000);
-    g_screenBufferSize = kBufferSize;
-    g_screenBuffer = AllocBuffer(kBufferSize, 0x1000);
-    g_photoBufferSize = kBufferSize;
-    g_photoTextureBuffer = AllocBuffer(kBufferSize, 0x1000);
-
-    // The smaller textures are placed so they end where g_screenBuffer ends.
-    SetTextureHeader(&g_fullScreenCopy, 1280, 720, kFormatA8R8G8B8, kNoMipOffset);
-    XGOffsetResourceAddress(&g_fullScreenCopy, g_screenBuffer);
-    uint32_t size = SetTextureHeader(&g_halfWidthCopy, 640, 720, kFormatA8R8G8B8, kNoMipOffset);
-    XGOffsetResourceAddress(&g_halfWidthCopy, g_screenBuffer + g_screenBufferSize - size);
-    size = SetTextureHeader(&g_topHalfCopy, 1280, 352, kFormatA8R8G8B8, kNoMipOffset);
-    XGOffsetResourceAddress(&g_topHalfCopy, g_screenBuffer + g_screenBufferSize - size);
-    size = SetTextureHeader(&g_bottomHalfCopy, 1280, 368, kFormatA8R8G8B8, kNoMipOffset);
-    XGOffsetResourceAddress(&g_bottomHalfCopy, g_screenBuffer + g_screenBufferSize - size);
-
+    // The Xbox has 1280x720 in all of these; here they follow the picture, except for the photo.
     const uint32_t width = g_displaySettings.width;
     const uint32_t height = g_displaySettings.height;
-    SetTextureHeader(&g_screenTexture, width, height, kFormatA8R8G8B8, kNoMipOffset);
+    const uint32_t upperHeight = height * kUpperViewHeight / kLayoutHeight;
+    const uint32_t screenSize = SetTextureHeader(&g_screenTexture, width, height, kFormatA8R8G8B8, kNoMipOffset);
+    g_screenBufferSize = screenSize;
     XGOffsetResourceAddress(&g_screenTexture, g_screenBuffer);
-    SetTextureHeader(&g_photoTexture, width, height, kFormat28280086, 0);
-    XGOffsetResourceAddress(&g_photoTexture, g_photoTextureBuffer);
 
-    g_depthBufferSize = kBufferSize;
-    g_depthBuffer = AllocBuffer(kBufferSize, 0);
+    // The smaller textures are placed so they end where g_screenBuffer ends.
+    SetTextureHeader(&g_fullScreenCopy, width, height, kFormatA8R8G8B8, kNoMipOffset);
+    XGOffsetResourceAddress(&g_fullScreenCopy, g_screenBuffer);
+    uint32_t size = SetTextureHeader(&g_halfWidthCopy, width / 2, height, kFormatA8R8G8B8, kNoMipOffset);
+    XGOffsetResourceAddress(&g_halfWidthCopy, g_screenBuffer + g_screenBufferSize - size);
+    size = SetTextureHeader(&g_topHalfCopy, width, upperHeight, kFormatA8R8G8B8, kNoMipOffset);
+    XGOffsetResourceAddress(&g_topHalfCopy, g_screenBuffer + g_screenBufferSize - size);
+    size = SetTextureHeader(&g_bottomHalfCopy, width, height - upperHeight, kFormatA8R8G8B8, kNoMipOffset);
+    XGOffsetResourceAddress(&g_bottomHalfCopy, g_screenBuffer + g_screenBufferSize - size);
+
+    g_depthBufferSize = screenSize;
     SetTextureHeader(&g_depthTexture, width, height, kFormat1A220197, kNoMipOffset);
     XGOffsetResourceAddress(&g_depthTexture, g_depthBuffer);
     SetTextureHeader(&g_depthAsColourTexture, width, height, kFormatA8R8G8B8, kNoMipOffset);
@@ -208,6 +239,8 @@ void PostProcess_CreateBuffers()
     g_viewportDepthSize[1] = height;
     g_viewportDepthColourSize[0] = width;
     g_viewportDepthColourSize[1] = height;
+    for (D3DTexture* const view : {&g_depthColourView, &g_ghostBlocksDepthView, &g_chameleonDepthView})
+        ViewDepthAsColour(view, width, height); // worlds only set these when they're made
 
     // The colour surfaces sit in EDRAM after the first one, which is as many tiles as a screen-size target.
     D3DSurfaceParameters parameters = {};
@@ -410,6 +443,7 @@ void PostProcess_GaussianBlur(D3DDevice* device, int32_t level, int32_t width, i
     D3DDevice_SetTexture(device, 0, source, SamplerBit(0));
     SetTargetToClip(device, halfWidth, halfHeight);
     const D3DRect rect{0, 0, static_cast<int32_t>(halfWidth), static_cast<int32_t>(halfHeight)};
+    D3DDevice_DiscardTargets(device, 1); // port only
 
     SetConstant(device->pixelConstant11, gain, gain, gain, 1.0f);
     device->dirtyPixelConstants |= kConstants8To11;
@@ -500,6 +534,7 @@ void DataRef_helper_822EAA00(const RenderFrameMessage* message, D3DTexture* text
     SetConstant(device->pixelConstant0, extract, extract, extract, 0.0f);
     device->dirtyPixelConstants |= kConstants0To3;
     D3DDevice_SetRenderTarget(device, 0, g_downscaledTargets[0]);
+    D3DDevice_DiscardTargets(device, 1); // port only
     D3DDevice_SetViewport(device, &half);
     SetTargetToClip(device, halfWidth, halfHeight);
     Render_DrawScreenTriangle(device, halfWidth, halfHeight);
@@ -542,7 +577,11 @@ void DataRef_helper_822EAA00(const RenderFrameMessage* message, D3DTexture* text
     device->dirtyPixelConstants |= kConstants0To3;
     SetConstant(device->pixelConstant2, tint, tint, tint, 1.0f);
     device->dirtyPixelConstants |= kConstants0To3;
-    Set2E5C(device, 7);
+    // Port only: the Xbox always leaves the target's alpha, which the shaders write as it is.
+    const bool isWhole = !saved.x && !saved.y && width == g_displaySettings.width && height == g_displaySettings.height;
+    if (isWhole)
+        D3DDevice_DiscardTargets(device, 1);
+    Set2E5C(device, isWhole ? 15 : 7);
     DataRef_helper_822EB6A8(device);
     Set2E5C(device, 15);
     for (uint32_t sampler = 0; sampler < 4; ++sampler)

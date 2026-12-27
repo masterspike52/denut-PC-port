@@ -17,9 +17,16 @@ extern uint8_t g_isUpdatingUi; // guards LoadingScreen_PumpUi against reentry
 extern int32_t g_isStartingTransition;
 extern uint8_t g_isUpdatingTransitions;
 
-// 0x8220B5E8. Runs a loading-screen frame at most every 33 ms while the main thread waits on a load.
+// 0x8220B5E8. Draws the loading screen's pictures that are due while the main thread loads.
 void LoadingScreen_KeepAlive();
 bool LoadingScreen_ShouldPump(); // 0x822846C8
+
+// Port only: while the jiggy wall covers the screen, its pictures are drawn a while before they're shown, so that it
+// moves on however long a step of loading takes. Only they move it on then.
+bool LoadingScreen_RunsAhead();
+bool LoadingScreen_HasTime(uint32_t milliseconds); // until its next picture has to be drawn, or as long as there can be
+void LoadingScreen_FinishAhead(); // leaves out all but the next few, for the game's own frames to go on from there
+void LoadingScreen_PlayCue(uint32_t cue, uint32_t workspace); // when the picture that's being drawn is shown
 
 // Does work that takes longer than a frame. While a loading screen shows, another thread does it and the screen moves on.
 void LoadingScreen_RunBeside(const std::function<void()>& work);

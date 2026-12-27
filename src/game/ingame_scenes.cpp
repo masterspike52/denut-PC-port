@@ -431,7 +431,7 @@ void MultiPlayerCollectPoints::vf6(float)
         float y = screen[1] - top >= 0.0f ? screen[1] : top;
         x = x - right >= 0.0f ? right : x;
         y = y - bottom >= 0.0f ? bottom : y;
-        const Vec4 position{x, y, 0.0f, 0.0f};
+        const Vec4 position{x - Layout_MenuCanvasLeft(), y, 0.0f, 0.0f};
         XuiElement_SetPositionFromHandle(object, &position);
     }
     else

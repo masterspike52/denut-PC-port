@@ -14,6 +14,7 @@ struct SettingsParams
     uint32_t buttonBarScene; // 0x00, the button bar scene
     const char* backLabel;   // 0x04, the B button's label key
     int32_t hidesBigFont;    // 0x08, DisplaySettings: set to hide the big font option
+    int32_t startsOnGraphics = 0; // not the Xbox's, DisplaySettings: set to begin on the graphics button
 };
 
 // The AudioSettings scene (scene 25, vtable 0x8214C300), 240 bytes on the Xbox: the speech, sfx and music sliders.
@@ -61,6 +62,7 @@ struct DisplaySettingsScene : UIScene
     int32_t OnInit(const void* data) override;            // 0x82560958, data is the SettingsParams
     void vf5() override;                                  // 0x82560C28
     int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x82560D38, toggles the big font
+    void* vf16(void* target, void* from) override; // not the Xbox's, so that down from the brightness is the contrast
 
     uint8_t unkB1[0xF];
     void* brightnessSlider = nullptr; // 0xC0, "displayBrightnessSlider"
@@ -75,6 +77,10 @@ struct DisplaySettingsScene : UIScene
     const char* backLabel = nullptr; // 0xE4, the B button's label key
     int32_t hidesBigFont;            // 0xE8, set to hide the big font option
     int32_t isBigFontOn;             // 0xEC, set while the big font is on
+
+    // Not the Xbox's: under the last option, it opens the graphics options. The scene it's in takes its press.
+    void* graphicsButton = nullptr;
+    void* graphicsIcon = nullptr; // its icon's asset
 };
 
 // The FakePauseScreen scene (scene 80, vtable 0x8214CA68), 240 bytes on the Xbox: a caption looked up by its own text.
@@ -113,6 +119,8 @@ void UsesStr_tick(ControlSettings* list, int32_t index);       // 0x825606F8, sh
 int32_t DisplaySettings_CreateInstance(void* object, void** instance); // 0x825607F8
 void DisplaySettings_SetSliderEditing(DisplaySettingsScene* scene, int32_t editing); // 0x82560C58
 void DisplaySettings_UpdateButtonPrompts(DisplaySettingsScene* scene);              // 0x82560DF8
+// Port-only. Whether a press is for the graphics button: its own, or that of the A button while it has the focus.
+bool DisplaySettings_IsGraphicsPress(const DisplaySettingsScene* scene, const void* source, const void* aButton);
 int32_t DisplaySettings_OnSliderChanged(DisplaySettingsScene* scene, void* source, const int32_t* data,
                                         int32_t* handled); // 0x82560EB0
 

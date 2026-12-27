@@ -1,6 +1,7 @@
 #include "game/picture_motion.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <iterator>
@@ -13,11 +14,13 @@
 #include "libraries/d3d.h"
 #include "platform/platform.h"
 #include "platform/window.h"
+#include "render/picture_rate.h"
 #include "render/renderer.h"
+#include "render/work_clock.h"
 
 namespace
 {
-constexpr int64_t kMostUpdatesPerSecond = 120;
+constexpr uint32_t kMostUpdatesPerSecond = 120;
 constexpr float kLongestStep = 0.1f;  // in seconds; what's seen isn't moved over a longer one
 constexpr float kFastest = 200.0f;    // in metres per second; faster is a jump
 constexpr float kJump = 1.0f;         // in metres, on top of that
@@ -27,6 +30,38 @@ constexpr double kMostTrace = 3.6;    // when it also grew
 
 constexpr Matrix44 kIdentity{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f},
                               {0.0f, 0.0f, 0.0f, 1.0f}}};
+
+std::atomic<uint32_t> s_refreshRate{0}; // of the display, while pictures wait for it
+
+// The display's rate only changes with its settings or when the window goes to another, so it's asked now and then.
+void NoteRefreshRate()
+{
+    static int64_t askNext = 0;
+    const int64_t now = platform::QueryCounter();
+    if (now < askNext)
+        return;
+    askNext = now + platform::QueryFrequency();
+    s_refreshRate = platform::DisplayRefreshRate();
+}
+
+// Whether more pictures may be shown than there are updates.
+bool LeavesPicturesBetween()
+{
+    const uint32_t cap = render::g_mostPicturesPerSecond;
+    return (!cap || cap > kMostUpdatesPerSecond) &&
+           (!render::g_waitsForVerticalBlank || s_refreshRate > kMostUpdatesPerSecond);
+}
+
+// How many of the display's blanks go by with each update, or 0 when the cap isn't near a whole part of its rate.
+uint32_t BlanksPerUpdate(uint32_t refreshRate, uint32_t cap)
+{
+    constexpr double kMostOff = 0.05;
+    if (!cap || cap >= refreshRate)
+        return 1;
+    const double blanks = static_cast<double>(refreshRate) / cap;
+    const double nearest = std::round(blanks);
+    return std::abs(blanks - nearest) <= nearest * kMostOff ? static_cast<uint32_t>(nearest) : 0;
+}
 
 PictureMatrix InDoubles(const Matrix44& matrix)
 {
@@ -222,7 +257,7 @@ void EntryMotions::WorkOut(const WorldDrawList& list, const EntryMotions* then, 
 bool PicturesBetween_AreShown()
 {
     static const bool isWanted = !platform::HasArgument("-onepicture") && !platform::HasArgument("-30fps");
-    return isWanted && render::ShowsPicturesBetween();
+    return isWanted && LeavesPicturesBetween() && render::ShowsPicturesBetween();
 }
 
 void PictureMotion_NoteViews(WorldRenderer* renderer)
@@ -275,9 +310,9 @@ void PictureMotion_NoteViews(WorldRenderer* renderer)
 
 void PictureMotion_NoteEntries(const RendererFrameBuffer* buffer, const WorldDrawList* list, int32_t viewport)
 {
-    if (!PicturesBetween_AreShown())
-        return;
     PictureMotion& motion = *buffer->motion;
+    if (!motion.then && !PicturesBetween_AreShown())
+        return;
     motion.entries[viewport].WorkOut(
         *list, motion.hasMoved[viewport] ? &motion.then->entries[viewport] : nullptr, motion.seconds);
 }
@@ -331,19 +366,48 @@ void EntryMotionSetter::Set(const WorldDrawEntry* entry)
 
 bool PictureMotion_BeginPicture(D3DDevice* device, const WorldRenderer* renderer)
 {
-    if (!PicturesBetween_AreShown() || renderer->drawnBuffer < 0)
+    if (renderer->drawnBuffer < 0)
         return false;
+    // A frame that began with pictures in mind keeps them, though the frame cap may have changed since.
     const PictureMotion& motion = *renderer->buffers[renderer->drawnBuffer]->motion;
-    if (!motion.isStarted[0] && !motion.isStarted[1])
+    if ((!motion.then && !PicturesBetween_AreShown()) || (!motion.isStarted[0] && !motion.isStarted[1]))
         return false;
     D3DDevice_BeginPicture(device, motion.time);
     return true;
 }
 
-void PictureMotion_WaitForNextUpdate()
+void PictureMotion_WaitForNextUpdate(bool hasPictures)
 {
     static int64_t next = 0;
+    const render::Waiting waiting;
+    const uint32_t cap = render::g_mostPicturesPerSecond;
+    const bool isSynced = render::g_waitsForVerticalBlank;
+    if (isSynced)
+        NoteRefreshRate();
+    uint32_t rate = cap;
+    if (hasPictures && LeavesPicturesBetween())
+    {
+        rate = kMostUpdatesPerSecond;
+    }
+    else if (isSynced)
+    {
+        const uint32_t refreshRate = s_refreshRate;
+        const uint32_t blanks = BlanksPerUpdate(refreshRate, cap);
+        // To half a blank before it, as they don't come at the very rate.
+        const int64_t until = next + platform::QueryFrequency() * (2 * int64_t{blanks} - 1) / (2 * int64_t{refreshRate});
+        bool hasWaited = blanks && platform::WaitForVerticalBlank();
+        while (hasWaited && platform::QueryCounter() < until)
+            hasWaited = platform::WaitForVerticalBlank();
+        if (hasWaited)
+        {
+            next = platform::QueryCounter();
+            return;
+        }
+        rate = cap ? std::min(cap, refreshRate) : refreshRate;
+    }
+    if (!rate)
+        return;
     const int64_t now = platform::QueryCounter();
-    next = std::max(now, next + platform::QueryFrequency() / kMostUpdatesPerSecond);
+    next = std::max(now, next + platform::QueryFrequency() / rate);
     platform::WaitUntilCounter(next);
 }

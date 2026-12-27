@@ -177,24 +177,26 @@ void FindNormal(MaterialHeader material)
     sources[kFirstSource + kSourceNormal] = float4(normal, 0.0);
 }
 
+static float2 places[kMaterialReads]; // of those below
+
+void FindPlace(uint index)
+{
+    const MaterialRead read = ReadAt(index);
+    [branch]
+    if (read.kind == kReadFacing)
+        places[index] = FacingPlace(read);
+}
+
 void ReadDirectedTextures(MaterialHeader material)
 {
     const float3 mirrored = normal - 2.0 * dot(normal, toEye) * toEye;
     const float2 sphere = float2(dot(mirrored, ViewRow(0).xyz), dot(mirrored, ViewRow(1).xyz)) * 0.5 + 0.5;
     const float3 bounced = (2.0 * dot(normal, toEye) * normal - toEye) * float3(1.0, 1.0, -1.0);
-    float2 places[kMaterialReads];
     uint i;
     [unroll]
     for (i = 0; i < kMaterialReads; ++i)
         places[i] = sphere;
-    MATERIAL_LOOP
-    for (i = 0; i < material.readCount; ++i)
-    {
-        const MaterialRead read = ReadAt(i);
-        [branch]
-        if (read.kind == kReadFacing)
-            places[i] = FacingPlace(read);
-    }
+    EACH_READ(material.readCount, FindPlace)
     [unroll]
     for (i = 0; i < kMaterialReads; ++i)
     {
@@ -211,9 +213,32 @@ void ReadDirectedTextures(MaterialHeader material)
     }
 }
 
-Lighting FindLight(MaterialHeader material, float2 pixel)
+static Lighting lighting = (Lighting)0;
+static float sunShare = 0.0; // the most of the sun's light in any part of the surface
+static bool showsSun = false;
+
+void FindSunShare(uint index)
 {
-    Lighting lighting = (Lighting)0;
+    const uint light = PartAt(index).light;
+    showsSun = showsSun || light == kLightSunlight;
+    if (light == kLightDiffuse)
+        sunShare = max(sunShare, lighting.sunFacing);
+    else if (light == kLightHighlight)
+        sunShare = max(sunShare, lighting.sunGleam);
+}
+
+// Whether a shadow would be seen: what faces away from the sun needs none.
+bool SunShows(MaterialHeader material)
+{
+    const float kLeastSeen = 1.0 / 4096.0;
+    EACH_PART(material.partCount, FindSunShare)
+    if (material.gleams)
+        sunShare = max(sunShare, lighting.sunGleam);
+    return showsSun || sunShare > kLeastSeen;
+}
+
+void FindLight(MaterialHeader material, float2 pixel)
+{
     const float3 position = inputs[material.position].xyz;
     const MaterialLayer values = LayerAt(material.gloss);
     float gloss = values.maskOffset.x;
@@ -223,16 +248,14 @@ Lighting FindLight(MaterialHeader material, float2 pixel)
         const float roughness = max(LayerTerm(values.term, values.termScale, values.termOffset).x, 1e-6);
         gloss *= exp2(material.roughnessPower * log2(roughness));
     }
-    float visibility = 1.0;
+    AddSun(lighting, normal, toEye, gloss, 1.0);
     [branch]
-    if (material.shadowed)
-        visibility = SunVisibility(position, pixel, material.biases);
-    AddSun(lighting, normal, toEye, gloss, visibility);
+    if (material.shadowed && SunShows(material))
+        ShadeSun(lighting, SunVisibility(position, pixel, material.biases));
     [branch]
     if (material.nearLit)
         AddNearLights(lighting, position, normal, toEye, gloss);
     AddFill(lighting, normal);
-    return lighting;
 }
 
 float4 Overlaid(float4 colour, float4 overlay)
@@ -242,7 +265,36 @@ float4 Overlaid(float4 colour, float4 overlay)
     return colour;
 }
 
-float4 main(PixelInput input) : SV_Target0
+static bool tinted = false;
+static float4 surface = 0.0;
+
+void AddPart(uint index)
+{
+    const MaterialPart part = PartAt(index);
+    if (part.tint == (tinted ? kTintRemoves : kTintAdds))
+        return;
+    float3 value = RunLayers(part.layers);
+    if (part.light == kLightDiffuse)
+        value *= lighting.diffuse;
+    else if (part.light == kLightHighlight)
+        value *= lighting.gleam;
+    else if (part.light == kLightSunlight)
+        value *= lighting.sunlight;
+    if (part.tint == kTintColours && tinted)
+        value *= tint.xyz;
+    if (part.light == kLightGlow)
+        surface.w += dot(saturate(value), 1.0 / 3.0);
+    else if (part.light == kLightOpacity)
+        surface.w += value.x;
+    else
+        surface.xyz += value;
+}
+
+float4 main(PixelInput input
+#ifdef ALPHA_TEST
+            , out uint coverage : SV_Coverage
+#endif
+            ) : SV_Target0
 {
     const MaterialHeader material = ReadMaterial();
     ReadInputs(input);
@@ -264,35 +316,13 @@ float4 main(PixelInput input) : SV_Target0
     FindNormal(material);
     ReadDirectedTextures(material);
 
-    Lighting lighting = (Lighting)0;
     [branch]
     if (material.lit)
-        lighting = FindLight(material, input.position.xy);
+        FindLight(material, input.position.xy);
 
-    const bool tinted = Switch(129);
-    float4 colour = 0.0;
-    MATERIAL_LOOP
-    for (uint i = 0; i < material.partCount; ++i)
-    {
-        const MaterialPart part = PartAt(i);
-        if (part.tint == (tinted ? kTintRemoves : kTintAdds))
-            continue;
-        float3 value = RunLayers(part.layers);
-        if (part.light == kLightDiffuse)
-            value *= lighting.diffuse;
-        else if (part.light == kLightHighlight)
-            value *= lighting.gleam;
-        else if (part.light == kLightSunlight)
-            value *= lighting.sunlight;
-        if (part.tint == kTintColours && tinted)
-            value *= tint.xyz;
-        if (part.light == kLightGlow)
-            colour.w += dot(saturate(value), 1.0 / 3.0);
-        else if (part.light == kLightOpacity)
-            colour.w += value.x;
-        else
-            colour.xyz += value;
-    }
+    tinted = Switch(129);
+    EACH_PART(material.partCount, AddPart)
+    float4 colour = surface;
     if (material.gleams)
         colour.w += lighting.sunGleam;
 
@@ -302,5 +332,8 @@ float4 main(PixelInput input) : SV_Target0
         colour.xyz = Grey(colour.xyz);
     if (material.exposed)
         colour = Expose(colour);
-    return Tested(colour);
+#ifdef ALPHA_TEST
+    colour = TestedSmoothly(colour, coverage);
+#endif
+    return colour;
 }

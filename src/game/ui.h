@@ -796,13 +796,6 @@ void Group823EAB38_823EF748(struct DialogLine* line, struct Dialog* dialog, Ring
 struct Entity* UsesStr_dialog_helper(struct Dialog* dialog, uint32_t slot); // 0x823EBBC8
 void UsesStr_dialog_helper_823EC6D0(struct Dialog* dialog, uint32_t slot); // 0x823EC6D0
 
-// The pause scene, scene 24; offsets in comments are the Xbox's.
-struct PauseScene : UIScene // 0x8255B598
-{
-    uint8_t unkB1[0xDF];
-    uint32_t childScene; // 0x190, a child scene PauseMenu_Close closes first, instead of the pause scene
-};
-
 extern uint32_t g_pauseScene;          // the pause scene's id, -1 while it's closed
 extern int32_t g_pauseMenuClosing;     // PauseMenu_Open clears it, PauseMenu_Close sets it
 extern uint32_t g_pauseMenuCloseFrame; // g_frameCount when PauseMenu_Close last ran

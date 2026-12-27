@@ -7,16 +7,16 @@
 struct D3DSurface;
 struct D3DTexture;
 
-// The post-process textures and surfaces PostProcess_CreateBuffers sets up once.
+// The post-process textures and surfaces PostProcess_CreateBuffers sets up, for each size the picture gets.
 extern D3DTexture g_screenTexture;         // screen size, at the start of g_screenBuffer
 extern D3DTexture g_depthTexture;          // screen size, format 0x1A220197, at the start of g_depthBuffer
 extern D3DTexture g_depthAsColourTexture;  // screen size, at the start of g_depthBuffer
 extern D3DTexture g_viewportDepthTexture;  // a copy of g_depthTexture
 extern D3DTexture g_viewportDepthAsColour; // a copy of g_depthAsColourTexture
-extern D3DTexture g_fullScreenCopy;        // 1280x720, at the start of g_screenBuffer
-extern D3DTexture g_halfWidthCopy;         // 640x720, at the end of g_screenBuffer
-extern D3DTexture g_topHalfCopy;           // 1280x352, at the end of g_screenBuffer
-extern D3DTexture g_bottomHalfCopy;        // 1280x368, at the end of g_screenBuffer
+extern D3DTexture g_fullScreenCopy;        // screen size, at the start of g_screenBuffer
+extern D3DTexture g_halfWidthCopy;         // half as wide, at the end of g_screenBuffer
+extern D3DTexture g_topHalfCopy;           // the upper 352 of 720 lines, at the end of g_screenBuffer
+extern D3DTexture g_bottomHalfCopy;        // the lower 368 of 720 lines, at the end of g_screenBuffer
 extern D3DSurface* g_postColourTarget;
 extern D3DSurface* g_postDepthTarget;
 extern D3DTexture g_downscaledTextures[5];   // 1/2 to 1/32 of the screen, packed into g_largeBuffer
@@ -24,12 +24,13 @@ extern D3DSurface* g_downscaledTargets[5]; // one surface per g_downscaledTextur
 extern D3DSurface* g_savedRenderTarget;    // the render target Render_SaveTargetsAndClear kept
 extern D3DSurface* g_savedDepthTarget;     // the depth target it kept
 extern D3DRect g_clearedRect;              // the rectangle it cleared
-extern D3DTexture g_photoTexture;          // screen size, format 0x28280086, at the start of g_photoTextureBuffer
+extern D3DTexture g_photoTexture;          // always 1280x720, format 0x28280086, at the start of g_photoTextureBuffer
 extern D3DTexture g_chameleonDepthView;    // Common_util_82208B50's memory seen as format 0x18280186, set by WorldPartE7C_Init
 extern D3DTexture g_depthColourView;       // g_depthTexture's memory seen as A8R8G8B8, set by Group82301128
 extern D3DTexture g_ghostBlocksDepthView;  // Common_util_82208B50's memory seen as format 0x18280186, set by FxGhostBlocks_Init
 
-// The physical buffers behind them, each a size then its memory.
+// The physical buffers behind them, each a size then its memory, which stays where it is. The screen and depth buffers'
+// sizes are what the picture takes of them.
 extern uint32_t g_largeBufferSize;
 extern uint8_t* g_largeBuffer;
 extern uint32_t g_screenBufferSize;
@@ -49,7 +50,7 @@ void PostProcess_CreateBuffers(); // 0x822E8660
 struct WorldQuadLists* Group82301128(); // 0x82301128
 void Render_SaveTargetsAndClear(const D3DRect* rect);         // 0x822E8F38
 void Render_ResolveAndRestoreTargets(D3DTexture* texture);    // 0x822E90C0
-// The 1280x720 copy for a full screen viewport, else the half width one, or the bottom or top half for split heights.
+// The full screen copy for a full screen viewport, else the half width one, or the bottom or top half for split heights.
 D3DTexture* ScreenCorruptionEffect_util(const D3DViewport* viewport); // 0x822E8AE8
 // The same pick for the aspect viewport, with lower in place of the viewport's y.
 D3DTexture* Game_util_821FFF38(int32_t lower); // 0x821FFF38

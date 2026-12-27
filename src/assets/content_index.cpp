@@ -75,11 +75,16 @@ bool ContentIndex::Load(const std::filesystem::path& file)
     std::ifstream stream(file, std::ios::binary);
     if (!stream)
         return false;
-    std::string line;
-    while (std::getline(stream, line))
+    // All at once, as a hard disk has other things to read at the same time.
+    std::string text(static_cast<size_t>(stream.seekg(0, std::ios::end).tellg()), '\0');
+    if (!stream.seekg(0).read(text.data(), static_cast<std::streamsize>(text.size())))
+        return false;
+    std::string_view left = text;
+    for (size_t end; (end = left.find('\n')) != std::string_view::npos; left.remove_prefix(end + 1))
     {
+        std::string_view line = left.substr(0, end);
         ContentRow row;
-        if (!stream.eof() && ParseRow(line, &row)) // the header isn't a row, and a whole line ends in '\n'
+        if (ParseRow(line, &row)) // the header isn't a row, and a whole line ends in '\n'
             Add(std::move(row));
     }
     return true;

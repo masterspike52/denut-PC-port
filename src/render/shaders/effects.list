@@ -46,6 +46,7 @@ pixel blobs_pixel.hlsl BlobsRestore 42b6eba1
 pixel blobs_pixel.hlsl BlobsCombine 42c22b7b
 pixel decals_pixel.hlsl HitLevelBoundary 425b0f0d
 pixel footprint_pixel.hlsl FootPrint 42b9efca
+pixel footprint_pixel.hlsl FootPrintOfSamples -
 pixel volumetric_decals_pixel.hlsl VolumetricDecalRipple 427642a3
 pixel volumetric_decals_pixel.hlsl VolumetricDecalBackground 42ac5c0f
 pixel droplets_pixel.hlsl DropletTrail 42b5eee8

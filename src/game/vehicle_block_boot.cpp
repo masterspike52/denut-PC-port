@@ -182,10 +182,10 @@ void vehicleBlockBootInABox_HandleMessage(Object* object, void* message)
         if (action->hitEntity)
         {
             const auto* const range = static_cast<const WorldMessageRange*>(message);
-            const auto* const end = static_cast<const VehicleSpringContact*>(range->end);
-            for (auto* contact = static_cast<const VehicleSpringContact*>(range->begin); contact < end; ++contact)
+            const auto* const end = static_cast<const BrokenOffPart*>(range->end);
+            for (auto* part = static_cast<const BrokenOffPart*>(range->begin); part < end; ++part)
             {
-                if (action->hitEntity == contact->entity && action->hitShapeKey == contact->shapeKey)
+                if (action->hitEntity == part->body && action->hitShapeKey == static_cast<uint32_t>(part->shapeKey))
                 {
                     action->hitEntity = nullptr;
                     action->hitShapeKey = kNoKey;

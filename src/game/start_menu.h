@@ -89,6 +89,11 @@ struct StartMenu : UIScene
     float storageWaitStartTime;         // 0x1B4, Time_SinceStartup when the wait began
     uint8_t isWaitingForStorage = 0;    // 0x1B8, set while the wait runs
     uint8_t unk1B9[7];
+
+    // Not the Xbox's.
+    int32_t wantsGraphics = 0;    // set once the display settings' graphics button is pressed, for the next update
+    int32_t showsGraphics = 0;    // set while the game information scene lists the graphics options
+    int32_t startsOnGraphics = 0; // set to open the display settings on that button, when they come back
 };
 
 // The "StartMenu_ToolBarList" list (vtable 0x821581E0), 32 bytes on the Xbox: the pages' icons.

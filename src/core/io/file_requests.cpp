@@ -255,6 +255,11 @@ uint32_t AddAssetRequest::Poll(FileManager* manager)
     return status;
 }
 
+bool AddAssetRequest::OnlyFlushes() const
+{
+    return task && task->OnlyFlushes();
+}
+
 // 0x826D3690. Deletes the key without clearing it, as the original does.
 void AddAssetRequest::Cancel()
 {

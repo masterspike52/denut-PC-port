@@ -4,10 +4,16 @@
 #include <string>
 #include <vector>
 
+#include "install/monitor.h"
+
 namespace install
 {
 struct Options
 {
+    std::filesystem::path disc;              // the image to extract, unless empty
+    std::filesystem::path titleUpdate;       // the package to extract, unless empty
+    std::vector<std::filesystem::path> packages; // of downloaded content to add
+
     std::filesystem::path game = "assets";   // what the game sees as GAME:
     std::filesystem::path update = "update"; // and as UPDATE:
     std::filesystem::path dlc = "dlc";       // downloaded packages, as they come off the Xbox's disk
@@ -15,8 +21,18 @@ struct Options
     std::vector<std::string> only; // asset types to convert, all when empty
     std::vector<std::string> redo; // asset types to convert again
     unsigned jobs = 1;
+    bool onlyPack = false; // extracts and converts nothing
+    bool pack = true;      // false leaves no pack, so the game loads the converted files themselves
 };
 
-// Converts what isn't installed yet, or whose game file or converter has changed. The process's exit code.
+unsigned DefaultJobs();
+
+// These return false when they can't be finished, and why is empty if that's because they were stopped. Assets that
+// can't be converted are only reported.
+bool Extract(const Options& options, Monitor& monitor, std::string* why); // into the game, update and dlc folders
+bool Convert(const Options& options, Monitor& monitor, std::string* why); // what's new or has changed
+bool Pack(const Options& options, Monitor& monitor, std::string* why);
+
+// All of it. The process's exit code.
 int Install(const Options& options);
 } // namespace install

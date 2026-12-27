@@ -225,6 +225,13 @@ void D3DDevice_Clear(D3DDevice* device, uint32_t count, const D3DRect* rects, ui
                      float z, uint32_t stencil, bool edramClear);                       // 0x8224F238
 void D3DDevice_ClearF(D3DDevice* device, uint32_t flags, const D3DRect* rect, const Vec4* color, float z,
                       uint32_t stencil); // 0x8224F110
+// Port-only: what the targets of D3DDevice_Clear's flags have won't be read anymore, as the next draws cover it.
+void D3DDevice_DiscardTargets(D3DDevice* device, uint32_t flags);
+// Port-only, for D3DDevice_Resolve's flags: once anything else is drawn to the depth, the texture is only read as depth
+// and not as the colours of its words.
+constexpr uint32_t kResolveBriefWords = 0x80000000;
+// Port-only too: few frames have effects that read the colours. When one appears it may see what was drawn since.
+constexpr uint32_t kResolveRare = 0x40000000;
 void D3DDevice_Resolve(D3DDevice* device, uint32_t flags, const void* sourceRect, void* destTexture,
                        const void* destPoint, uint32_t destLevel, uint32_t destSliceOrFace,
                        const float* clearColor, float clearZ, uint32_t clearStencil,
@@ -304,8 +311,23 @@ void D3DDevice_DirtySamplerStates(D3DDevice* device, uint32_t count);
 // Port-only: what a place in clip space, times the matrix, changes by back to where the next draws had it a frame ago.
 // Null for draws that stay where they are.
 void D3DDevice_SetMotion(D3DDevice* device, const Matrix44* motion);
+// Port-only: the draws while it's set only show once all of them can be drawn, for those that later ones have to cover.
+void D3DDevice_SetDrawsTogether(D3DDevice* device, bool together);
+// Port-only: darkens the corners of what the targets have in the viewport: its x, y, width and height. The projection is
+// the depth's scale and offset, and one over the scales of x and y.
+void D3DDevice_DrawOcclusion(D3DDevice* device, const float (&viewport)[4], const float (&projection)[4],
+                             uint32_t samples, bool isHalfSize);
+// Port-only: mirrors what the targets have in the shiny surfaces that were drawn to them since BeginReflections. A ray
+// for each pixel of those goes over the picture in that many steps.
+void D3DDevice_BeginReflections(D3DDevice* device);
+void D3DDevice_DrawReflections(D3DDevice* device, const float (&viewport)[4], const float (&projection)[4],
+                               uint32_t steps, bool isHalfSize);
+// Port-only: smooths the edges in the first target, which can't be multisampled, with SMAA or else FXAA.
+void D3DDevice_SmoothEdges(D3DDevice* device, bool isThorough);
 // Port-only: from here on the frame may be drawn several times, up to how things were at that time.
 void D3DDevice_BeginPicture(D3DDevice* device, int64_t time);
+// Port-only: ends the frame like the swap, but it's shown at that time and for that many of the display's blanks.
+void D3DDevice_SwapAhead(D3DDevice* device, void* frontBuffer, uint32_t blanks, int64_t showAt);
 
 // Draws.
 void* D3DDevice_BeginVertices(D3DDevice* device, uint32_t primitiveType, uint32_t vertexCount,

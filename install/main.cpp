@@ -2,28 +2,36 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string_view>
-#include <thread>
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "install/converter.h"
+#include "install/gui/window.h"
 #include "install/install.h"
 
 namespace
 {
-constexpr unsigned kMaxDefaultJobs = 4;
-
 constexpr char kUsage[] =
     "denut_install [options]\n"
-    "Converts the game's files into the content folder denut loads. A second run converts only what has changed.\n"
+    "Turns the game's files into the content folder denut loads. A second run converts only what has changed.\n"
+    "Without any options it opens a window that does it all.\n"
     "\n"
-    "  --game <folder>    the game's files (default: assets)\n"
-    "  --update <folder>  the title update's files (default: update)\n"
-    "  --dlc <folder>     the game's downloaded content packages, if any (default: dlc)\n"
-    "  --out <folder>     where the converted files go (default: content)\n"
-    "  --only <types>     convert only these asset types, comma separated\n"
-    "  --redo <types>     convert these asset types again, comma separated\n"
-    "  --jobs <count>     threads (default: one per core, at most 4)\n";
+    "  --disc <file>          extract this image of the game's disc into the game folder first\n"
+    "  --title-update <file>  extract this title update 3 package into the update folder first\n"
+    "  --add-dlc <file>       put this downloaded content package into the dlc folder first\n"
+    "  --game <folder>        the game's files (default: assets)\n"
+    "  --update <folder>      the title update's files (default: update)\n"
+    "  --dlc <folder>         the game's downloaded content packages, if any (default: dlc)\n"
+    "  --out <folder>         where the converted files go (default: content)\n"
+    "  --only <types>         convert only these asset types, comma separated\n"
+    "  --redo <types>         convert these asset types again, comma separated\n"
+    "  --jobs <count>         threads (default: one per core, at most 4)\n"
+    "  --only-pack            convert nothing, only pack what's in the content folder already\n"
+    "  --no-pack              leave the converted files unpacked, which makes denut load slower\n";
 
 bool ParseTypes(std::string_view list, std::vector<std::string>* out)
 {
@@ -45,8 +53,16 @@ bool ParseTypes(std::string_view list, std::vector<std::string>* out)
 
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
+    ::SetPriorityClass(::GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    if (argc < 2)
+        return install::RunWindow();
+#else
+    static_cast<void>(::nice(5));
+#endif
+
     install::Options options;
-    options.jobs = std::clamp(std::thread::hardware_concurrency(), 1u, kMaxDefaultJobs);
+    options.jobs = install::DefaultJobs();
     for (int i = 1; i < argc; ++i)
     {
         const std::string_view name = argv[i];
@@ -56,8 +72,24 @@ int main(int argc, char** argv)
             std::fputs(kUsage, stdout);
             return 0;
         }
+        if (name == "--only-pack")
+        {
+            options.onlyPack = true;
+            continue;
+        }
+        if (name == "--no-pack")
+        {
+            options.pack = false;
+            continue;
+        }
         bool ok = value != nullptr;
-        if (ok && name == "--game")
+        if (ok && name == "--disc")
+            options.disc = value;
+        else if (ok && name == "--title-update")
+            options.titleUpdate = value;
+        else if (ok && name == "--add-dlc")
+            options.packages.emplace_back(value);
+        else if (ok && name == "--game")
             options.game = value;
         else if (ok && name == "--update")
             options.update = value;
@@ -80,7 +112,5 @@ int main(int argc, char** argv)
         }
         ++i;
     }
-
-    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
     return install::Install(options);
 }

@@ -65,7 +65,7 @@ public:
     void (*onEnd)(Entity* pad); // 0x68C
     ScreenBlurEffect* blur; // 0x690, its blur, which it drives
     uint8_t unk694[0xC];
-    Values slotValues[2];      // 0x6A0, per viewport slot
+    Values slotValues[2]{};    // 0x6A0, per viewport slot
 };
 
 // The warp pad entity's (objTag_BanjoX_ShowDownTown_WarpPad); the pad's fields are the entity's warpPad.

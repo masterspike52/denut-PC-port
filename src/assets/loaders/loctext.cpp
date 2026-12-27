@@ -58,7 +58,7 @@ bool GetU16(const Json* value, uint16_t* out)
 
 // Rebuilds the asset with offsets in it, which LocTextAsset_OnLoad turns into addresses. LocTextReader_LookUp only
 // uses the table's list of strings, so the list of their names is left out.
-bool LoadLocText(const InstalledFile& file, LoadedAsset* out)
+bool BuildLocText(const InstalledFile& file, BuiltAsset* out)
 {
     Json document;
     if (!file.ReadJson(&document))
@@ -115,21 +115,19 @@ bool LoadLocText(const InstalledFile& file, LoadedAsset* out)
     table.insert(table.end(), first, first + characterBytes);
 
     // The characters land on an even address, as the header's 28, 8 and 6 byte parts all keep them there.
-    RecordBlob blob;
+    std::vector<uint8_t>& bytes = out->blob.bytes;
     const size_t tableAt = (namesAt + names.size() + 3) & ~size_t{3};
-    blob.bytes.assign(tableAt + table.size(), 0);
+    bytes.assign(tableAt + table.size(), 0);
     LocTextAsset header = {};
     header.stringTable = static_cast<uint32_t>(tableAt);
     header.entries = entries.empty() ? 0 : static_cast<uint32_t>(sizeof(LocTextAsset));
     header.entryCount = static_cast<uint16_t>(entries.size());
-    std::memcpy(blob.bytes.data(), &header, sizeof(header));
+    std::memcpy(bytes.data(), &header, sizeof(header));
     if (!entries.empty())
-        std::memcpy(blob.bytes.data() + sizeof(header), entries.data(), entries.size() * sizeof(LocTextEntry));
-    std::copy(names.begin(), names.end(), blob.bytes.begin() + static_cast<ptrdiff_t>(namesAt));
-    std::copy(table.begin(), table.end(), blob.bytes.begin() + static_cast<ptrdiff_t>(tableAt));
-
-    out->address = PlaceRecord(blob, 16);
-    out->size = static_cast<uint32_t>(blob.bytes.size());
-    return out->address != nullptr;
+        std::memcpy(bytes.data() + sizeof(header), entries.data(), entries.size() * sizeof(LocTextEntry));
+    std::copy(names.begin(), names.end(), bytes.begin() + static_cast<ptrdiff_t>(namesAt));
+    std::copy(table.begin(), table.end(), bytes.begin() + static_cast<ptrdiff_t>(tableAt));
+    out->size = static_cast<uint32_t>(bytes.size());
+    return true;
 }
 } // namespace assets

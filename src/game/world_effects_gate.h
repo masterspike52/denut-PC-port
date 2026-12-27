@@ -57,7 +57,7 @@ public:
     int32_t nextSquare;     // 0x90, the next one to be made
     uint8_t unk94[0xC];
     Square squares[kSquares]; // 0xA0
-    Values slotValues[2];     // 0x30A0, per viewport slot
+    Values slotValues[2]{};   // 0x30A0, per viewport slot
 };
 
 // The world object vtable 0x82113BB4 starts, 0x13C0 bytes on the Xbox: an air gate's textured middle and the trails
@@ -125,5 +125,5 @@ public:
     float middleScrolls[2];           // 0x6F0, the plain middle's scroll
     float trailScrollU;               // 0x6F8, the trails' second u scroll
     float trailScrollV;               // 0x6FC, and v
-    Values slotValues[2];             // 0x700, per viewport slot
+    Values slotValues[2]{};           // 0x700, per viewport slot
 };

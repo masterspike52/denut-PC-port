@@ -148,6 +148,7 @@ class ContentWriteTask : public AssetDatabaseTask
 public:
     void Start(int32_t priority, void* userData) override; // 0x82299358
     uint32_t Poll() override;                              // 0x822993A0
+    bool OnlyFlushes() const override { return step == 7; } // where the package is closed
 
     ContentDatabase* database = nullptr;
     AssetFileDesc* file = nullptr;

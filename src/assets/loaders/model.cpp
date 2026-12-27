@@ -4,6 +4,7 @@
 #include <format>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "assets/gpu_data.h"
@@ -14,7 +15,6 @@
 #include "assets/types/shader_record.h"
 #include "render/material.h"
 #include "render/model_vertex.h"
-#include "render/shader_library.h"
 
 namespace assets
 {
@@ -104,7 +104,7 @@ bool AddBuffers(const Json& list, const ViewFile& views, RecordBlob* blob)
     return true;
 }
 
-// Its header goes to each of its objects and its literals to where the graphs' lists point, as LoadShader has them.
+// Its header goes to each of its objects and its literals to where the graphs' lists point, as BuildShader has them.
 // Which shader of ours it is comes after everything else, with what that draws with.
 bool AddShader(const Json& item, const ViewFile& views, RecordBlob* blob)
 {
@@ -121,28 +121,25 @@ bool AddShader(const Json& item, const ViewFile& views, RecordBlob* blob)
         !ReadUnsigned(*code, "codeOffset", &codeOffset) || headerBytes < sizeof(D3DShaderCode) ||
         headerBytes > blob->bytes.size() || codeOffset > blob->bytes.size())
         return false;
-    const render::Program* program = render::FindProgram(name->Text());
     std::span<const uint8_t> drawnWith;
-    if (!program || (item.Find("view") && !views.View(item, &drawnWith)))
+    if (item.Find("view") && !views.View(item, &drawnWith))
         return false;
-    const size_t expected = program->stage == render::Stage::Vertex ? sizeof(render::ModelVertexData)
-                                                                    : sizeof(render::MaterialData);
-    if (!drawnWith.empty() && drawnWith.size() != expected)
-        return false;
-    if (!drawnWith.empty() && program->stage == render::Stage::Pixel)
-    {
-        render::MaterialData material;
-        std::memcpy(&material, drawnWith.data(), sizeof(material));
-        program = render::FindMaterialProgram(material);
-    }
 
     RecordBlob shader;
     Codec codec(*data, headerBytes + codeOffset, &shader);
     VisitShaderRecord(codec, 0);
     if (!codec.Ok())
         return false;
+    const bool isVertex = (WordAt(shader.bytes, offsetof(D3DShaderCode, flags)) & kShaderIsVertex) != 0;
+    if (!drawnWith.empty() &&
+        drawnWith.size() != (isVertex ? sizeof(render::ModelVertexData) : sizeof(render::MaterialData)))
+        return false;
+    ShaderSlot slot;
+    slot.name = name->Text();
+    if (!drawnWith.empty() && !isVertex)
+        slot.found = ShaderSlot::Found::ByMaterial;
     constexpr uint32_t kSlot = offsetof(D3DShaderCode, shaderAddress);
-    const uint32_t reference = AddShaderReference(*program, drawnWith, blob);
+    const uint32_t reference = AddShaderReference(std::move(slot), drawnWith, blob);
     std::memcpy(shader.bytes.data() + kSlot, &reference, sizeof(reference));
     const std::span<const uint8_t> bytes(shader.bytes);
     for (size_t i = 0; i < objects->Count(); ++i)
@@ -172,7 +169,7 @@ bool AddModelTextures(const InstalledFile& file, const Json& objects, RecordBlob
 } // namespace
 
 // The chunk table and its chunks, the vertex and index buffers, the shaders, then the textures the model holds itself.
-bool LoadModel(const InstalledFile& file, LoadedAsset* out)
+bool BuildModel(const InstalledFile& file, BuiltAsset* out)
 {
     std::vector<uint8_t> text;
     std::string why;
@@ -190,19 +187,16 @@ bool LoadModel(const InstalledFile& file, LoadedAsset* out)
         !ReadUnsigned(document, "gpuSize", &out->gpuSize) || !ReadUnsigned(document, "recordSize", &bytes) || !bytes)
         return false;
 
-    RecordBlob blob;
-    ModelCodec codec(*data, ModelKinds(), bytes, &blob);
+    out->alignment = kModelPartAlignment;
+    ModelCodec codec(*data, ModelKinds(), bytes, &out->blob);
     codec.VisitObjects("objects", kModelFirstKind);
-    if (!codec.Ok() || !AddBuffers(*buffers, views, &blob))
+    if (!codec.Ok() || !AddBuffers(*buffers, views, &out->blob))
         return false;
     for (size_t i = 0; i < shaders->Count(); ++i)
     {
-        if (!AddShader(shaders->At(i), views, &blob))
+        if (!AddShader(shaders->At(i), views, &out->blob))
             return false;
     }
-    if (!AddModelTextures(file, *data->Find("objects"), &blob))
-        return false;
-    out->address = PlaceRecord(blob, kModelPartAlignment);
-    return out->address != nullptr;
+    return AddModelTextures(file, *data->Find("objects"), &out->blob);
 }
 } // namespace assets

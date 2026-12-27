@@ -176,12 +176,12 @@ void LevelElement31_Run(LevelElement* element, GameWorld* world, uint32_t unk); 
 
 // A point held on an entity (or on body) with two directions, 160 bytes; Common_util_8253D138 places an end by it.
 struct Entity;
+// The rope copies it as a RopeAttachBlock, so their fields have to be in the same places.
 struct RopeAttachPoint // 0x8253D7B8
 {
     uint8_t unk00[0x40];
     Entity* entity; // 0x40, the entity the point is on
     void* body;     // 0x44, a rigid body used in its place when Common_util_8253D138 is asked to
-    uint8_t unk48[8];
     Vec4 pivot;              // 0x50, the point, in the entity's space
     Vec4 twist;              // 0x60, a direction
     Vec4 plane;              // 0x70, another

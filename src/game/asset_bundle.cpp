@@ -372,7 +372,7 @@ void AssetBundle_LoadStream(BundleOwner* owner, const AssetId* id, bool wait)
             bool idle;
             {
                 std::lock_guard guard(g_fileManager->lock);
-                idle = g_fileManager->active.empty();
+                idle = !FileManager_IsBusy(g_fileManager);
             }
             if (idle && g_fileManager->requests->IsEmpty())
                 break;

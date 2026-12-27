@@ -28,8 +28,10 @@ constexpr uint16_t kNoCallbacks = 0xFFFF;
 constexpr uint16_t kQualityFixed = 1;
 constexpr uint16_t kQualityKeyframed = 2;
 constexpr uint16_t kQualityDebris = 3;
+constexpr uint16_t kQualityMoving = 4;
 constexpr uint16_t kQualityCritical = 5;
 constexpr uint16_t kQualityBullet = 6;
+constexpr uint16_t kQualityCharacter = 8;
 constexpr uint16_t kQualityReporting = 9; // keyframed, and told of what it touches that can't move
 constexpr float kSphereRatio = 0.8f;      // inertias closer than that make a sphere's motion
 constexpr float kKeyframedMaxVelocity = 1000000.0f;
@@ -744,7 +746,9 @@ void RigidBody::PushQuality()
 {
     if (!jolt)
         return;
-    const bool cast = collidable.quality == kQualityCritical || collidable.quality == kQualityBullet;
+    // The ones that the original's table (0x82945750) never lets through what's fixed, however fast they are.
+    const bool cast = collidable.quality == kQualityMoving || collidable.quality == kQualityCritical ||
+                      collidable.quality == kQualityBullet || collidable.quality == kQualityCharacter;
     Interface().SetMotionQuality(jolt->GetID(), cast ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete);
     jolt->SetCollideKinematicVsNonDynamic(collidable.quality == kQualityReporting);
 }

@@ -8,6 +8,7 @@
 #include "core/thread_registry.h"
 #include "game/audio.h"
 #include "game/camera.h"
+#include "game/display.h"
 #include "game/game_init.h"
 #include "game/game_update.h"
 #include "game/input.h"
@@ -18,6 +19,7 @@
 #include "game/ui.h"
 #include "game/worlds.h"
 #include "platform/platform.h"
+#include "render/work_clock.h"
 
 int32_t g_startupPhase;
 uint32_t g_frameCount;
@@ -63,10 +65,12 @@ int GameMain()
     g_startupPhase = 0;
 
     Game_Init();
+    render::CountWork(render::FrameThread::Game);
 
     bool running;
     do
     {
+        Display_FollowWindow();
         running = Game_Tick();
         Game_RenderFrame();
         if (g_frameCountdownEnabled && g_frameCountdown > 0)

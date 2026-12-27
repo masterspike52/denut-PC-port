@@ -163,7 +163,7 @@ void Game_RenderFrame_helper_8223B818(LevelWater* water, int32_t viewport, const
     D3DRect rect;
     Viewport_GetSplitScreenPixelRect(static_cast<uint32_t>(viewport), &rect, scene);
     D3DDevice_Resolve(device, 0, &rect, lower, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
-    D3DDevice_Resolve(device, 0x14, &rect, scene, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
+    D3DDevice_Resolve(device, 0x14 | kResolveBriefWords, &rect, scene, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
 
     const ViewportView& slot = g_viewportViews[viewport];
     const Matrix44 view = slot.isActive ? slot.view : g_viewMatrix;
@@ -501,14 +501,26 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
         }
     }
 
-    // Tiles alternate predication 3 and 12; each draw tells the pixel shader which half it is and the split.
-    const int32_t a = !single && two;
-    const int32_t b = !single && !two;
-    const int32_t base = viewport ? 2 : 0;
-    const Vec4 firstHalf = {static_cast<float>(b), 0.0f, static_cast<float>((base + 1) * a),
-                            static_cast<float>(single)};
-    const Vec4 secondHalf = {0.0f, static_cast<float>(b), static_cast<float>((base + 2) * a),
-                             static_cast<float>(single)};
+    // The Xbox draws the water in the screen's two halves, and the pixel shader reads nothing from the other one.
+    // The port has the whole picture, so only a split screen still needs them.
+    const auto draw = [&](uint32_t primitive, uint32_t first, uint32_t count) {
+        if (single || !two)
+        {
+            D3DDevice_SetPredication(device, 0);
+            SetPs(device, 222, Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+            Game_RenderFrame_helper_821FF958(device, primitive, 0, first, count);
+            return;
+        }
+        const float base = viewport ? 2.0f : 0.0f;
+        D3DDevice_SetPredication(device, 3);
+        D3DDevice_SetBoolConstants(device, 0, &one, 1);
+        SetPs(device, 222, Vec4{0.0f, 0.0f, base + 1.0f, 0.0f});
+        Game_RenderFrame_helper_821FF958(device, primitive, 0, first, count);
+        D3DDevice_SetPredication(device, 0xC);
+        D3DDevice_SetBoolConstants(device, 0, &zero, 1);
+        SetPs(device, 222, Vec4{0.0f, 0.0f, base + 2.0f, 0.0f});
+        Game_RenderFrame_helper_821FF958(device, primitive, 0, first, count);
+    };
     if (body->layerEnabled[1])
     {
         D3DDevice_SetBoolConstants(device, 2, &zero, 1);
@@ -518,8 +530,6 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
         D3DDevice_SetVertexShader(device, sheet->usesOwnVertexShader ? sheet->vertexShader : g_vertexShaders[18]);
         device->vertexDeclaration = g_vertexDeclarations[14].declaration;
         device->dirtyStates |= 0x80000;
-        D3DDevice_SetPredication(device, 3);
-        D3DDevice_SetBoolConstants(device, 0, &one, 1);
         Class8206BFB0_util_821DE438(device, sheet->gridIndices);
         SetTessellation(device);
         for (int32_t i = 0; i < sheet->gridBufferCount; ++i)
@@ -528,15 +538,7 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
             if (!range.indexCount)
                 continue;
             D3DDevice_SetStreamSource(device, 0, sheet->gridBuffers[i], 0, 36, 1);
-            D3DDevice_SetPredication(device, 3);
-            D3DDevice_SetBoolConstants(device, 0, &one, 1);
-            SetPs(device, 222, firstHalf);
-            Game_RenderFrame_helper_821FF958(device, 0x11, 0, range.firstIndex, range.indexCount);
-            D3DDevice_SetPredication(device, 0xC);
-            D3DDevice_SetBoolConstants(device, 0, &zero, 1);
-            SetPs(device, 222, secondHalf);
-            Game_RenderFrame_helper_821FF958(device, 0x11, 0, range.firstIndex, range.indexCount);
-            r = Vec4{0.0f, static_cast<float>(b), static_cast<float>(single), r.w};
+            draw(0x11, range.firstIndex, range.indexCount);
         }
     }
 
@@ -583,14 +585,7 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
         device->dirtyStates |= 0x80000;
         D3DDevice_SetStreamSource(device, 0, sheet->sheetVertices, 0, 48, 1);
         Class8206BFB0_util_821DE438(device, sheet->sheetIndices);
-        D3DDevice_SetPredication(device, 3);
-        D3DDevice_SetBoolConstants(device, 0, &one, 1);
-        SetPs(device, 222, firstHalf);
-        Game_RenderFrame_helper_821FF958(device, 0x12, 0, 0, kSheetPoints);
-        D3DDevice_SetPredication(device, 0xC);
-        D3DDevice_SetBoolConstants(device, 0, &zero, 1);
-        SetPs(device, 222, secondHalf);
-        Game_RenderFrame_helper_821FF958(device, 0x12, 0, 0, kSheetPoints);
+        draw(0x12, 0, kSheetPoints);
     }
 
     D3DDevice_SetPredication(device, 0);

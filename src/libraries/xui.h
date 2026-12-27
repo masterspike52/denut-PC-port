@@ -50,6 +50,9 @@ using XuiTextureLoader = int32_t (*)(void* device, const char16_t* name, XuiText
 int32_t XuiRenderInitShared(D3DDevice* device, const D3DPresentParameters* parameters,
                             XuiTextureLoader loader); // 0x82A549A8
 int32_t XuiRenderUninitShared();                      // 0x82A52D10
+// The port's: the view puts a canvas of that many pixels in the middle of a wider picture, and shapes that go from side
+// to side of it are drawn across the whole picture. A width of 0 ends this.
+void XuiRender_SetCanvas(void* dc, const Matrix44& view, float width);
 int32_t XuiRenderCreateDC(void** dc);                 // 0x82A52E60
 void XuiRenderDestroyDC(void* dc);                    // 0x82A52F10
 int32_t XuiDC_GetD3DDevice(void* dc, D3DDevice** device); // 0x82A52FE8, adds a reference to the device
@@ -63,7 +66,8 @@ struct XuiD3DTexture
     virtual D3DTexture* GetBaseTexture() = 0;
 };
 int32_t XuiD3DTexture_Create(void* device, D3DTexture* texture, void** out); // 0x82A54F70
-int32_t XuiTexture_CreateFromD3DTexture(D3DTexture* texture, void** brush);  // 0x82A54BF8
+// 0x82A54BF8. A width and height stand in for the texture's own size where the brush is placed.
+int32_t XuiTexture_CreateFromD3DTexture(D3DTexture* texture, void** brush, uint32_t width = 0, uint32_t height = 0);
 void XuiBrush_Delete(void* brush);                                           // 0x82A53120
 void Common_util_82A53258(void* texture, int32_t freeIfUnused);              // 0x82A53258, releases a texture
 // Makes the D3D texture known to XUI by the name.

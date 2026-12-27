@@ -10,12 +10,16 @@ namespace platform
 {
 using ThreadEntry = uint32_t (*)(void* param);
 
+// The game's own threads go ahead of those that a graphics driver compiles shaders on, which can take every processor.
+constexpr int32_t kGamePriority = 1;
+
 uint32_t CurrentThreadId();
 void* DuplicateCurrentThread();
-// Starts suspended, like the game's CreateThread(..., CREATE_SUSPENDED, ...) calls.
+// Starts suspended, like the game's CreateThread(..., CREATE_SUSPENDED, ...) calls, and with kGamePriority.
 void* CreateGameThread(ThreadEntry entry, void* param, uint32_t* outThreadId);
 void SetThreadProcessor(void* thread, uint32_t processor);
 void SetThreadPriority(void* thread, int32_t priority); // Win32 priority values
+void SetCurrentThreadPriority(int32_t priority);
 void ResumeGameThread(void* thread);
 void WaitGameThread(void* thread); // until it exits
 void CloseGameThread(void* thread);
@@ -75,6 +79,13 @@ void WaitEvent(Event* event);
 bool TryWaitEvent(Event* event); // true if it was signalled; an auto-reset event is consumed
 bool WaitEventFor(Event* event, uint32_t milliseconds); // false on timeout
 
+// For waits that end at a time to well under a millisecond. Each is one thread's at a time.
+struct WaitTimer;
+WaitTimer* CreateWaitTimer(); // null when there's none
+void DestroyWaitTimer(WaitTimer* timer);
+// Until the event is signalled or so much time has gone by, as QueryCounter counts it. Without any it's just the event.
+void WaitEventOrTimer(Event* event, WaitTimer* timer, int64_t time);
+
 // Growable heap; blocks are 16-byte aligned and HeapSize works on any heap's block.
 // Heap and physical blocks all lie below 4 GB, since Caff data stores pointers in 32 bits.
 struct Heap;
@@ -88,6 +99,7 @@ size_t HeapSize(Heap* heap, const void* block);
 void* PhysicalAlloc(size_t size, size_t alignment, uint32_t protect);
 void PhysicalFree(void* block);
 size_t PhysicalSize(const void* block); // XPhysicalSize
+uint64_t FreeMemory(); // bytes of the PC's memory that no program uses, those of the file cache included
 
 // XGetLanguage/XGetLocale/XGetGameRegion, numbered like the Xbox values.
 uint32_t GetLanguage();

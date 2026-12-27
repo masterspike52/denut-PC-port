@@ -32,8 +32,8 @@ DepthOutput CloudsClear(PixelInput input)
 
 // ---- A slice of a cloud.
 
-Texture2DArray<float4> shape : register(t0); // how thick it is in w
-Texture2DArray<float4> shapeNormals : register(t1);
+Texture3D<float4> shape : register(t0); // how thick it is in w
+Texture3D<float4> shapeNormals : register(t1);
 Texture2D<float4> detailNormals : register(t2);
 SamplerState shapeSampler_linear_miplinear_volumelinear : register(s0);
 SamplerState shapeNormalSampler_linear_miplinear_volumelinear : register(s1);
@@ -45,9 +45,9 @@ float4 Cloud(PixelInput input) : SV_Target0
     const float3 lightDirection = c[193].xyz;
 
     const float3 inBox = input.texcoord0.xyz;
-    const float thickness = SampleStack(shape, shapeSampler_linear_miplinear_volumelinear, inBox, 0).w;
+    const float thickness = Arranged(shape.Sample(shapeSampler_linear_miplinear_volumelinear, inBox), 0).w;
     const float3 large =
-        SampleStack(shapeNormals, shapeNormalSampler_linear_miplinear_volumelinear, inBox, 1).xyz;
+        Arranged(shapeNormals.Sample(shapeNormalSampler_linear_miplinear_volumelinear, inBox), 1).xyz;
     const float3 small =
         Arranged(detailNormals.Sample(detailNormalSampler_linear_miplinear, input.texcoord1.xy), 2).xyz;
     if (any(inBox <= 0.0) || any(inBox >= 1.0))

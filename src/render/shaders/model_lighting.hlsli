@@ -24,48 +24,121 @@ float Power(float base, float exponent)
     return exponent == 0.0 || base >= 1.0 ? 1.0 : exp2(exponent * log2(base));
 }
 
-// How much of eight places around the point the sun reaches, turned by a different angle in each pixel of a 32 x 32 tile.
-// Also gives the point's depth in the shadow map it's looked up in.
-float SunVisibility(float3 position, float2 pixel, uint biases, out float depth)
+static const float kShadowTexel = 1.0 / 1024.0;
+
+// render::ShadowSoftness, but for the game's own.
+static const uint kShadowsSoft = 1;
+static const uint kShadowsSoftest = 3;
+
+// Of the four texels around a place, by how near they are, those that let the sun through to that depth.
+float ReachedAround(Texture2D<float4> shadows, SamplerState exact, float2 place, float depth, float depthPerPlace)
 {
-    static const float2 kPlaces[8] = {
-        float2(0.0, 0.0), float2(0.574619, 0.685879), float2(-0.040088, 0.536087), float2(-0.757088, 0.349334),
-        float2(-0.670445, -0.179949), float2(-0.419418, -0.616039), float2(0.440453, -0.639399), float2(0.527837, -0.085868)};
-    const float kTexel = 1.0 / 1024.0;
+    float2 size;
+    shadows.GetDimensions(size.x, size.y);
+    const float2 texel = place * size - 0.5;
+    const float2 share = frac(texel);
+    const float4 blockers = shadows.GatherRed(exact, (floor(texel) + 1.0) / size);
+    const float4 lit = blockers >= depth - 0.5 * depthPerPlace / size.x ? 1.0 : 0.0;
+    const float2 rows = lerp(lit.wx, lit.zy, share.x);
+    return lerp(rows.x, rows.y, share.y);
+}
 
-    const float4 world = float4(position, 1.0);
-    const float distance = -dot(world, ViewRow(2));
-    const uint cascade = distance > cascadeStarts.z ? 2 : distance > cascadeStarts.y ? 1 : 0;
+// The graphics option's softer edges: more of the map, over a disc that's as wide in the world in each cascade. A surface
+// must not shade itself, so the depth is nearer to the sun the farther a place is from the middle.
+float SoftVisibility(float2 middle, float depth, uint cascade, float2 turn)
+{
+    const float scale = max(length(CascadeRow(cascade * 4).xyz), 1e-6);
+    const float depthPerPlace = 2.0 * length(CascadeRow(cascade * 4 + 2).xyz) / scale;
+    const float least = kShadowTexel * (cascade == 2 ? 0.25 : 1.0);
+    const float wanted = kShadowTexel * (shadowSoftness == kShadowsSoftest ? 4.0 : 2.0) * scale /
+                         max(length(CascadeRow(0).xyz), 1e-6);
+    const float radius = shadowSoftness == kShadowsSoft ? least : max(wanted, least);
+    const uint count = shadowSoftness == kShadowsSoft ? 8 : 16;
+    float reached = 0.0;
+    [loop]
+    for (uint i = 0; i < count; ++i)
+    {
+        const float away = sqrt((float(i) + 0.5) / float(count)) * radius;
+        float2 step;
+        sincos(float(i) * 2.39996323, step.y, step.x);
+        const float2 place = middle + away * (step.x * turn + step.y * float2(-turn.y, turn.x));
+        const float nearer = depth - max(away - least, 0.0) * depthPerPlace;
+        [branch]
+        if (cascade == 2)
+            reached += ReachedAround(farShadows, farShadowSampler_point_mippoint_aniso0, place, nearer, depthPerPlace);
+        else if (cascade == 1)
+            reached += ReachedAround(middleShadows, middleShadowSampler_point_mippoint_aniso0, place, nearer, depthPerPlace);
+        else
+            reached += ReachedAround(nearShadows, nearShadowSampler_point_mippoint_aniso0, place, nearer, depthPerPlace);
+    }
+    return reached / float(count);
+}
 
-    const float2 turn = Arranged(shadowRotations.SampleLevel(shadowRotationSampler, floor(pixel) / 32.0, 0), 12).yx;
-    // The farthest cascade's places are four times closer together.
-    const float2 axis = (turn * 2.0 - 1.0) * kTexel * (cascade == 2 ? 0.25 : 1.0);
-    const float2 across = float2(-axis.y, axis.x);
-
+// Where a point is in a cascade's map, and in z the depth it's compared with there.
+float3 PlaceInCascade(float4 world, uint cascade, uint biases)
+{
     const uint row = cascade * 4;
     const float2 clip = float2(dot(world, CascadeRow(row)), dot(world, CascadeRow(row + 1)));
-    const float2 middle = clip * float2(0.5, -0.5) + 0.5;
-    depth = dot(world, CascadeRow(row + 2));
+    float depth = dot(world, CascadeRow(row + 2));
     if (biases >= 1)
         depth -= cascade == 2 ? shadowBiases.w : cascade == 1 ? shadowBiases.z : shadowBiases.y;
     if (biases == 2)
         depth -= shadowBiases.x;
+    return float3(clip * float2(0.5, -0.5) + 0.5, depth);
+}
 
+// How much of eight places around the point the sun reaches.
+float SharpVisibility(Texture2D<float4> shadows, SamplerState exact, float3 place, float2 axis)
+{
+    static const float2 kPlaces[8] = {
+        float2(0.0, 0.0), float2(0.574619, 0.685879), float2(-0.040088, 0.536087), float2(-0.757088, 0.349334),
+        float2(-0.670445, -0.179949), float2(-0.419418, -0.616039), float2(0.440453, -0.639399), float2(0.527837, -0.085868)};
+
+    const float2 across = float2(-axis.y, axis.x);
     float reached = 0.0;
     [unroll]
     for (uint i = 0; i < 8; ++i)
     {
-        const float2 place = middle + kPlaces[i].x * axis + kPlaces[i].y * across;
-        float blocker;
-        [branch]
-        if (cascade == 2)
-            blocker = Arranged(farShadows.SampleLevel(farShadowSampler_point_mippoint_aniso0, place, 0), 15).x;
-        else if (cascade == 1)
-            blocker = Arranged(middleShadows.SampleLevel(middleShadowSampler_point_mippoint_aniso0, place, 0), 14).x;
-        else
-            blocker = Arranged(nearShadows.SampleLevel(nearShadowSampler_point_mippoint_aniso0, place, 0), 13).x;
-        reached += blocker >= depth ? 0.125 : 0.0;
+        const float2 around = place.xy + kPlaces[i].x * axis + kPlaces[i].y * across;
+        reached += shadows.SampleLevel(exact, around, 0).x >= place.z ? 0.125 : 0.0;
     }
+    return reached;
+}
+
+// The places are turned by a different angle in each pixel of a 32 x 32 tile. The cascade is only picked once, with all
+// that differs by it known in each branch. Also gives the point's depth in the shadow map it's looked up in.
+float SunVisibility(float3 position, float2 pixel, uint biases, out float depth)
+{
+    const float4 world = float4(position, 1.0);
+    const float distance = -dot(world, ViewRow(2));
+    const float2 turn = shadowRotations.SampleLevel(shadowRotationSampler, floor(pixel) / 32.0, 0).yx * 2.0 - 1.0;
+    const float2 axis = turn * kShadowTexel;
+    float3 place;
+    float reached;
+    [branch]
+    if (shadowSoftness)
+    {
+        const uint cascade = distance > cascadeStarts.z ? 2 : distance > cascadeStarts.y ? 1 : 0;
+        place = PlaceInCascade(world, cascade, biases);
+        reached = SoftVisibility(place.xy, place.z, cascade, turn);
+    }
+    else if (distance > cascadeStarts.z)
+    {
+        // Its places are four times closer together.
+        place = PlaceInCascade(world, 2, biases);
+        reached = SharpVisibility(farShadows, farShadowSampler_point_mippoint_aniso0, place, axis * 0.25);
+    }
+    else if (distance > cascadeStarts.y)
+    {
+        place = PlaceInCascade(world, 1, biases);
+        reached = SharpVisibility(middleShadows, middleShadowSampler_point_mippoint_aniso0, place, axis);
+    }
+    else
+    {
+        place = PlaceInCascade(world, 0, biases);
+        reached = SharpVisibility(nearShadows, nearShadowSampler_point_mippoint_aniso0, place, axis);
+    }
+    depth = place.z;
     return reached;
 }
 
@@ -81,6 +154,7 @@ struct Lighting
     float3 gleam;
     float sunGleam; // the sun's alone and without its colour
     float3 sunlight;
+    float sunFacing; // the sun's share in diffuse
 };
 
 void AddSun(inout Lighting lighting, float3 normal, float3 toEye, float gloss, float visibility)
@@ -88,8 +162,18 @@ void AddSun(inout Lighting lighting, float3 normal, float3 toEye, float gloss, f
     const float3 halfway = SafeNormalize(toEye + sunDirection);
     lighting.sunGleam = Power(saturate(dot(halfway, normal)), gloss) * visibility;
     lighting.sunlight = visibility * sunColour;
-    lighting.diffuse += saturate(dot(sunDirection, normal)) * lighting.sunlight;
+    lighting.sunFacing = saturate(dot(sunDirection, normal));
+    lighting.diffuse += lighting.sunFacing * lighting.sunlight;
     lighting.gleam += lighting.sunGleam * sunColour;
+}
+
+// While there's no other light yet.
+void ShadeSun(inout Lighting lighting, float visibility)
+{
+    lighting.sunGleam *= visibility;
+    lighting.sunlight *= visibility;
+    lighting.diffuse *= visibility;
+    lighting.gleam *= visibility;
 }
 
 // Switches 243, 245 ... 253 say how many there are, and the one after each whether it has a cone.

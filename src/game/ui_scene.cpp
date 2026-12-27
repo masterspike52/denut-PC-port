@@ -574,7 +574,7 @@ void XuiElement_GetAbsolutePosition(void* element, float* position)
     }
 }
 
-// 0x823B34C8. A texture covering the scene's rect from its position, rounded out to 32 pixels.
+// 0x823B34C8. A texture covering the scene's rect from its position, rounded out to 32 units.
 void UIScene_CreateRenderTarget(UIScene* scene, float width, float height)
 {
     Vec4 position;
@@ -591,13 +591,27 @@ void UIScene_CreateRenderTarget(UIScene* scene, float width, float height)
         bottom += -bottom & (kAlign - 1);
     scene->renderHeight = bottom - top;
     scene->renderWidth = right - left;
-    scene->renderTexture = D3DDevice_CreateTexture(static_cast<uint32_t>(scene->renderWidth), static_cast<uint32_t>(scene->renderHeight), 1,
-                                           1, 0, kRenderTargetFormat, 0, kTextureType);
-    D3DTexture* const texture = scene->renderTexture;
     auto* const target = static_cast<UISceneRenderTarget*>(Mem_Alloc(sizeof(UISceneRenderTarget)));
     std::memset(target, 0, sizeof(UISceneRenderTarget));
-    UIScene_CreateRenderTarget_helper(target, texture);
     scene->renderTarget = target;
+    UIScene_FitRenderTexture(scene);
+}
+
+void UIScene_FitRenderTexture(UIScene* scene)
+{
+    const float scale = Layout_PixelsPerUnit();
+    const auto width = static_cast<uint32_t>(static_cast<float>(scene->renderWidth) * scale);
+    const auto height = static_cast<uint32_t>(static_cast<float>(scene->renderHeight) * scale);
+    if (scene->renderTexture)
+    {
+        D3DSurfaceDesc desc;
+        D3DTexture_GetLevelDesc(scene->renderTexture, 0, &desc);
+        if (desc.width == width && desc.height == height)
+            return;
+        Resource_UnbindAndRelease(&scene->renderTexture);
+    }
+    scene->renderTexture = D3DDevice_CreateTexture(width, height, 1, 1, 0, kRenderTargetFormat, 0, kTextureType);
+    UIScene_CreateRenderTarget_helper(scene->renderTarget, scene->renderTexture);
 }
 
 // 0x82BC4D70

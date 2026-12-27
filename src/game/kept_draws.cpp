@@ -13,18 +13,22 @@
 #include "core/caff.h"
 #include "game/asset_handlers.h"
 #include "game/draw_context.h"
+#include "game/fur.h"
 #include "game/model_instance.h"
+#include "game/occlusion.h"
 #include "game/render_graph_sets.h"
 #include "render/device.h"
 #include "render/flat_map.h"
 #include "render/kept_models.h"
 #include "render/material.h"
+#include "render/shine.h"
 
 using namespace render;
 
 namespace
 {
 constexpr int32_t kBlendColourPass = 3; // its items have a blend colour each
+constexpr int32_t kFurPass = 4;
 constexpr uint32_t kBoneStream = 10;
 constexpr uint32_t kMaterialRegisters = 128; // what's above in a material are its literals
 constexpr uint32_t kFirstSharedRegister = 28; // of the pixel shaders': the ones before are the items' own
@@ -108,6 +112,9 @@ struct KeptItem
     KeptModel* chosen = nullptr; // the last, and what for
     uint64_t chosenFrame = 0;
     uint64_t chosenSamplers = 0;
+
+    std::shared_ptr<const ModelMesh> mesh; // or null, for good when knowsMesh is set
+    bool knowsMesh = false;
 };
 
 struct KeptPlace
@@ -486,8 +493,8 @@ void Look(KeptItem& kept, const RenderGraphDrawItem& item, const RenderGraphInst
 }
 
 // As Group821DFFF0_82376878 binds it. firstLevel is the most detailed one to use.
-const D3DTexture* TextureOf(const GraphTextureBinding& binding, const RenderGraphInstance& graph, uint32_t set,
-                            uint32_t* firstLevel)
+D3DTexture* TextureOf(const GraphTextureBinding& binding, const RenderGraphInstance& graph, uint32_t set,
+                      uint32_t* firstLevel)
 {
     const auto* const textures = CaffAt<const uint32_t>(graph.graph->textures);
     const auto* const first = CaffAt<const TextureAsset>(textures[binding.texture]);
@@ -499,10 +506,10 @@ const D3DTexture* TextureOf(const GraphTextureBinding& binding, const RenderGrap
         *firstLevel = 0;
     }
     if (chosen->kind != static_cast<int32_t>(kFrameListTexture))
-        return CaffAt<const D3DTexture>(chosen->textureHeader);
+        return CaffAt<D3DTexture>(chosen->textureHeader);
     const uint32_t block = *CaffAt<const uint32_t>(CaffAt<const uint32_t>(set)[1]) + Caff_Address(graph.graphData);
     const uint8_t frame = CaffAt<const uint8_t>(CaffAt<const uint32_t>(block)[3])[binding.sampler];
-    return CaffAt<const D3DTexture>(CaffAt<const uint32_t>(chosen->textureHeader)[frame]);
+    return CaffAt<D3DTexture>(CaffAt<const uint32_t>(chosen->textureHeader)[frame]);
 }
 
 // A read's texture and sampler, as the device would have them.
@@ -539,7 +546,8 @@ const GraphTextureBinding* LastBinding(uint32_t sampler, uint32_t* set)
     return nullptr;
 }
 
-BoundRead StateOf(const KeptItem& kept, uint32_t read, const RenderGraphInstance& graph, const DeviceImpl& device)
+BoundRead StateOf(const KeptItem& kept, uint32_t read, const RenderGraphInstance& graph, const DeviceImpl& device,
+                  bool isFur)
 {
     const uint32_t sampler = kept.material->reads[read].constant;
     BoundRead state{&device.textures[sampler], {}};
@@ -551,7 +559,8 @@ BoundRead StateOf(const KeptItem& kept, uint32_t read, const RenderGraphInstance
     if (!binding)
         return state;
     uint32_t firstLevel = 0;
-    state.texture = TextureOf(*binding, graph, set, &firstLevel);
+    D3DTexture* const texture = TextureOf(*binding, graph, set, &firstLevel);
+    state.texture = isFur ? Fur_StackFor(texture) : texture;
     state.words[0] = (state.words[0] & ~kAddressBits) | (binding->addressU & 7) << 10 | (binding->addressV & 7) << 13;
     if (state.texture && state.texture->levels)
     {
@@ -588,7 +597,10 @@ KeptModel* MakeModel(const KeptItem& kept, std::span<const BoundRead> reads, con
         return model;
     model->readsShadows = kept.material->shadowed != 0;
     if (!kept.bringsMaterial)
+    {
         model->materialBytes = WorkOutMaterial(*kept.material, registers, &model->material);
+        model->isShiny = WorkOutShine(*kept.material, model->material, &model->shine);
+    }
     model->readCount = static_cast<uint32_t>(reads.size());
     for (uint8_t i = 0; i < reads.size(); ++i)
     {
@@ -651,7 +663,7 @@ static_assert(kKeptOwnRow + kKeptMostOwnRows + 3 * kMostCopies <= kKeptPlaceRows
 } // namespace
 
 KeptPass::KeptPass(DrawContext* context, const RenderGraphInstance* graph, int32_t pass)
-    : m_context(context), m_graph(graph)
+    : m_context(context), m_graph(graph), m_isFur(pass == kFurPass)
 {
     DeviceImpl& device = ImplOf(context->device);
     if (!KeepsModels() || pass == kBlendColourPass || !device.list)
@@ -687,7 +699,7 @@ KeptModel* KeptPass::Choose(KeptItem& kept)
     uint64_t key = Mix(kept.material ? m_samplers : 0, kept.bringsMaterial);
     for (uint32_t i = 0; i < readCount; ++i)
     {
-        reads[i] = StateOf(kept, i, *m_graph, *m_device);
+        reads[i] = StateOf(kept, i, *m_graph, *m_device, m_isFur);
         const D3DTexture* const texture = reads[i].texture;
         const bool isLive = texture && texture->d3dFormat;
         if (isLive && texture->kind != D3DTexture::Kind::Cube)
@@ -746,6 +758,53 @@ void KeptPass::AddMaterial(const KeptItem& kept, KeptDraw* draw)
         offsetof(MaterialConstants, layers) + kept.material->layerCount * sizeof(MaterialLayerConstants)));
     draw->materialBytes = WorkOutMaterial(*kept.material, registers, material);
     draw->material = material;
+    draw->materialFrom = kept.material;
+}
+
+// Whether what the pass drew the last time covers all of the copies from the first matrix on.
+bool KeptPass::IsHidden(const KeptItem& kept, uint32_t first, uint32_t copies) const
+{
+    constexpr uint32_t kDepthTest = 2;
+    constexpr uint32_t kDepthFunc = 7u << 4;
+    constexpr uint32_t kAlways = 7u << 4;
+    constexpr uint32_t kDepthBiasEnable = 3u << 11;
+    if (!(m_device->depthStencil & kDepthTest) || (m_device->depthStencil & kDepthFunc) == kAlways ||
+        (m_device->rasterMode & kDepthBiasEnable))
+        return false;
+    for (uint32_t i = first; i < first + copies; ++i)
+    {
+        const Matrix44& matrix = m_context->matrices[i];
+        const Matrix44 toScreen = Matrix44_Multiply(
+            m_context->batchesMatrices ? Matrix44_Transpose(matrix) : matrix, m_context->viewProjection);
+        if (!m_context->occlusion->Hides(*kept.mesh, toScreen, m_device->motion))
+            return false;
+    }
+    return true;
+}
+
+// What the copies from the first matrix on hide of others, when they're solid all over.
+void KeptPass::NoteOccluder(const KeptItem& kept, uint32_t first, uint32_t copies)
+{
+    constexpr uint32_t kDepthTestAndWrite = 6;
+    constexpr uint32_t kAlphaTestAndMask = 0x18;
+    constexpr uint32_t kAlphaBlend = 1u << 31;
+    constexpr uint32_t kCullsFronts = 1;
+    constexpr uint32_t kCullsBacks = 2;
+    constexpr uint32_t kFrontIsClockwise = 4;
+    if (!kept.pixel || kept.material->drop.count || (m_device->alphaTest & kAlphaTestAndMask) ||
+        (m_device->blendEnable & kAlphaBlend) || (m_device->depthStencil & kDepthTestAndWrite) != kDepthTestAndWrite)
+        return;
+    const uint32_t mode = m_device->rasterMode;
+    const bool showsFronts = !(mode & kCullsFronts);
+    const bool showsBacks = (mode & kCullsFronts) || !(mode & kCullsBacks);
+    const bool isClockwise = (mode & kFrontIsClockwise) != 0;
+    for (uint32_t i = first; i < first + copies; ++i)
+    {
+        const Matrix44& matrix = m_context->matrices[i];
+        m_context->occluders->push_back({kept.mesh,
+                                         m_context->batchesMatrices ? Matrix44_Transpose(matrix) : matrix,
+                                         isClockwise ? showsFronts : showsBacks, isClockwise ? showsBacks : showsFronts});
+    }
 }
 
 bool KeptPass::Draw(const RenderGraphDrawItem& item)
@@ -777,11 +836,16 @@ bool KeptPass::Draw(const RenderGraphDrawItem& item)
         AddMaterial(kept, &common);
     if (Places& places = ThreadPlaces(); std::exchange(places.motion, m_device->motion) != m_device->motion)
         ForgetPlaces();
+    if (m_context->occlusion && !kept.knowsMesh)
+        kept.mesh = ModelMesh_Find(*model, indexCount, &kept.knowsMesh);
     const uint32_t indicesThere = model->indices.size / std::max(model->indices.indexSize, 1u);
     const auto draw = [&](uint32_t first, uint32_t copies)
     {
         common.indexCount = std::min(indexCount * std::max(copies, 1u), indicesThere);
         if (!common.indexCount)
+            return;
+        const bool hasMesh = m_context->occlusion && kept.mesh;
+        if (hasMesh && IsHidden(kept, first, std::max(copies, 1u)))
             return;
         KeptPlace place = FindPlace(*m_context, arena, first, copies);
         if (!kept.own.empty())
@@ -791,6 +855,8 @@ bool KeptPass::Draw(const RenderGraphDrawItem& item)
         common.placeRows = place.count;
         AddKeptDraw(*m_device, model->pixel != nullptr, model->readsShadows, m_isSame) = common;
         m_isSame = true;
+        if (hasMesh && m_context->occluders)
+            NoteOccluder(kept, first, std::max(copies, 1u));
     };
     const auto perDraw = static_cast<uint32_t>(m_context->matricesPerDraw);
     const auto fullDraws = static_cast<uint32_t>(m_context->fullDrawCount);

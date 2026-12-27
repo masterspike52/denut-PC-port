@@ -17,6 +17,7 @@ constexpr uint32_t kAlphaAlways = 7; // the D3DCMPFUNC without a test
 
 // The D3DCMPFUNC of the alpha test, kAlphaAlways without one.
 uint32_t AlphaFuncOf(const RenderStates& states);
+bool IsCoveredByAlpha(const RenderStates& states); // the alpha says how many of a pixel's samples are drawn
 
 // Blending, depth, stencil and rasterizer states. culls is false for primitives that have no faces.
 void ApplyStates(const RenderStates& states, uint32_t writes, bool culls, PipelineState* pipeline);
@@ -32,7 +33,7 @@ struct LevelRange
 // The levels a fetch constant wants, of those an image has.
 LevelRange LevelsOf(const FetchConstant& fetch, uint32_t firstLevel, uint32_t levels);
 
-// How the layers of a stack of pictures are read, as bits for its textureComponents value.
+// How the layers of a stack of pictures are read, as bits for the shaders.
 uint32_t StackBits(const FetchConstant& fetch, const SamplerUse& use);
 
 // levels is how many the sampler sees from the binding's first on, or 0 for all, so that few samplers differ.

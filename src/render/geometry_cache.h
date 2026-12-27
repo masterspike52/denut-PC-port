@@ -90,6 +90,8 @@ private:
     {
         BufferId buffer = BufferId::None;
         uint64_t frame = 0;
+        uint32_t address = 0; // of the game's
+        bool isFreed = false; // which goes at the next sweep
     };
 
     struct Read
@@ -134,6 +136,7 @@ private:
     CopyAllowance& m_allowance;
     Sharing& m_sharing;
     SharedMap<FlatMap<uint32_t, StaticBuffer>> m_buffers; // by revision
+    std::multimap<uint32_t, uint32_t> m_places;           // the same ones' revisions, by address
     std::map<uint32_t, ExportBuffer> m_exports;           // by address
     std::map<uint32_t, Pattern> m_patterns;               // by primitive
     std::map<uint32_t, uint32_t> m_wantedPatterns; // the triangles that draws lacked while the caches were shared

@@ -17,6 +17,7 @@
 #include "game/loading_screen.h"
 #include "game/model_instance.h"
 #include "game/named_assets.h"
+#include "game/pause.h"
 #include "game/profiles.h"
 #include "game/session.h"
 #include "game/ui.h"
@@ -255,8 +256,8 @@ void ComponentSelection::vf5()
     ComponentSelection_util_82555430(hiddenButtonBar, 1);
     if (g_pauseScene != kNoScene)
     {
-        if (auto* const pause = static_cast<PauseScene*>(App_FindSceneInstance(g_app->sceneTable, g_pauseScene)))
-            pause->childScene = kNoScene;
+        if (auto* const pause = static_cast<Pause*>(App_FindSceneInstance(g_app->sceneTable, g_pauseScene)))
+            pause->componentSelectionScene = kNoScene;
     }
 }
 

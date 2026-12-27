@@ -5,6 +5,8 @@
 #include "game/achievements.h"
 #include "game/engine.h"
 #include "game/frontend.h"
+#include "game/game_main.h"
+#include "game/graphics_options.h"
 #include "game/leaderboard.h"
 #include "game/level_load.h"
 #include "game/localization.h"
@@ -308,7 +310,7 @@ int32_t GameInformation::OnInit(const void* data)
     XuiElementGetChildById(object, u"gameStatsList", &gameStatsListHandle);
     XuiElementGetChildById(object, u"detailedStatsList", &detailedStatsListHandle);
     XuiElementGetChildById(object, u"showdownTownDetailedStatsList", &townStatsListHandle);
-    XuiElementGetChildById(object, u"worldToolBar", &worldToolBarHandle);
+    XuiElementGetChildById(object, u"worldToolBarList", &worldToolBarHandle);
     XuiElementGetChildById(object, u"aButton", &aButton);
     XuiElementGetChildById(object, u"backButton", &backButton);
     XuiElementGetChildById(object, u"leaderboardErrorText", &leaderboardErrorText);
@@ -344,9 +346,19 @@ int32_t GameInformation::OnInit(const void* data)
     auto* const menu = static_cast<GameInformationMenuList*>(
         ListFromHandle(menuListHandle, g_infoMenuListClass, g_infoMenuListBaseClass, u"GameInformationMenuList"));
     DeleteAllItems(menu);
-    menu->itemCount = g_infoMenuEntryCount;
-    Common_util_823B2130(menu, g_infoMenuEntryCount);
+    showsGraphics = params->showsGraphics;
+    menu->showsGraphics = showsGraphics;
+    menu->itemCount = showsGraphics ? GraphicsOptions_Count() : g_infoMenuEntryCount;
+    Common_util_823B2130(menu, menu->itemCount);
     Common_util_82570CA0(menu->object, 0);
+    if (showsGraphics)
+    {
+        Common_util_82A25780(titleText, u"GRAPHICS");
+        XuiSend_XM_CONTROL_SET_ENABLE(menuControl, 0);
+        XuiSend_XM_CONTROL_SET_ENABLE(leftButton, 1);
+        XuiSend_XM_CONTROL_SET_ENABLE(rightButton, 1);
+        SetLabels(this, "select", "back", "", "");
+    }
 
     worldToolBar = static_cast<WorldToolBar*>(ListFromHandle(worldToolBarHandle, g_worldToolBarClass, g_worldToolBarBaseClass, u"WorldToolBar"));
     leaderboard = static_cast<Leaderboard*>(ListFromHandle(leaderboardHandle, g_leaderboardClass, g_leaderboardBaseClass, u"Leaderboard"));
@@ -386,6 +398,8 @@ int32_t GameInformation::vf13(void* source, int32_t, uint8_t)
 {
     if (startedCredits || showsNotConnected)
         return 1;
+    if (showsGraphics)
+        return GameInformation_OnGraphicsPress(this, source);
     switch (currentPage)
     {
     case kStateLeaderboardSelect:
@@ -449,6 +463,50 @@ int32_t GameInformation::vf13(void* source, int32_t, uint8_t)
     }
     PlaySound(kSelectSound);
     return 1;
+}
+
+int32_t GameInformation_OnGraphicsPress(GameInformation* scene, void* source)
+{
+    if (source == scene->backButton)
+    {
+        scene->wantsBack = 1;
+        return 1;
+    }
+    int32_t direction = 0;
+    if (source == scene->leftButton)
+    {
+        direction = -1;
+    }
+    else if (source == scene->rightButton)
+    {
+        direction = 1;
+    }
+    else if ((source == scene->menuListHandle || source == scene->aButton) && scene->lastSelectFrame != g_frameCount)
+    {
+        direction = 1;
+        scene->lastSelectFrame = g_frameCount;
+    }
+    const int32_t index = XuiSend_XM_2007(scene->menuListHandle);
+    if (!direction || index < 0 || index >= GraphicsOptions_Count())
+        return 1;
+
+    GraphicsOptions_Step(index, direction);
+    char16_t text[kTextSize] = {};
+    GraphicsOptions_GetText(index, text, kTextSize);
+    const XuiClassList* const menu =
+        ListFromHandle(scene->menuListHandle, g_infoMenuListClass, g_infoMenuListBaseClass, u"GameInformationMenuList");
+    GameListItem* const item = menu->Item(index);
+    ListItem_SetText(item, 0, text);
+    if (void* const control = XuiSend_XM_2009(scene->menuListHandle, index))
+        XuiControlSetText(control, item->columns[0].text);
+    PlaySound(kMoveSound);
+    return 1;
+}
+
+void GameInformation_LeaveGraphics(GameInformation* scene)
+{
+    XuiSend_XM_CONTROL_SET_ENABLE(scene->menuControl, 1);
+    Common_util_82A25780(scene->titleText, scene->openingTitle);
 }
 
 // 0x82561B98
@@ -899,6 +957,12 @@ int32_t GameInformationMenuList::HandleMessage(XuiMessage* message)
 int32_t GameInformationMenuList::vf10(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
+    if (showsGraphics)
+    {
+        GraphicsOptions_GetText(index, text, kTextSize);
+        ListItem_SetText(item, 0, text);
+        return 1;
+    }
     SetRowHeader(item, kMenuRows[g_infoMenuEntries[index]], 1, text);
     return 1;
 }

@@ -29,6 +29,25 @@ int32_t ClampLoops(int32_t loops)
 }
 } // namespace
 
+uint32_t ArrivingData::Ready(const uint8_t* from) const
+{
+    auto place = static_cast<uint32_t>(from - bytes);
+    uint32_t ready = 0;
+    for (size_t i = 0; i < ranges.size();)
+    {
+        const Range& range = ranges[i++];
+        if (place < range.begin || place >= range.end)
+            continue;
+        if (range.at > place)
+            ready += range.at - place;
+        if (range.at < range.end)
+            break;
+        place = range.end; // on into whichever range follows it
+        i = 0;
+    }
+    return ready;
+}
+
 // What a source voice plays: its packets, resampled to the mixer's rate.
 class SourceStream
 {
@@ -75,6 +94,7 @@ private:
     struct Packet
     {
         const uint8_t* data;
+        const ArrivingData* arriving;
         void* context;
         uint32_t position;
         uint32_t playEnd;
@@ -143,8 +163,8 @@ int32_t SourceStream::Submit(const SourcePacket& submitted, bool endOfStream)
         if (loops != 0)
             reader->Remember(submitted.loopBegin);
     }
-    packets.push_back({static_cast<const uint8_t*>(submitted.data), submitted.context, submitted.playBegin, playEnd,
-                       submitted.loopBegin, loopEnd, loops, std::move(reader), 0});
+    packets.push_back({static_cast<const uint8_t*>(submitted.data), submitted.arriving, submitted.context,
+                       submitted.playBegin, playEnd, submitted.loopBegin, loopEnd, loops, std::move(reader), 0});
     state = static_cast<uint8_t>(state & ~(kEndOfStream | kVoiceStarved));
     if (endOfStream)
         state |= kEndOfStream;
@@ -220,7 +240,8 @@ void SourceStream::ReadPcm(const Packet& packet, uint32_t count)
         input[i % channels][i / channels] = static_cast<float>(from[i] - 128) * (1.0f / 128.0f);
 }
 
-// Reads on from the packet's position. False when nothing was left there, and the packet has looped or finished.
+// Reads on from the packet's position. False when nothing was left there, and the packet has looped or finished,
+// or with kVoiceStarved set when what's next hasn't arrived.
 bool SourceStream::FillInput()
 {
     DropInput();
@@ -231,9 +252,17 @@ bool SourceStream::FillInput()
         PassEnd();
         return false;
     }
-    const uint32_t count = std::min(end - packet.position, kFrameSamples);
+    uint32_t count = std::min(end - packet.position, kFrameSamples);
     if (!packet.reader)
     {
+        if (packet.arriving)
+        {
+            const uint32_t sampleBytes = format.channels * (format.format == SampleFormat::Pcm16 ? 2u : 1u);
+            count = std::min(count, packet.arriving->Ready(packet.data + size_t{packet.position} * sampleBytes) / sampleBytes);
+            state = static_cast<uint8_t>(count ? state & ~kVoiceStarved : state | kVoiceStarved);
+            if (!count)
+                return false;
+        }
         ReadPcm(packet, count);
         inputCount = count;
         return true;
@@ -372,7 +401,11 @@ void SourceStream::Render(float* out)
             break;
         }
         if (inputAt == inputCount && !FillInput())
+        {
+            if (state & kVoiceStarved)
+                break;
             continue;
+        }
         Resample(out, &done, fading ? fadeGoal : targetVolume);
         if (inputAt == inputCount)
             PassEnd();

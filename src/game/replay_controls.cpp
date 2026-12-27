@@ -121,9 +121,29 @@ float StickValue(float stick)
     return (std::fabs(stick) - kDeadZone) * kScale * (stick >= 0.0f ? 1.0f : -1.0f);
 }
 
+// The width of the quad's texture as drawn.
+float QuadWidth(const ScreenTextureQuad* quad)
+{
+    return quad->scaleX * static_cast<float>(GetU16_24(quad->texture));
+}
+
+// Puts the quads where the picture's shape wants them by now: the speeds in the middle, the sticks by the right edge.
+void PlaceAcross(LevelScript* script)
+{
+    if (!script->stickPlayQuad || !script->stickPauseQuad)
+        return;
+    const float width = Layout_Width();
+    for (ScreenTextureQuad* const quad : script->speedQuads)
+        quad->x = width * 0.5f;
+    const float stickX = width - QuadWidth(script->stickPauseQuad) * 0.5f - 50.0f;
+    script->stickPlayQuad->x = stickX;
+    script->stickPauseQuad->x = stickX;
+}
+
 // Menu states 4 to 6, the replay's end: B leaves, Y restarts, A or the stick pulled back plays on.
 void UpdateEnded(LevelScript* script)
 {
+    PlaceAcross(script);
     SamplePads(script);
     UsesStr_replay_really_quit_title_helper_82522CD8(script);
     Group823AEA80(script->stickPlayQuad);
@@ -849,6 +869,7 @@ void UsesStr_replay_really_quit_title_helper_82523930(LevelScript* script)
     }
     if (!script->isReplay)
         return;
+    PlaceAcross(script);
     int32_t index;
     if (script->world->state != 1)
     {
@@ -937,12 +958,6 @@ WorldPad* CreateFirstPlayerPad()
     return pad;
 }
 
-// The width of the quad's texture as drawn.
-float QuadWidth(const ScreenTextureQuad* quad)
-{
-    return quad->scaleX * static_cast<float>(GetU16_24(quad->texture));
-}
-
 float QuadHeight(const ScreenTextureQuad* quad)
 {
     return quad->scaleX * static_cast<float>(GetU16_26(quad->texture));
@@ -995,22 +1010,16 @@ void UsesStr_camera_globalsettings(LevelScript* script)
         NamedAssets_Find(kSpeedQuads[index], &id);
         Group823AE9F8(&script->speedQuads[index], &id, 0xFFFFFFFF);
     }
-    const int32_t width = static_cast<int32_t>(g_displaySettings.width);
-    const int32_t height = static_cast<int32_t>(g_displaySettings.height);
+    const int32_t height = kLayoutHeight;
     for (ScreenTextureQuad* const quad : script->speedQuads)
-    {
-        quad->x = static_cast<float>(width / 2);
         quad->y = static_cast<float>(height) - QuadHeight(quad) - 20.0f;
-    }
     NamedAssets_Find("replay_playback_stickplay", &id);
     Group823AE9F8(&script->stickPlayQuad, &id, 0xFFFFFFFF);
     NamedAssets_Find("replay_playback_stickpause", &id);
     Group823AE9F8(&script->stickPauseQuad, &id, 0xFFFFFFFF);
-    const float stickX = static_cast<float>(width) - QuadWidth(script->stickPauseQuad) * 0.5f - 50.0f;
     script->stickPlayQuad->y = 420.0f;
-    script->stickPlayQuad->x = stickX;
-    script->stickPauseQuad->x = stickX;
     script->stickPauseQuad->y = 420.0f;
+    PlaceAcross(script);
 
     script->staysAfterPlayback = 0;
     script->speed = 1.0f;
@@ -1052,7 +1061,7 @@ void UsesStr_camera_globalsettings(LevelScript* script)
     script->scoreSceneIsMade = 0;
     script->scoresAreSetUp = 0;
 
-    constexpr int32_t kRecordBlockSize = 16;
+    constexpr int32_t kRecordBlockSize = sizeof(ReplayRecord); // 16 on the Xbox
     constexpr int32_t kRecordBlocks = 1024;
     constexpr int32_t kRecordBufferSize = 0x40000;
     FixedPool_Init(&script->recordPool, kRecordBlockSize, kRecordBlocks);

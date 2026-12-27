@@ -9,6 +9,8 @@ struct D3DDevice;
 int32_t XMedia2CreateXmvPlayerFromMemory(D3DDevice* device, void* data, uint32_t size, void** player); // 0x82A68998
 int32_t UsesStr_debug_helper(D3DDevice* device, const char* path, void** player); // 0x82A68950, from a file
 void XMedia2Player_Release(void* player);                                         // 0x82A67AE0
+void XMedia2Player_Prepare(void* player); // port-only: waits for the first frame, so that playing starts at once
+void XMedia2Player_SetDevice(void* player, D3DDevice* device); // port-only: for one made before there was a device
 
 struct XMediaVideoDescriptor // four words from the player's video stream
 {
@@ -26,7 +28,6 @@ struct XMediaPlayerStatus // what the player's vf28 gives
 int32_t World_util_82A67D58(void* player, XMediaPlayerStatus* status); // 0x82A67D58
 
 int32_t Game_util_82A67B00(void* player, void* flags, void* timeUntilDue); // 0x82A67B00
-void Movie_shared(void* player, const void* rectangle);                    // 0x82A67B10
 int32_t XuiVideo_util(void* player);                                       // 0x8269BD28, its vf22
 int32_t XuiVideo_util_8269BD38(void* player);                              // 0x8269BD38, its vf23
 int32_t Common_util_helper_82A67D48(void* player, int32_t unk);            // 0x82A67D48, its vf24

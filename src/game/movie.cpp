@@ -3,6 +3,7 @@
 #include "assets/content.h"
 #include "core/memory.h"
 #include "game/display.h"
+#include "game/loading_screen.h"
 #include "libraries/xmedia.h"
 
 Movie* g_introMovie;           // 0x82E180F4
@@ -31,7 +32,6 @@ static const bool s_levelIntrosBuilt = (UsesStr_aid_xmv_banjox_levelintros_banjo
 // 0x8236A1D8. A level intro takes its length from the table, anything else from the player.
 void* Movie_Start(Movie* movie, const AssetId* intro)
 {
-    Movie_shared(movie->player, &movie->displayX);
     movie->isStarting = 1;
     if (movie->player)
         Common_util_82A67DC0(movie->player, 1, movie->callback1, movie->callback1Context);
@@ -62,25 +62,22 @@ void* Movie_Start(Movie* movie, const AssetId* intro)
 void* Movie_OpenAndStart(Movie* movie, const AssetId* id)
 {
     const std::string path = assets::Content_GamePath(*id);
-    if (path.empty() || UsesStr_debug_helper(g_device, path.c_str(), &movie->player) < 0)
-        return nullptr;
-    return Movie_Start(movie, id);
+    bool isOpen = false;
+    const auto open = [&]
+    {
+        isOpen = !path.empty() && UsesStr_debug_helper(g_device, path.c_str(), &movie->player) >= 0;
+        if (isOpen)
+            XMedia2Player_Prepare(movie->player); // or what draws it first would wait for its first picture
+    };
+    LoadingScreen_RunBeside(open);
+    return isOpen ? Movie_Start(movie, id) : nullptr;
 }
 
-// 0x82369FE8
+// 0x82369FE8. The Xbox also keeps the display's rectangle for the player, which here covers the display by itself.
 Movie* Movie_Create(int32_t drawnByXui)
 {
     auto* movie = static_cast<Movie*>(Mem_AllocZeroed(sizeof(Movie)));
     movie->isDrawnByXui = drawnByXui;
-    if (!drawnByXui)
-    {
-        movie->displayX = 0;
-        movie->displayY = 0;
-        movie->displayWidth = g_displaySettings.width;
-        movie->displayHeight = g_displaySettings.height;
-        if (movie->player)
-            Movie_shared(movie->player, &movie->displayX);
-    }
     Display_SetShaderGprPreset(2);
     return movie;
 }

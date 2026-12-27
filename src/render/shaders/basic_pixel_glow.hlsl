@@ -31,7 +31,7 @@ float4 ExtractGlowCone(PixelInput input) : SV_Target0
     return Tested(brightest * brightest.w + float4(brightest.xyz * bloom, first.w));
 }
 
-// ---- The glow in four sizes, from the sharpest to the widest, over the scene.
+// ---- The glow in four sizes, from the sharpest to the widest, over the scene, whose alpha stays.
 
 Texture2D<float4> glow0 : register(t0);
 Texture2D<float4> glow1 : register(t1);
@@ -64,15 +64,17 @@ float4 SharpSceneAt(float2 place)
 float4 GlowComposite(PixelInput input) : SV_Target0
 {
     const float2 place = input.texcoord0.xy;
-    return Tested((GlowAt(place, glowShares) + SharpSceneAt(place)) * tint);
+    const float4 seen = SharpSceneAt(place);
+    return Tested(float4(((GlowAt(place, glowShares) + seen) * tint).xyz, seen.w));
 }
 
 // Darkens what would be too bright as a whole, so that it keeps its hue. The widest glow gets the first share here.
 float4 GlowCompositeAntiWhiting(PixelInput input) : SV_Target0
 {
-    float4 colour = GlowAt(input.texcoord1.xy, glowShares.yzwx) + SharpSceneAt(input.texcoord0.xy);
+    const float4 seen = SharpSceneAt(input.texcoord0.xy);
+    float4 colour = GlowAt(input.texcoord1.xy, glowShares.yzwx) + seen;
     const float over = max(max(colour.x, colour.y), max(colour.z, colour.w)) - 1.0;
     if (over > 0.0)
         colour /= 1.0 + over * antiWhiting;
-    return Tested(colour * tint);
+    return Tested(float4((colour * tint).xyz, seen.w));
 }

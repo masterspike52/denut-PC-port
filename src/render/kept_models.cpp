@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <utility>
 
 #include "platform/window.h"
 #include "render/formats.h"
+#include "render/quality.h"
 #include "render/render_states.h"
 
 namespace render
@@ -13,7 +15,7 @@ namespace render
 namespace
 {
 constexpr uint64_t kLookAges = 32; // a model in use has what it's made from looked at this often, so that none of it goes
-constexpr uint64_t kSweepAges = 60;
+constexpr size_t kSweptAtOnce = 256; // of the models with each age, as what they had is only free again a while later
 constexpr uint64_t kUnusedAges = 600;
 constexpr uint64_t kCrowdedAges = 90; // the same while there are many
 constexpr size_t kCrowd = kMostModels / 4 * 3;
@@ -65,7 +67,7 @@ void CountKeptFrame()
 }
 
 void AddTextures(TextureCache& cache, std::span<const TextureFetch> textures, std::span<const SamplerFetch> samplers,
-                 Stage stage, std::span<uint32_t> components, std::vector<TextureBinding>* textureBindings,
+                 Stage stage, bool isKept, std::span<uint32_t> stacks, std::vector<TextureBinding>* textureBindings,
                  std::vector<SamplerBinding>* samplerBindings)
 {
     struct Seen
@@ -79,7 +81,7 @@ void AddTextures(TextureCache& cache, std::span<const TextureFetch> textures, st
         const TextureUse& use = fetched.use;
         const D3DTexture& texture = fetched.texture;
         TextureBinding binding{stage, use.view, use.slot, 0, TextureId::None};
-        if (const TextureCache::Image image = cache.Find(texture, use.view); image.texture != TextureId::None)
+        if (const TextureCache::Image image = cache.Find(texture, use.view, isKept); image.texture != TextureId::None)
         {
             const uint32_t last = image.firstLevel + image.levels - 1;
             LevelRange levels{image.firstLevel, last};
@@ -91,11 +93,10 @@ void AddTextures(TextureCache& cache, std::span<const TextureFetch> textures, st
             if (use.constant < kFetchConstants)
                 seen[use.constant] = {levels.last == last ? 0 : levels.last - levels.first + 1,
                                       use.view == ViewKind::Volume};
-            if (fetched.place < components.size())
-                components[fetched.place] = PackComponents(texture.components[0], texture.components[1],
-                                                           texture.components[2], texture.components[3]);
-            if (fetched.place < components.size() && sampler && use.view == ViewKind::Array)
-                components[fetched.place] |= StackBits(sampler->fetch, sampler->use);
+            binding.components = PackComponents(texture.components[0], texture.components[1], texture.components[2],
+                                                texture.components[3]);
+            if (fetched.place < stacks.size() && sampler && use.view == ViewKind::Array)
+                stacks[fetched.place] = StackBits(sampler->fetch, sampler->use);
         }
         textureBindings->push_back(binding);
     }
@@ -109,7 +110,8 @@ void AddTextures(TextureCache& cache, std::span<const TextureFetch> textures, st
 // It changes when something may have gone that models are made from, and every kLookAges, at another time for each model.
 uint32_t ModelObjects::StampFor(const KeptModel& model) const
 {
-    return static_cast<uint32_t>(1 + (m_age + model.turn) / kLookAges + m_textures.Drops() + m_geometry.Drops());
+    return static_cast<uint32_t>(1 + (m_age + model.turn) / kLookAges + m_textures.Drops() + m_geometry.Drops() +
+                                 m_samplerChanges);
 }
 
 ModelId ModelObjects::Get(KeptModel& model)
@@ -127,11 +129,12 @@ ModelId ModelObjects::Look(KeptModel& model, uint32_t stamp)
 {
     thread_local std::vector<TextureBinding> textures; // kept for their memory
     thread_local std::vector<SamplerBinding> samplers;
+    const uint32_t anisotropy = m_anisotropy;
     textures.clear();
     samplers.clear();
-    uint32_t components[kMaterialReads] = {};
+    uint32_t stacks[kMaterialReads] = {};
     AddTextures(m_textures, std::span(model.textures, model.readCount), std::span(model.samplers, model.readCount),
-                Stage::Pixel, components, &textures, &samplers);
+                Stage::Pixel, true, stacks, &textures, &samplers);
     const BufferId buffers[2] = {
         m_geometry.Keep({model.vertices.data, model.vertices.size, model.vertices.revision}),
         m_geometry.Keep({model.indices.data, model.indices.size, model.indices.revision})};
@@ -151,7 +154,8 @@ ModelId ModelObjects::Look(KeptModel& model, uint32_t stamp)
     auto id = static_cast<ModelId>(static_cast<uint32_t>(before));
     if (before >> 32 == stamp) // another thread was faster
         return id;
-    bool isSame = id != ModelId::None && std::equal(std::begin(buffers), std::end(buffers), model.madeBuffers);
+    bool isSame = id != ModelId::None && model.madeAnisotropy == anisotropy &&
+                  std::equal(std::begin(buffers), std::end(buffers), model.madeBuffers);
     for (uint32_t i = 0; isSame && i < model.readCount; ++i)
         isSame = textures[i].texture == model.madeTextures[i];
     if (!isSame)
@@ -161,9 +165,11 @@ ModelId ModelObjects::Look(KeptModel& model, uint32_t stamp)
         else if (m_all.size() >= kMostModels)
             return ModelId::None;
         std::copy(std::begin(buffers), std::end(buffers), model.madeBuffers);
+        model.madeAnisotropy = anisotropy;
         for (uint32_t i = 0; i < model.readCount; ++i)
             model.madeTextures[i] = textures[i].texture;
-        std::copy(std::begin(components), std::end(components), model.components);
+        std::copy(std::begin(stacks), std::end(stacks), model.stacks);
+        model.hasStacks = std::any_of(std::begin(stacks), std::end(stacks), [](uint32_t bits) { return bits != 0; });
         id = Make(model, textures, samplers, pixel);
     }
     if (id != ModelId::None && !model.isListed)
@@ -188,6 +194,7 @@ ModelId ModelObjects::Make(const KeptModel& model, std::span<const TextureBindin
     desc.indices = {model.madeBuffers[1], 0, model.indices.size};
     desc.indexSize = model.indices.indexSize;
     std::copy(std::begin(pixel), std::end(pixel), desc.pixel);
+    desc.hasGeneral = model.pixel && model.pixel->general;
     desc.vertexConstants = std::as_bytes(std::span(&model.vertexData, 1));
     desc.pixelConstants = std::as_bytes(std::span(&model.material, 1)).first(model.materialBytes);
     desc.textures = textures;
@@ -219,13 +226,35 @@ void ModelObjects::Drop(std::span<KeptModel* const> models)
 
 void ModelObjects::EndFrame(bool ages)
 {
-    if (!ages || ++m_age % kSweepAges)
+    const uint32_t anisotropy = g_leastAnisotropy;
+    if (std::exchange(m_anisotropy, anisotropy) != anisotropy)
+        ++m_samplerChanges;
+    if (!ages)
         return;
+    ++m_age;
     const uint64_t most = m_all.size() > kCrowd ? kCrowdedAges : kUnusedAges;
+    for (size_t left = std::min(kSweptAtOnce, m_all.size()); left; --left)
+    {
+        if (m_swept >= m_all.size())
+            m_swept = 0;
+        KeptModel*& model = m_all[m_swept];
+        if (m_age - model->lookedAt < most)
+        {
+            ++m_swept;
+            continue;
+        }
+        Destroy(*model);
+        model = m_all.back();
+        m_all.pop_back();
+    }
+}
+
+void ModelObjects::DropUnused()
+{
     std::erase_if(m_all,
                   [&](KeptModel* model)
                   {
-                      if (m_age - model->lookedAt < most)
+                      if (m_age - model->lookedAt < kCrowdedAges)
                           return false;
                       Destroy(*model);
                       return true;

@@ -322,6 +322,7 @@ void CaptureStates(const DeviceImpl& device, DrawState* state)
     state->scissor = device.scissorRect;
     std::copy(std::begin(device.tileMasks), std::end(device.tileMasks), state->tileMasks);
     state->motion = device.motion;
+    state->together = device.drawsTogether;
 }
 
 // A command for kept models to be added to, with what they have in common.
@@ -715,26 +716,90 @@ void D3DDevice_SetMotion(D3DDevice* device, const Matrix44* motion)
 }
 
 // Port-only.
+void D3DDevice_SetDrawsTogether(D3DDevice* device, bool together)
+{
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
+    impl.drawsTogether = together;
+}
+
+static ScenePassCommand ScenePassOf(const DeviceImpl& impl, const float (&viewport)[4], const float (&projection)[4],
+                                    uint32_t samples, bool isHalfSize)
+{
+    ScenePassCommand command{impl.targets, {}, {}, samples, isHalfSize};
+    std::copy(std::begin(viewport), std::end(viewport), command.viewport);
+    std::copy(std::begin(projection), std::end(projection), command.projection);
+    return command;
+}
+
+// Port-only. Not for command buffers, like those up to D3DDevice_SmoothEdges.
+void D3DDevice_DrawOcclusion(D3DDevice* device, const float (&viewport)[4], const float (&projection)[4],
+                             uint32_t samples, bool isHalfSize)
+{
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
+    PostJob([command = ScenePassOf(impl, viewport, projection, samples, isHalfSize)] { Occlude(command); });
+}
+
+// Port-only.
+void D3DDevice_BeginReflections(D3DDevice* device)
+{
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
+    PostJob([targets = impl.targets] { BeginReflections(targets); });
+}
+
+// Port-only.
+void D3DDevice_DrawReflections(D3DDevice* device, const float (&viewport)[4], const float (&projection)[4],
+                               uint32_t steps, bool isHalfSize)
+{
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
+    PostJob([command = ScenePassOf(impl, viewport, projection, steps, isHalfSize)] { Reflect(command); });
+}
+
+// Port-only. Not for command buffers.
+void D3DDevice_SmoothEdges(D3DDevice* device, bool isThorough)
+{
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
+    PostJob([command = SmoothEdgesCommand{impl.targets, isThorough}] { SmoothEdges(command); });
+}
+
+// Port-only.
 void D3DDevice_BeginPicture(D3DDevice* device, int64_t time)
 {
     FlushDraw(ImplOf(device));
     BeginPicture(time);
 }
 
-// 0x822554F8. The frame before this one is done after it, so what its commands were in can be used for the next.
-void D3DDevice_Swap_822554F8(D3DDevice* device, void* frontBuffer, const void*)
+// The frame before this one is done after its swap, so what its commands were in can be used for the next.
+template <typename SwapCall>
+void EndFrame(D3DDevice* device, void* frontBuffer, SwapCall swap)
 {
     DeviceImpl& impl = ImplOf(device);
     FlushDraw(impl);
     device->frontBuffer = static_cast<D3DTexture*>(frontBuffer);
-    // The game asks for 30 frames a second, which -30fps brings back.
-    static const bool isCapped = platform::HasArgument("-30fps");
-    Swap(*device->frontBuffer, isCapped ? SwapInterval(device->presentationInterval) : 0);
+    swap(*device->frontBuffer);
     impl.arena ^= 1;
     impl.arenas[impl.arena].Reset();
     impl.motion = nullptr;
     std::fill(std::begin(impl.changes), std::end(impl.changes), nullptr);
     CountKeptFrame();
+}
+
+// 0x822554F8. The game asks for 30 frames a second, which -30fps brings back.
+void D3DDevice_Swap_822554F8(D3DDevice* device, void* frontBuffer, const void*)
+{
+    static const bool isCapped = platform::HasArgument("-30fps");
+    EndFrame(device, frontBuffer, [&](const D3DTexture& texture)
+             { Swap(texture, isCapped ? SwapInterval(device->presentationInterval) : 0); });
+}
+
+// Port-only.
+void D3DDevice_SwapAhead(D3DDevice* device, void* frontBuffer, uint32_t blanks, int64_t showAt)
+{
+    EndFrame(device, frontBuffer, [&](const D3DTexture& texture) { SwapAhead(texture, blanks, showAt); });
 }
 
 // 0x82636F48
@@ -824,6 +889,17 @@ void D3DDevice_ClearF(D3DDevice* device, uint32_t flags, const D3DRect* rect, co
 {
     const Vec4 value = color ? *color : Vec4{};
     ClearTargets(ImplOf(device), {rect, rect ? 1u : 0u}, flags, {value.x, value.y, value.z, value.w}, z, stencil);
+}
+
+// Port-only.
+void D3DDevice_DiscardTargets(D3DDevice* device, uint32_t flags)
+{
+    DeviceImpl& impl = ImplOf(device);
+    ClearCommand* const command = ArenaFor(impl).New(ClearCommand{});
+    command->targets = impl.targets;
+    command->flags = flags;
+    command->discards = true;
+    Perform(impl, command);
 }
 
 // 0x82246798. The Xbox draws the scene once for each tile; here the targets grow to hold them all.

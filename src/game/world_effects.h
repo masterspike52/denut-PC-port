@@ -96,7 +96,7 @@ public:
     int32_t lightHandle;   // 0x2654, the light's handle, or -1
     float lightFade;       // 0x2658, the light's fade
     uint8_t unk265C[4];
-    Values slotValues[2];     // 0x2660, per viewport slot
+    Values slotValues[2]{};   // 0x2660, per viewport slot
 };
 
 // Fills a strand's targets along a curve: the bolt's from start to end, bowed out for the first two of several;
@@ -148,7 +148,7 @@ public:
     uint8_t isRising;          // 0x65
     uint8_t holdsValues;       // 0x66, set for a negative length or once a replay sets the values, which vf1 then holds
     uint8_t secondFollowsFade; // 0x67
-    Values slotValues[2]; // 0x68, per viewport slot
+    Values slotValues[2]{}; // 0x68, per viewport slot
 };
 
 struct TextureAsset;
@@ -221,7 +221,7 @@ public:
     int32_t onlySlot;            // 0x330, the viewport slot it draws in, -1 for every one
     uint8_t endsWhenTold;        // 0x334, set: vf1 returns isStopped instead of whether the time ran out
     uint8_t isStopped;           // 0x335
-    Values slotValues[2];        // 0x340, per viewport slot
+    Values slotValues[2]{};      // 0x340, per viewport slot
 };
 
 // Effect type 7's world object (vtable 0x82113A20), 0xB0 bytes on the Xbox: six sprites circling over an entity,
@@ -253,7 +253,7 @@ public:
     float circleAngle;           // 0x64, the circle's turn
     float circleScale;           // 0x68, the circle's scale: 0.7 of entityHeight plus 0.5
     float entityHeight;          // 0x6C, the entity's height over its point
-    Values slotValues[2];        // 0x70, per viewport slot
+    Values slotValues[2]{};      // 0x70, per viewport slot
 };
 
 // LevelElement40_Run_helper's tube (vtable 0x820017DC), 0x210 bytes on the Xbox: an eight-sided textured ring swept
@@ -353,7 +353,7 @@ public:
     int32_t nextWisp;          // 0x1074, where the next one goes
     uint8_t isStopped;         // 0x1078, set to stop dropping wisps; done once the last goes
     uint8_t unk1079[7];
-    SlotValues slotValues[2]; // 0x1080, per viewport slot
+    SlotValues slotValues[2]{}; // 0x1080, per viewport slot
 };
 
 // Effect type 20's world object (vtable 0x82113A70), 0x40F0 bytes on the Xbox: up to 128 spinning
@@ -416,7 +416,7 @@ public:
     float bankedTime;           // 0x20C4, time banked towards the next particles
     float maxDistance;          // 0x20C8, how far particles go; 100 until vf5 measures it
     TextureAsset* flameTexture; // 0x20CC, held three world steps more once it's gone
-    SlotValues slotValues[2];   // 0x20D0, per viewport slot
+    SlotValues slotValues[2]{}; // 0x20D0, per viewport slot
 };
 
 // Effect type 21's world object (vtable 0x821139E8), 0x450 bytes on the Xbox: three "chargeupring" rings and 80
@@ -456,7 +456,7 @@ public:
     float sparkPhase;           // 0x68, the sparks' phase, falling 1.7 a second and wrapping at 0 to 1
     int32_t isStopped;          // 0x6C, set once the entity goes
     Spark sparks[kSparks];      // 0x70
-    Values slotValues[2];       // 0x430, per viewport slot
+    Values slotValues[2]{};     // 0x430, per viewport slot
 };
 
 // Effect type 12's world object (vtable 0x82113B7C), 0x90 bytes on the Xbox: points drifting through a box round
@@ -493,7 +493,7 @@ public:
     int32_t blendMode;           // 0x68, picks the blend states: 0, 1 or else
     int32_t unk6C;               // 0x6C
     Particle* particles;         // 0x70
-    Values slotValues[2];        // 0x74, per viewport slot
+    Values slotValues[2]{};      // 0x74, per viewport slot
 };
 
 // Bucket 6's world object (vtable 0x82001998), 0xA0 bytes on the Xbox: "butterfly" pairs of wings that fly in from
@@ -591,7 +591,7 @@ public:
     float fade;                  // 0x78, the fade
     float fadeOutTime;           // 0x7C, over 0 the seconds a fade out takes, else it fades in over one
     Funnel funnels[kFunnels]; // 0x80
-    Values slotValues[2];     // 0x30D0, per viewport slot
+    Values slotValues[2]{};   // 0x30D0, per viewport slot
 };
 
 // Effect type 19's world object (vtable 0x82113DDC), 0x1BA0 bytes on the Xbox: "electricbolt" bolts from up to 12 of
@@ -632,7 +632,7 @@ public:
     float fade;        // 0x970, the fade, falling 2 a second once isStopped is set
     uint8_t isStopped; // 0x974, set by objMsgId_Effect_StopZapper
     uint8_t unk975[0xB];
-    Values slotValues[2];    // 0x980, per viewport slot
+    Values slotValues[2]{};  // 0x980, per viewport slot
 };
 
 // Effect type 10's world object (vtable 0x82001814), 0x590 bytes on the Xbox: a cylinder (kind 0), box (1) or
@@ -680,7 +680,7 @@ public:
     uint8_t drawsInFirstSlot;  // 0x4C8, set to draw it in viewport slot 0; the region textures set both
     uint8_t drawsInSecondSlot; // 0x4C9, likewise for slot 1
     uint8_t isStopped;         // 0x4CA, the objectives set it when they let a region texture go
-    Values slotValues[2];      // 0x4D0, per index
+    Values slotValues[2]{};    // 0x4D0, per index
 };
 // The two passes vf4 draws per shown viewport slot: the walls, then the rim per screen tile and the top.
 struct DrawContext;
@@ -767,7 +767,7 @@ public:
     int32_t isEntityInScene;   // 0xCC4, set while the entity is in the scene
     int32_t centresOnBone;     // 0xCC8, centres on the bone's origin
     float riseHeight;          // 0xCCC, how far a square rises
-    Values slotValues[2];      // 0xCD0, per viewport slot
+    Values slotValues[2]{};    // 0xCD0, per viewport slot; clear, as it's drawn while it waits to start
 };
 
 // Gives each square its time to go from the entity's size, rows further up later by spread.
@@ -846,7 +846,7 @@ public:
     void (*doneCallback)(void*); // 0xE0FC, called once it's done
     void* doneCallbackArg;       // 0xE100, its argument; cleared when it's removed from the scene
     uint8_t unkE104[0xC];
-    Values slotValues[2];   // 0xE110, per viewport slot
+    Values slotValues[2]{}; // 0xE110, per viewport slot
 };
 
 // Lays the squares over the frame drawn into the texture, with random angles and distances.
@@ -886,6 +886,7 @@ public:
                   float farSize, const Vec4& position, int32_t endsWithEntity, int32_t isLightened, int32_t number); // 0x823091C0
     ~HologramEffect() override; // 0x82309848, the deleting form of 0x823098A0
     int32_t vf1(float frameTime, int32_t index) override;               // 0x82223248
+    void vf2(const RenderFrameMessage* message, int32_t slot) override; // the first part of vf4's
     void vf3(const RenderFrameMessage*) override {}
     void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82309968
     void vf6(void* message) override;                                   // 0x8230AC10
@@ -934,7 +935,11 @@ public:
     Vec4 startBonePosition;  // 0x140, the entity's bone 4 when made
     int32_t hasBonePosition; // 0x150, set when startBonePosition is
     uint8_t unk154[0xC];
-    Values slotValues[2];       // 0x160, per viewport slot
+    Values slotValues[2]{};     // 0x160, per viewport slot
+
+    // Not the Xbox's: what vf2 draws for vf4 to show.
+    D3DTexture* pictureTexture = nullptr;
+    bool isPictureDrawn[2] = {};
 };
 // Draws the digit model at x, y scaled: in black nudged across, down and in by a fiftieth of the scale, then lit.
 void HologramEffect_vf4_helper(ModelInstance* model, const RenderFrameMessage* message, float x, float y,
@@ -1091,7 +1096,7 @@ public:
     };
 
     Vec4 velocity;        // 0x50, the velocity; verticalAcceleration pulls its y
-    Values slotValues[2]; // 0x60, per viewport slot
+    Values slotValues[2]{}; // 0x60, per viewport slot
     uint32_t spriteFlags; // 0xC0, flags: 2 on the screen, 4 facing the eye, 8 a streak along velocity
     const TextureAsset* spriteTexture; // 0xC4, released by the destructor
     const TextureAsset* secondTexture; // 0xC8, likewise; optional

@@ -18,6 +18,7 @@
 #include "game/avatar_buggy.h"
 #include "game/avatar_messages.h"
 #include "game/camera.h"
+#include "game/display.h"
 #include "game/challenges.h"
 #include "game/entity_math.h"
 #include "game/entity_states.h"
@@ -717,7 +718,6 @@ const ObjectClass* EntityStateDriveBuggy_GetClass()
 // 0x8255A648
 bool entityStateDriveBuggy_util_8255A648(Entity* entity, int32_t shown)
 {
-    constexpr float kMiddleX = 640.0f;
     constexpr float kMiddleY = 320.0f;
     GameWorld* const world = entity->world;
     if (!world || !world->level || !world->level->display)
@@ -726,7 +726,7 @@ bool entityStateDriveBuggy_util_8255A648(Entity* entity, int32_t shown)
         world->level->display->cursors[Player_SlotFromController(entity->player)];
     if (!cursor.isShown)
         cursor = CrosshairCursor{};
-    cursor.x = kMiddleX;
+    cursor.x = Layout_Width() * 0.5f;
     cursor.y = kMiddleY;
     cursor.isShown = shown;
     cursor.player = entity;

@@ -96,7 +96,7 @@ struct PictureMotion
     EntryMotions entries[2];
 };
 
-// -onepicture turns it off, and so does what can't do it.
+// -onepicture turns it off, and so does what can't do it, or a frame cap or display that updates alone can keep up with.
 bool PicturesBetween_AreShown();
 
 // After the buffer that's being filled got its views.
@@ -117,6 +117,7 @@ public:
     EntryMotionSetter(D3DDevice* device, const RendererFrameBuffer* buffer, const WorldDrawList* list, int32_t viewport,
                       PictureProjection projection = PictureProjection::Whole);
     void Set(const WorldDrawEntry* entry);
+    bool IsStill() const { return m_isViews; } // the last entry only moved with the view
 
 private:
     D3DDevice* m_device;
@@ -129,5 +130,6 @@ private:
 
 // The main view's draws begin. False when the frame has no view, so there's just the one picture of it.
 bool PictureMotion_BeginPicture(D3DDevice* device, const WorldRenderer* renderer);
-// Keeps updates from coming faster than they're needed, which leaves the graphics card its time for pictures.
-void PictureMotion_WaitForNextUpdate();
+// Keeps updates from coming faster than they're needed, which leaves the graphics card its time for pictures, and from
+// going over the frame cap. With vsync they come with the display's blanks, unless it's faster than they are.
+void PictureMotion_WaitForNextUpdate(bool hasPictures);

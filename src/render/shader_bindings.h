@@ -31,7 +31,7 @@ struct TextureUse
 {
     uint8_t slot;
     uint8_t constant;
-    ViewKind view; // Line, Flat, Array, Volume or Cube
+    ViewKind view; // not Stencil, which looks like Flat here
 };
 
 struct VertexInput

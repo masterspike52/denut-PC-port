@@ -17,11 +17,23 @@ struct CulledVertex
 // VertexOutput as pixel shaders get it, with what they can ask about a point.
 struct Corner
 {
-    float4 texcoords[10] : TEXCOORD0;
-    float4 colours[2] : COLOR0;
-    float4 normals[3] : NORMAL0;
-    float4 tangent : TANGENT0;
-    float4 binormal : BINORMAL0;
+    float4 texcoord0 : TEXCOORD0;
+    float4 texcoord1 : TEXCOORD1;
+    float4 texcoord2 : TEXCOORD2;
+    float4 texcoord3 : TEXCOORD3;
+    float4 texcoord4 : TEXCOORD4;
+    float4 texcoord5 : TEXCOORD5;
+    float4 texcoord6 : TEXCOORD6;
+    float4 texcoord7 : TEXCOORD7;
+    float4 texcoord8 : TEXCOORD8;
+    float4 texcoord9 : TEXCOORD9;
+    float4 colour0 : COLOR0;
+    float4 colour1 : COLOR1;
+    float4 normal0 : NORMAL0;
+    float4 normal1 : NORMAL1;
+    float4 normal2 : NORMAL2;
+    float4 tangent0 : TANGENT0;
+    float4 binormal0 : BINORMAL0;
     float4 position : SV_Position;
     float2 pointCoordinates : POINTCOORD;
     float clipDistance : SV_ClipDistance;
@@ -30,27 +42,54 @@ struct Corner
 Corner CornerOf(VertexOutput vertex)
 {
     Corner corner;
-    corner.texcoords[0] = vertex.texcoord0;
-    corner.texcoords[1] = vertex.texcoord1;
-    corner.texcoords[2] = vertex.texcoord2;
-    corner.texcoords[3] = vertex.texcoord3;
-    corner.texcoords[4] = vertex.texcoord4;
-    corner.texcoords[5] = vertex.texcoord5;
-    corner.texcoords[6] = vertex.texcoord6;
-    corner.texcoords[7] = vertex.texcoord7;
-    corner.texcoords[8] = vertex.texcoord8;
-    corner.texcoords[9] = vertex.texcoord9;
-    corner.colours[0] = vertex.colour0;
-    corner.colours[1] = vertex.colour1;
-    corner.normals[0] = vertex.normal0;
-    corner.normals[1] = vertex.normal1;
-    corner.normals[2] = vertex.normal2;
-    corner.tangent = vertex.tangent0;
-    corner.binormal = vertex.binormal0;
+    corner.texcoord0 = vertex.texcoord0;
+    corner.texcoord1 = vertex.texcoord1;
+    corner.texcoord2 = vertex.texcoord2;
+    corner.texcoord3 = vertex.texcoord3;
+    corner.texcoord4 = vertex.texcoord4;
+    corner.texcoord5 = vertex.texcoord5;
+    corner.texcoord6 = vertex.texcoord6;
+    corner.texcoord7 = vertex.texcoord7;
+    corner.texcoord8 = vertex.texcoord8;
+    corner.texcoord9 = vertex.texcoord9;
+    corner.colour0 = vertex.colour0;
+    corner.colour1 = vertex.colour1;
+    corner.normal0 = vertex.normal0;
+    corner.normal1 = vertex.normal1;
+    corner.normal2 = vertex.normal2;
+    corner.tangent0 = vertex.tangent0;
+    corner.binormal0 = vertex.binormal0;
     corner.position = vertex.position;
     corner.pointCoordinates = 0.0;
     corner.clipDistance = vertex.clipDistance;
     return corner;
+}
+
+// Across the edge from b to c, as far as a is on its own side.
+Corner Opposite(Corner a, Corner b, Corner c)
+{
+    Corner d;
+    d.texcoord0 = b.texcoord0 + c.texcoord0 - a.texcoord0;
+    d.texcoord1 = b.texcoord1 + c.texcoord1 - a.texcoord1;
+    d.texcoord2 = b.texcoord2 + c.texcoord2 - a.texcoord2;
+    d.texcoord3 = b.texcoord3 + c.texcoord3 - a.texcoord3;
+    d.texcoord4 = b.texcoord4 + c.texcoord4 - a.texcoord4;
+    d.texcoord5 = b.texcoord5 + c.texcoord5 - a.texcoord5;
+    d.texcoord6 = b.texcoord6 + c.texcoord6 - a.texcoord6;
+    d.texcoord7 = b.texcoord7 + c.texcoord7 - a.texcoord7;
+    d.texcoord8 = b.texcoord8 + c.texcoord8 - a.texcoord8;
+    d.texcoord9 = b.texcoord9 + c.texcoord9 - a.texcoord9;
+    d.colour0 = b.colour0 + c.colour0 - a.colour0;
+    d.colour1 = b.colour1 + c.colour1 - a.colour1;
+    d.normal0 = b.normal0 + c.normal0 - a.normal0;
+    d.normal1 = b.normal1 + c.normal1 - a.normal1;
+    d.normal2 = b.normal2 + c.normal2 - a.normal2;
+    d.tangent0 = b.tangent0 + c.tangent0 - a.tangent0;
+    d.binormal0 = b.binormal0 + c.binormal0 - a.binormal0;
+    d.position = b.position + c.position - a.position;
+    d.pointCoordinates = 0.0;
+    d.clipDistance = b.clipDistance + c.clipDistance - a.clipDistance;
+    return d;
 }
 
 void AddPoint(VertexOutput vertex, float size, inout TriangleStream<Corner> corners)
@@ -89,23 +128,10 @@ void AddRectangle(VertexOutput vertices[3], inout TriangleStream<Corner> corners
     const Corner a = CornerOf(vertices[corner]);
     const Corner b = CornerOf(vertices[(corner + 1) % 3]);
     const Corner c = CornerOf(vertices[(corner + 2) % 3]);
-
-    Corner d = a;
-    uint i;
-    for (i = 0; i < 10; ++i)
-        d.texcoords[i] = b.texcoords[i] + c.texcoords[i] - a.texcoords[i];
-    for (i = 0; i < 2; ++i)
-        d.colours[i] = b.colours[i] + c.colours[i] - a.colours[i];
-    for (i = 0; i < 3; ++i)
-        d.normals[i] = b.normals[i] + c.normals[i] - a.normals[i];
-    d.tangent = b.tangent + c.tangent - a.tangent;
-    d.binormal = b.binormal + c.binormal - a.binormal;
-    d.position = b.position + c.position - a.position;
-    d.clipDistance = b.clipDistance + c.clipDistance - a.clipDistance;
     corners.Append(a);
     corners.Append(b);
     corners.Append(c);
-    corners.Append(d);
+    corners.Append(Opposite(a, b, c));
 }
 
 [maxvertexcount(4)]

@@ -1,6 +1,7 @@
 #include "game/pause.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/array.h"
@@ -776,6 +777,20 @@ int32_t Pause::OnInit(const void*)
 // 0x8258C7C0. Keeps the players' page and a replay save's box up to date.
 void Pause::vf6(float frameTime)
 {
+    // The pages change here and not at the press, as that comes from inside the scene that closes.
+    const bool opensGraphics = std::exchange(wantsGraphics, 0) && currentPage == kPageDisplay && !isClosing;
+    if (opensGraphics)
+    {
+        showsGraphics = 1;
+        Pause_SetPage(this, kPageGameInformation);
+    }
+    else if (showsGraphics && gameInformation->wantsBack && !isClosing)
+    {
+        PlaySound(kBackSound);
+        Pause_SetPage(this, kPageDisplay);
+        showsGraphics = 0;
+    }
+
     if (currentPage == kPagePlayers)
         Class82155C60_shared_8258FF60(playerList);
     else if (currentPage == kPagePhotos)
@@ -815,6 +830,11 @@ int32_t Pause::vf13(void* source, int32_t key, uint8_t user)
 {
     if (g_isPauseMessageOpen)
         return 1;
+    if (source == backButton && showsGraphics)
+    {
+        gameInformation->wantsBack = 1;
+        return 1;
+    }
     if ((source == backButton || source == startButton) && !isBackBlocked && XuiControlIsEnabled(toolBarListControl))
     {
         const LevelScript* const script = Level_CurrentScript();
@@ -1009,6 +1029,8 @@ void Pause_HideCurrentPage(Pause* scene)
         break;
     case kPageGameInformation:
         XuiSend_XM_CONTROL_SET_ENABLE(scene->aButton, 0);
+        if (scene->showsGraphics)
+            GameInformation_LeaveGraphics(scene->gameInformation);
         CloseSettingsScene(scene->gameInformation);
         break;
     case kPageDisplay:
@@ -1187,7 +1209,7 @@ void Pause_ShowToggleOptions(Pause* scene)
 // 0x8258D968. The big font option stays hidden.
 void Pause_ShowDisplaySettings(Pause* scene)
 {
-    const SettingsParams params{scene->buttonBarScene, "resumegame", 1};
+    const SettingsParams params{scene->buttonBarScene, "resumegame", 1, scene->showsGraphics};
     UIScene_LoadChildScene(scene, u"displaySettings", kDisplaySettingsScene, &scene->displaySettingsScene, scene->userIndex,
                            scene->ownerWorld, 0, 0, &params, 0);
     if (!g_displaySettingsClass)
@@ -1204,9 +1226,16 @@ void Pause_ShowDisplaySettings(Pause* scene)
 // 0x8258DA40. As the audio page's, for the display page's sliders.
 int32_t Class82155C60_vf13_helper_8258DA40(Pause* scene, void* source)
 {
+    DisplaySettingsScene* const display = scene->displaySettings;
+    if (DisplaySettings_IsGraphicsPress(display, source, scene->aButton))
+    {
+        if (!scene->wantsGraphics)
+            PlaySound(kSelectSound);
+        scene->wantsGraphics = 1;
+        return 1;
+    }
     if (source != scene->aButton)
         return 1;
-    DisplaySettingsScene* const display = scene->displaySettings;
     if (scene->isMovingSlider)
     {
         scene->isMovingSlider = 0;
@@ -1233,7 +1262,9 @@ int32_t Class82155C60_vf13_helper_8258DA40(Pause* scene, void* source)
 // 0x8258DB30. The toolbar and title are the game information scene's to hide and put back.
 void Pause_ShowGameInformation(Pause* scene)
 {
-    const GameInformationParams params{scene->buttonBarScene, "resumegame", scene->toolBarListControl, scene->toolBarBackdrop, scene->titleText, 0};
+    const char* const backLabel = scene->showsGraphics ? "back" : "resumegame";
+    const GameInformationParams params{scene->buttonBarScene, backLabel, scene->toolBarListControl, scene->toolBarBackdrop, scene->titleText, 0,
+                                       scene->showsGraphics};
     UIScene_LoadChildScene(scene, u"gameInformation", kGameInformationScene, &scene->gameInformationScene, scene->userIndex,
                            scene->ownerWorld, 0, 0, &params, 0);
     if (!g_gameInformationClass)
@@ -1245,7 +1276,7 @@ void Pause_ShowGameInformation(Pause* scene)
     XuiCpp_InstanceFromHandle(App_FindScene(scene->app, scene->gameInformationScene), &instance);
     scene->gameInformation = static_cast<GameInformation*>(instance);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->aButton, 1);
-    Class82155C60_util_8258D2D8(scene, "select", "resumegame", "", "");
+    Class82155C60_util_8258D2D8(scene, "select", backLabel, "", "");
 }
 
 // 0x8258DC38. Online: components, building and leaving the match or series; offline the jiggy game's restart and

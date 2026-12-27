@@ -585,8 +585,8 @@ void Text_DrawDiagonalBanner(const char* text)
     if (!text)
         return;
     TextStyle& style = g_textStyle;
-    const auto width = static_cast<int32_t>(g_displaySettings.width);
-    const auto height = static_cast<int32_t>(g_displaySettings.height);
+    const auto width = static_cast<int32_t>(Layout_Width());
+    const int32_t height = kLayoutHeight;
     g_asciiTextState[1] = 1;
     g_asciiTextState[0] = 0;
     const auto diagonal =

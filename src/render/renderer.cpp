@@ -26,13 +26,19 @@
 #include "render/kept_models.h"
 #include "render/material.h"
 #include "render/model_vertex.h"
+#include "render/picture_rate.h"
+#include "render/quality.h"
 #include "render/render_states.h"
+#include "render/scene_effects.h"
 #include "render/shader_library.h"
+#include "render/shader_resources.h"
 #include "render/sharing.h"
+#include "render/shine.h"
 #include "render/surfaces.h"
 #include "render/texture_cache.h"
 #include "render/texture_memory.h"
 #include "render/threaded_backend.h"
+#include "render/work_clock.h"
 
 namespace render
 {
@@ -50,14 +56,15 @@ uint64_t NextConstantVersion()
 namespace
 {
 constexpr const char* kTitle = "Banjo-Kazooie: Nuts & Bolts";
-constexpr uint32_t kWindowWidth = 1280;
-constexpr uint32_t kWindowHeight = 720;
 constexpr uint32_t kBaseRate = 60; // the frame rate a swap interval of 1 stands for
 constexpr uint32_t kMostSyncIntervals = 4;
 constexpr uint32_t kHeldInterval = 2; // 30 frames a second
 constexpr int32_t kHeldFrames = 2;    // so that a swap that comes before the next asking is held too
 constexpr int64_t kAgesPerSecond = 30;
 constexpr int64_t kCountsPerSecond = 2; // how often the shown frame rate changes
+constexpr uint32_t kAlphaGreater = 4;
+constexpr uint32_t kAlphaBounds = 5; // of a D3DCMPFUNC, whether less and greater pass
+constexpr uint8_t kCompareAlways = 8; // a D3D11_COMPARISON_FUNC
 constexpr uint32_t kDrawsPerSubmit = 256;
 constexpr uint32_t kModelsPerDraw = 8; // kept ones, that are as much as another draw
 constexpr uint32_t kMostDrawThreads = 4; // that put a command buffer's draws together
@@ -74,6 +81,7 @@ constexpr uint32_t kTopologies[] = {0, 1, 2, 3, 4, 4, 5, 0, 4, 0, 0, 0, 0, 4, 4,
 
 std::atomic<int32_t> g_heldFrames{0};
 std::atomic<bool> g_showsPicturesBetween{false};
+std::atomic<uint32_t> g_picturesAhead{0};
 
 struct FreedBlock
 {
@@ -225,12 +233,27 @@ std::string_view GeometryShaderOf(const DrawState& state, uint32_t primitive)
     return state.pixel.program && state.pixel.program->pointCoordinates ? "geometry.Points" : std::string_view{};
 }
 
+// Whether a draw over its whole viewport gives each pixel of a depth, which is as large as the texture, its value.
+bool CoversDepth(const DrawCall& draw, const BoundTargets& bound, const D3DTexture& texture)
+{
+    const PipelineState& pipeline = draw.pipeline;
+    const auto width = static_cast<int32_t>(bound.width);
+    const auto height = static_cast<int32_t>(bound.height);
+    const Viewport& view = draw.viewport;
+    const Rect& scissor = draw.scissor;
+    return bound.depth != TextureId::None && pipeline.depthEnable && pipeline.depthWrite &&
+           pipeline.depthFunc == kCompareAlways && bound.width == texture.width && bound.height == texture.height &&
+           view.x == 0.0f && view.y == 0.0f && view.width == static_cast<float>(width) &&
+           view.height == static_cast<float>(height) && view.minZ == 0.0f && view.maxZ == 1.0f && scissor.left <= 0 &&
+           scissor.top <= 0 && scissor.right >= width && scissor.bottom >= height;
+}
+
 // What draws are put together from.
 struct Caches
 {
     explicit Caches(Backend& backend)
         : shaders(backend, sharing), textures(backend, allowance, sharing), geometry(backend, allowance, sharing),
-          surfaces(backend, allowance, shaders, textures),
+          surfaces(backend, allowance, shaders, textures), effects(backend, shaders, surfaces),
           models(backend, sharing, allowance, shaders, textures, geometry)
     {
     }
@@ -249,18 +272,21 @@ struct Caches
     TextureCache textures;
     GeometryCache geometry;
     Surfaces surfaces;
+    SceneEffects effects;
     ModelObjects models;
     std::vector<D3DRect> tiles;
+    ShineNotes shine;
 };
 
 // Puts draws together and gives them to its sink. While the caches are shared, several can do so at once.
 class DrawMaker
 {
 public:
-    DrawMaker(Caches& caches, DrawSink& sink)
+    // shineList is for the draws that ShineNotes says to do again, or null when the backend has no lists.
+    DrawMaker(Caches& caches, DrawSink& sink, std::unique_ptr<DrawList> shineList)
         : m_sink(sink), m_sharing(caches.sharing), m_allowance(caches.allowance), m_shaders(caches.shaders),
           m_textures(caches.textures), m_geometry(caches.geometry), m_surfaces(caches.surfaces), m_kept(caches.models),
-          m_tiles(caches.tiles)
+          m_tiles(caches.tiles), m_shine(caches.shine), m_shineList(std::move(shineList))
     {
     }
 
@@ -272,6 +298,10 @@ public:
     void DropUploads();
 
     uint32_t TakeWrites() { return std::exchange(m_writes, 0); } // what the draws since the last time can change
+    std::unique_ptr<DrawPart> TakeShine() // null without any
+    {
+        return std::exchange(m_hasShine, false) ? m_shineList->Take() : nullptr;
+    }
 
 private:
     // Which vertices a draw reads: count of them from first on, or all there are when count is kWholeSize.
@@ -313,8 +343,10 @@ private:
     void SetStreams(const DrawState& state, VertexDrawConstants* constants);
     bool SetGeometry(const DrawState& state, const DrawParameters& parameters, VertexDrawConstants* constants,
                      DrawCall* draw);
-    void AddTextures(const ShaderState& state, Stage stage, uint32_t (&components)[kShaderTextures]);
+    void AddTextures(const ShaderState& state, Stage stage, uint32_t (&stacks)[kShaderTextures]);
+    bool AddSampledTextures(const ShaderState& state, const Program& ofSamples); // for Program::ofSamples
     void AddModels(const DrawCommand& command, PixelDrawConstants* pixelConstants);
+    void NoteShine(const DrawCommand& command, const DrawCall& draw);
     bool SetIndices(const DrawState& state, const DrawParameters& parameters, VertexRange* range, DrawCall* draw);
     bool ReadsChangingVertices(const DrawState& state) const;
     void SetViewport(const DrawState& state, const BoundTargets& bound, VertexDrawConstants* constants,
@@ -334,37 +366,50 @@ private:
     Surfaces& m_surfaces;
     ModelObjects& m_kept;
     const std::vector<D3DRect>& m_tiles;
+    const ShineNotes& m_shine;
+    std::unique_ptr<DrawList> m_shineList;
+    bool m_hasShine = false;
     UploadedConstants m_constants[kStageCount];
     RepeatedConstants m_vertexDraw;
     RepeatedConstants m_pixelDraw;
     RepeatedConstants m_model;
     RepeatedConstants m_material;
+    RepeatedConstants m_shineMaterial;
     WorkedOutFrom m_materialFrom;
     uint32_t m_drawCount = 0;
     uint32_t m_writes = 0;
 
     // Of the draw being put together; kept for their memory.
     std::vector<TextureBinding> m_textureBindings;
+    std::vector<TextureFetch> m_unsampled;
     std::vector<SamplerBinding> m_samplerBindings;
     std::vector<VertexBufferBinding> m_vertexBuffers;
     std::vector<RawBinding> m_rawBindings;
     std::vector<RawBinding> m_memoryBindings;
     std::vector<LayoutElement> m_layout;
     std::vector<ModelDraw> m_models;
+    std::vector<ModelDraw> m_shinyModels; // those of them that are, with their ShineMaterials
 };
 
 class Renderer
 {
 public:
     explicit Renderer(std::unique_ptr<Backend> backend)
-        : m_backend(std::move(backend)), m_caches(*m_backend), m_maker(m_caches, *m_backend),
+        : m_backend(std::move(backend)), m_caches(*m_backend),
+          m_maker(m_caches, *m_backend, m_backend->CreateDrawList(m_caches.sharing.mutex)),
           m_helpers(std::clamp(std::thread::hardware_concurrency() / 2, 1u, kMostDrawThreads) - 1)
     {
         for (uint32_t i = 0; i < 256; ++i)
             std::fill_n(m_ramp[i], 4, static_cast<uint16_t>(i * 257));
+        // It stands in for all the materials' own until those are there, so it goes before everything.
+        const Program& general = *FindProgram("model");
+        for (const bool isTested : {false, true})
+            m_backend->HurryPixelShader(general.Code(m_backend->TakesCode(), isTested), true);
+        UnpackMaterials(m_backend->TakesCode());
         uint32_t firstCount = 0;
-        const std::vector<std::span<const uint8_t>> pixels = ModelPixelShaders(&firstCount);
+        const std::vector<std::span<const uint8_t>> pixels = AllPixelShaders(m_backend->TakesCode(), &firstCount);
         m_backend->WarmPixelShaders(m_caches.shaders.Get("model_vertex"), pixels, firstCount);
+        WarmMemoryShaders();
         SetKeepsModels(m_backend->KeepsModels());
         g_showsPicturesBetween = m_backend->ShowsPicturesBetween();
         for (uint32_t i = 0; i < m_helpers.WorkerCount(); ++i)
@@ -372,7 +417,8 @@ public:
             std::unique_ptr<DrawList> list = m_backend->CreateDrawList(m_caches.sharing.mutex);
             if (!list)
                 break;
-            m_workers.push_back(std::make_unique<Worker>(m_caches, std::move(list)));
+            m_workers.push_back(std::make_unique<Worker>(m_caches, std::move(list),
+                                                         m_backend->CreateDrawList(m_caches.sharing.mutex)));
         }
     }
 
@@ -380,6 +426,14 @@ public:
     void DrawParts(uint32_t count, const TargetStates& targets, const PartDraws& draws);
     void Clear(const ClearCommand& command) { m_caches.surfaces.Clear(command); }
     void Resolve(const ResolveCommand& command) { m_caches.surfaces.Resolve(command); }
+    void Occlude(const ScenePassCommand& command) { m_caches.effects.Occlude(command); }
+    void BeginReflections(const TargetStates& targets)
+    {
+        DropShine();
+        m_caches.effects.BeginReflections(targets, &m_caches.shine);
+    }
+    void Reflect(const ScenePassCommand& command);
+    void SmoothEdges(const SmoothEdgesCommand& command) { m_caches.effects.SmoothEdges(command); }
     void BeginTiles(const TargetStates& targets, std::span<const D3DRect> tiles);
     void EndTiles() { m_caches.tiles.clear(); }
     void Submit();
@@ -389,8 +443,14 @@ public:
     uint32_t EndHidden();
     void BeginPicture(int64_t time);
     bool SkipHidden(); // ends the frame without showing it, if it's one of those
-    void Swap(const D3DTexture& frontBuffer, uint32_t syncInterval);
+    void Swap(const D3DTexture& frontBuffer, uint32_t syncInterval, int64_t showAt);
     void SetGammaRamp(const GammaRamp& ramp);
+    void HurryPixelShaders(const Program& program)
+    {
+        m_backend->HurryPixelShader(program.Code(m_backend->TakesCode(), false), true);
+        m_backend->HurryPixelShader(program.Code(m_backend->TakesCode(), true), false);
+    }
+    void SetLoads(bool loads) { m_backend->SetLoads(loads); }
 
     void Forget(); // what was freed, once nothing is to be drawn with it anymore
     TextureCache& Textures() { return m_caches.textures; }
@@ -400,15 +460,20 @@ public:
 private:
     struct Worker
     {
-        Worker(Caches& caches, std::unique_ptr<DrawList> drawList) : list(std::move(drawList)), maker(caches, *list) {}
+        Worker(Caches& caches, std::unique_ptr<DrawList> drawList, std::unique_ptr<DrawList> shineList)
+            : list(std::move(drawList)), maker(caches, *list, std::move(shineList))
+        {
+        }
 
         std::unique_ptr<DrawList> list;
         DrawMaker maker;
     };
 
+    void WarmMemoryShaders();
     void DropUploads();
+    void DropShine(); // what was noted of it
     void EndFrame();
-    int32_t CountFrame(); // gives the frame rate
+    const FrameTimes& CountFrame();
 
     std::unique_ptr<Backend> m_backend;
     Caches m_caches;
@@ -424,14 +489,14 @@ private:
     int64_t m_countedFrom = 0;
     int64_t m_countedFrames = 0;
     uint64_t m_countedPictures = 0;
-    int32_t m_frameRate = 0;
+    FrameTimes m_frameTimes;
 };
 
 void DrawMaker::DropUploads()
 {
     for (UploadedConstants& constants : m_constants)
         constants = {};
-    for (RepeatedConstants* const constants : {&m_vertexDraw, &m_pixelDraw, &m_model, &m_material})
+    for (RepeatedConstants* const constants : {&m_vertexDraw, &m_pixelDraw, &m_model, &m_material, &m_shineMaterial})
         constants->size = 0;
     m_drawCount = 0;
 }
@@ -633,10 +698,37 @@ void DrawMaker::SetStreams(const DrawState& state, VertexDrawConstants* constant
     }
 }
 
-void DrawMaker::AddTextures(const ShaderState& state, Stage stage, uint32_t (&components)[kShaderTextures])
+void DrawMaker::AddTextures(const ShaderState& state, Stage stage, uint32_t (&stacks)[kShaderTextures])
 {
-    render::AddTextures(m_textures, state.textures, state.samplers, stage, components, &m_textureBindings,
+    render::AddTextures(m_textures, state.textures, state.samplers, stage, false, stacks, &m_textureBindings,
                         &m_samplerBindings);
+}
+
+// Whether the surfaces still have, with several samples, all that the shader of samples reads of them. m_unsampled gets
+// the other textures.
+bool DrawMaker::AddSampledTextures(const ShaderState& state, const Program& ofSamples)
+{
+    m_unsampled.clear();
+    for (const TextureFetch& fetched : state.textures)
+    {
+        const auto isIts = [&](const TextureUse& use) { return use.slot == fetched.use.slot; };
+        const auto use = std::ranges::find_if(ofSamples.textures, isIts);
+        if (use == ofSamples.textures.end() ||
+            (use->view != ViewKind::Multisample && use->view != ViewKind::StencilMultisample))
+        {
+            m_unsampled.push_back(fetched);
+            continue;
+        }
+        const Loan loan = m_textures.LoanOf(fetched.texture);
+        const bool hasWords = loan.kind == LoanKind::Words;
+        if (loan.surface == TextureId::None || loan.samples < 2 || hasWords != (use->view == ViewKind::StencilMultisample))
+        {
+            m_textureBindings.clear();
+            return false;
+        }
+        m_textureBindings.push_back({Stage::Pixel, use->view, use->slot, 0, loan.surface});
+    }
+    return true;
 }
 
 // Many of a command's models have their place in common, or their bones, and those go up once.
@@ -647,7 +739,10 @@ void DrawMaker::AddModels(const DrawCommand& command, PixelDrawConstants* pixelC
     BufferSlice place{};
     const StreamState* lastBones = nullptr;
     BufferSlice bones{};
+    BufferSlice pixelDraw{}; // the same for all but those with stacks of pictures, and the ones right after them
+    bool hadStacks = false;
     m_models.clear();
+    m_shinyModels.clear();
     for (const KeptDraw& kept : std::span(command.models, command.modelCount))
     {
         const KeptModel& model = *kept.model;
@@ -669,8 +764,12 @@ void DrawMaker::AddModels(const DrawCommand& command, PixelDrawConstants* pixelC
         ModelDraw draw{id, kept.indexCount, place, kept.bones ? bones : BufferSlice{}, {}, {}};
         if (model.pixel)
         {
-            std::copy(std::begin(model.components), std::end(model.components), pixelConstants->textureComponents);
-            draw.pixelDraw = UploadRepeated(m_pixelDraw, pixelConstants, sizeof(*pixelConstants));
+            if (model.hasStacks || hadStacks)
+                std::copy(std::begin(model.stacks), std::end(model.stacks), pixelConstants->stacks);
+            if (model.hasStacks || hadStacks || pixelDraw.buffer == BufferId::None)
+                pixelDraw = UploadRepeated(m_pixelDraw, pixelConstants, sizeof(*pixelConstants));
+            hadStacks = model.hasStacks;
+            draw.pixelDraw = pixelDraw;
         }
         if (model.pixel && !model.materialBytes)
         {
@@ -678,7 +777,40 @@ void DrawMaker::AddModels(const DrawCommand& command, PixelDrawConstants* pixelC
             draw.pixelConstants = UploadRepeated(m_material, kept.material, kept.materialBytes);
         }
         m_models.push_back(draw);
+        if (!m_shine.isOn || !model.pixel)
+            continue;
+        ShineMaterial own;
+        if (model.isShiny || (kept.materialFrom && WorkOutShine(*kept.materialFrom, *kept.material, &own)))
+        {
+            draw.pixelConstants = UploadRepeated(m_shineMaterial, model.isShiny ? &model.shine : &own, sizeof(own));
+            m_shinyModels.push_back(draw);
+        }
     }
+}
+
+// What the draw brought up to the GPU stays there for its second time.
+void DrawMaker::NoteShine(const DrawCommand& command, const DrawCall& draw)
+{
+    if (!m_shineList || !IsOfScene(m_shine, draw))
+        return;
+    const auto* const material = static_cast<const MaterialData*>(command.state.pixel.data);
+    ShineMaterial shine;
+    if (command.modelCount
+            ? m_shinyModels.empty()
+            : !material || !m_material.size ||
+                  !WorkOutShine(*material, *reinterpret_cast<const MaterialConstants*>(m_material.bytes), &shine))
+        return;
+    const ShaderId pixel = m_shaders.Get("model_shine");
+    if (pixel == ShaderId::None)
+        return;
+    DrawCall again = AsShine(m_shine, draw, pixel);
+    if (command.modelCount)
+        again.models = m_shinyModels;
+    else
+        again.constants[static_cast<uint32_t>(Stage::Pixel)][kMaterialBuffer] =
+            UploadRepeated(m_shineMaterial, &shine, sizeof(shine));
+    m_shineList->Draw(again);
+    m_hasShine = true;
 }
 
 // The part of the targets that the viewport, the scissor test and the screen tiles leave.
@@ -794,7 +926,8 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     if (!vertex || !parameters.count || parameters.primitive >= std::size(kTopologies) ||
         !kTopologies[parameters.primitive] || (parameters.kind == DrawKind::Tessellated) != vertex->tessellated)
         return;
-    const uint32_t alphaFunc = pixel ? AlphaFuncOf(command.state.states) : kAlphaAlways;
+    uint32_t alphaFunc = pixel ? AlphaFuncOf(command.state.states) : kAlphaAlways;
+    float alphaReference = command.state.states.alphaReference;
     uint32_t writes = alphaFunc ? WritesOf(command.state.states, pixel ? pixel->targets : 0) : 0;
     if (!writes && vertex->memory.empty())
         return;
@@ -814,7 +947,8 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     BoundTargets bound{};
     if (targets && writes)
         bound = *targets;
-    const bool isBound = writes && (targets || m_surfaces.Bind(*run.targets, writes, &bound));
+    const bool drawsNothing = exports && pixel && pixel->isBlank;
+    const bool isBound = writes && !drawsNothing && (targets || m_surfaces.Bind(*run.targets, writes, &bound));
     if (isBound)
         m_writes |= writes;
     const TileMasks tileMasks = {run.tileMask, command.state.tileMasks[1]};
@@ -849,6 +983,11 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     draw.scissor = scissor;
     pipeline.depthTarget = bound.depthFormat;
     pipeline.samples = std::max(bound.samples, 1u);
+    if (pipeline.samples == 1 && pixel && alphaFunc == kAlphaAlways && IsCoveredByAlpha(state.states))
+    {
+        alphaFunc = kAlphaGreater; // the only sample there is counts from half on
+        alphaReference = 0.5f;
+    }
     pipeline.topology = static_cast<uint8_t>(kTopologies[parameters.primitive]);
     const bool hasFaces = parameters.primitive != kPointList && parameters.primitive != kRectangleList;
     ApplyStates(state.states, writes, hasFaces, &pipeline);
@@ -861,16 +1000,32 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     const bool drawsModels = command.modelCount != 0;
     if (!drawsModels && !SetGeometry(state, parameters, &vertexConstants, &draw))
         return;
-    AddTextures(state.vertex, Stage::Vertex, vertexConstants.textureComponents);
-    if (pixel && (!drawsModels || command.modelsReadShadows))
-        AddTextures(state.pixel, Stage::Pixel, pixelConstants.textureComponents);
+    const Program* const ofSamples = pixel && bound.samples == 1 ? pixel->ofSamples : nullptr;
+    const bool readsSamples = ofSamples && AddSampledTextures(state.pixel, *ofSamples);
+    ShaderState pixelReads = state.pixel;
+    if (readsSamples)
+        pixelReads.textures = m_unsampled;
+    const auto addTextures = [&]
+    {
+        AddTextures(state.vertex, Stage::Vertex, vertexConstants.stacks);
+        if (pixel && (!drawsModels || command.modelsReadShadows))
+            AddTextures(pixelReads, Stage::Pixel, pixelConstants.stacks);
+    };
+    addTextures();
+    if (!targets && !readsSamples && m_surfaces.SettleReads(bound, m_textureBindings))
+    {
+        m_textureBindings.clear();
+        m_samplerBindings.clear();
+        addTextures();
+    }
 
     // What a vertex shader writes to memory may be needed later, so those draws can't be left out.
     draw.waits = exports;
+    draw.together = state.together;
     pipeline.vertex = m_shaders.Get(*vertex);
     if (pixel && writes)
     {
-        pipeline.pixel = m_shaders.Get(*pixel, alphaFunc != kAlphaAlways);
+        pipeline.pixel = m_shaders.Get(readsSamples ? *ofSamples : *pixel, alphaFunc != kAlphaAlways);
         if (pixel->general)
             draw.generalPixel = m_shaders.Get(*pixel->general, alphaFunc != kAlphaAlways);
     }
@@ -890,8 +1045,12 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     vertexConstants.greatestPointSize = state.states.pointSizeMax;
     if (state.motion && !drawsModels)
         std::memcpy(vertexConstants.motion, state.motion, sizeof(vertexConstants.motion));
-    pixelConstants.alphaReference = state.states.alphaReference;
+    pixelConstants.alphaReference = alphaReference;
     pixelConstants.alphaTest = alphaFunc;
+    pixelConstants.shadowSoftness = static_cast<uint32_t>(g_shadowSoftness.load(std::memory_order_relaxed));
+    pixelConstants.smoothsCutOuts = pipeline.samples > 1 && !pipeline.blend[0].enable &&
+                                    (alphaFunc & kAlphaBounds) == kAlphaGreater &&
+                                    g_smoothsCutOuts.load(std::memory_order_relaxed);
     BufferSlice (&vertexSlices)[kConstantSlots] = draw.constants[static_cast<uint32_t>(Stage::Vertex)];
     vertexSlices[0] = UploadConstants(Stage::Vertex, state.vertex, vertexBlock);
     vertexSlices[1] = UploadRepeated(m_vertexDraw, &vertexConstants, sizeof(vertexConstants));
@@ -921,6 +1080,11 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
         draw.modelsTest = alphaFunc != kAlphaAlways;
     }
     m_sink.Draw(draw);
+    if (ofSamples && !targets && alphaFunc == kAlphaAlways && !state.pixel.textures.empty() &&
+        CoversDepth(draw, bound, state.pixel.textures.front().texture))
+        m_surfaces.DepthDrawn(state.pixel.textures.front().texture, bound);
+    if (m_shine.isOn)
+        NoteShine(command, draw);
     m_drawCount += 1 + command.modelCount / kModelsPerDraw;
 }
 
@@ -944,11 +1108,15 @@ void Renderer::DrawParts(uint32_t count, const TargetStates& targets, const Part
         draws(part,
               [&](const DrawCommand& command, const RunState& run) { worker.maker.Draw(command, run, &bound); });
         std::unique_ptr<DrawPart> done = worker.list->Take();
+        std::unique_ptr<DrawPart> shine = worker.maker.TakeShine();
         const std::lock_guard lock(m_caches.sharing.mutex);
+        if (shine)
+            m_caches.shine.parts.push_back(std::move(shine));
         made[part] = std::move(done);
         for (; next < count && made[next]; ++next)
             m_backend->Play(std::move(made[next]));
     };
+    m_caches.surfaces.PrepareToShare(bound);
     ++m_caches.sharing.run;
     m_caches.sharing.isOn = true;
     m_helpers.Run(count, make);
@@ -959,6 +1127,27 @@ void Renderer::DrawParts(uint32_t count, const TargetStates& targets, const Part
         writes |= worker->maker.TakeWrites();
     if (writes) // for the surfaces to know of them
         m_caches.surfaces.Bind(targets, writes, &bound);
+}
+
+void Renderer::Reflect(const ScenePassCommand& command)
+{
+    ShineNotes& notes = m_caches.shine;
+    if (!notes.isOn)
+        return;
+    if (std::unique_ptr<DrawPart> last = m_maker.TakeShine())
+        notes.parts.push_back(std::move(last));
+    const bool hasAny = !notes.parts.empty();
+    for (std::unique_ptr<DrawPart>& part : notes.parts)
+        m_backend->Play(std::move(part));
+    if (hasAny)
+        m_caches.effects.Reflect(command, notes);
+    DropShine();
+}
+
+void Renderer::DropShine()
+{
+    m_maker.TakeShine();
+    m_caches.shine = {};
 }
 
 void Renderer::DropUploads()
@@ -981,10 +1170,11 @@ void Renderer::BeginTiles(const TargetStates& targets, std::span<const D3DRect> 
     m_caches.surfaces.SetFrameSize(targets, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
 }
 
-// A picture that's shown again goes to the GPU whole, as it would stand still for a moment between two parts.
+// A picture that's shown again goes to the GPU whole, as it would stand still for a moment between two parts. So does
+// what has draws that are done again.
 void Renderer::Submit()
 {
-    if (m_isInPicture)
+    if (m_isInPicture || m_caches.shine.isOn)
         return;
     uint32_t draws = m_maker.DrawCount();
     for (const std::unique_ptr<Worker>& worker : m_workers)
@@ -995,9 +1185,30 @@ void Renderer::Submit()
     DropUploads();
 }
 
+// Their draws are waited for, as what they write may be needed later.
+void Renderer::WarmMemoryShaders()
+{
+    std::vector<LayoutElement> inputs;
+    for (const Program* const program : MemoryPrograms())
+    {
+        PipelineState state{};
+        state.vertex = m_caches.shaders.Get(*program);
+        state.samples = 1;
+        state.topology = static_cast<uint8_t>(kTopologies[kPointList]);
+        ApplyStates({}, 0, false, &state);
+        inputs.clear();
+        for (const VertexInput& input : program->inputs)
+            inputs.push_back({input.semantic.c_str(), input.index, kFloat, 0, 0});
+        state.layout = m_caches.shaders.Layout(inputs, state.vertex);
+        if (state.vertex != ShaderId::None && (inputs.empty() || state.layout != LayoutId::None))
+            m_backend->WarmPipeline(state);
+    }
+}
+
 void Renderer::BeginHidden(uint32_t milliseconds)
 {
     m_isHidden = true;
+    m_caches.models.DropUnused();
     m_caches.allowance.Set(milliseconds);
 }
 
@@ -1012,17 +1223,19 @@ uint32_t Renderer::EndHidden()
 void Renderer::EndFrame()
 {
     DropUploads();
+    DropShine();
     const int64_t now = platform::QueryCounter();
     const bool ages = (now - m_agedAt) * kAgesPerSecond >= platform::QueryFrequency();
     if (ages)
         m_agedAt = now;
     m_caches.textures.EndFrame(ages);
     m_caches.surfaces.EndFrame(ages);
+    m_caches.effects.EndFrame(ages);
     m_caches.geometry.EndFrame(ages);
     m_caches.models.EndFrame(ages);
 }
 
-int32_t Renderer::CountFrame()
+const FrameTimes& Renderer::CountFrame()
 {
     const int64_t frequency = platform::QueryFrequency();
     const int64_t now = platform::QueryCounter();
@@ -1030,13 +1243,18 @@ int32_t Renderer::CountFrame()
     ++m_countedFrames;
     if (passed * kCountsPerSecond >= frequency)
     {
+        m_frameTimes.processor = TakeMostWork() / static_cast<double>(m_countedFrames);
         if (const uint64_t pictures = m_backend->PicturesShown())
             m_countedFrames = static_cast<int64_t>(pictures - std::exchange(m_countedPictures, pictures));
-        m_frameRate = static_cast<int32_t>((m_countedFrames * frequency + passed / 2) / passed);
+        m_frameTimes.rate = static_cast<int32_t>((m_countedFrames * frequency + passed / 2) / passed);
+        const CardTimes card = m_backend->TakeCardTimes();
+        const double pictures = static_cast<double>(std::max<int64_t>(m_countedFrames, 1));
+        m_frameTimes.card = card.all / pictures;
+        m_frameTimes.shaders = card.draws / pictures;
         m_countedFrom = now;
         m_countedFrames = 0;
     }
-    return m_frameRate;
+    return m_frameTimes;
 }
 
 void Renderer::BeginPicture(int64_t time)
@@ -1056,7 +1274,7 @@ bool Renderer::SkipHidden()
     return true;
 }
 
-void Renderer::Swap(const D3DTexture& frontBuffer, uint32_t syncInterval)
+void Renderer::Swap(const D3DTexture& frontBuffer, uint32_t syncInterval, int64_t showAt)
 {
     uint32_t width = 0;
     uint32_t height = 0;
@@ -1069,11 +1287,12 @@ void Renderer::Swap(const D3DTexture& frontBuffer, uint32_t syncInterval)
         m_backend->Resize(width, height);
         DropUploads();
     }
+    g_picturesAhead = m_backend->ShowsLater() ? MostKeptPictures(shownWidth, shownHeight) : 0;
     const TextureCache::Image image = m_caches.textures.Find(frontBuffer, ViewKind::Flat);
-    const int32_t frameRate = CountFrame();
+    const FrameTimes& times = CountFrame();
     m_caches.surfaces.Show(image.texture, frontBuffer.width, frontBuffer.height, m_ramp, m_rampVersion,
-                           platform::ShowsFrameRate() ? frameRate : -1);
-    m_backend->Present(syncInterval);
+                           platform::ShowsFrameRate() ? &times : nullptr);
+    m_backend->Present(syncInterval, showAt);
     m_isInPicture = false;
     EndFrame();
 }
@@ -1108,27 +1327,42 @@ void Renderer::Forget()
     m_freed.clear();
 }
 
+std::atomic<uint32_t> g_windowWidth{1280};
+std::atomic<uint32_t> g_windowHeight{720};
+
+std::atomic<BackendKind> g_backend{BackendKind::D3D12}; // the wanted one until there is one
+std::atomic<uint32_t> g_failedBackends{0};              // a bit for each
+
+std::unique_ptr<Backend> CreateBackend(BackendKind kind, void* window, uint32_t width, uint32_t height, std::string* why)
+{
+    if (kind == BackendKind::Vulkan)
+        return CreateVulkanBackend(window, width, height, why);
+#ifdef _WIN32
+    return CreateD3D12Backend(window, width, height, why);
+#else
+    *why = "Direct3D 12: only Windows has it";
+    return nullptr;
+#endif
+}
+
 std::unique_ptr<Backend> MakeBackend(void* window, uint32_t width, uint32_t height)
 {
-    using Create = std::unique_ptr<Backend> (*)(void*, uint32_t, uint32_t, std::string*);
-    struct Choice
-    {
-        const char* name;
-        Create create;
-    };
-    Choice choices[] = {{"Direct3D 12: ", CreateD3D12Backend}, {"Direct3D 11: ", CreateD3D11Backend}};
-    if (platform::HasArgument("-d3d11"))
-        std::swap(choices[0], choices[1]);
-    std::string reasons = "Neither version of Direct3D could be started.\n";
-    for (const Choice& choice : choices)
+    const BackendKind wanted = g_backend;
+    const BackendKind other = wanted == BackendKind::Vulkan ? BackendKind::D3D12 : BackendKind::Vulkan;
+    std::string reasons;
+    for (const BackendKind kind : {wanted, other})
     {
         std::string why;
-        if (std::unique_ptr<Backend> backend = choice.create(window, width, height, &why))
+        std::unique_ptr<Backend> backend = CreateBackend(kind, window, width, height, &why);
+        if (backend)
+        {
+            g_backend = kind;
             return MakeThreadedBackend(std::move(backend));
-        reasons += '\n';
-        reasons += choice.name + why;
+        }
+        g_failedBackends |= 1u << static_cast<uint32_t>(kind);
+        reasons += "\n\n" + why;
     }
-    platform::FailWithMessage(reasons.c_str());
+    platform::FailWithMessage(("Neither Direct3D 12 nor Vulkan could be started." + reasons).c_str());
 }
 
 // Only used on the draw thread once it's there, and never destroyed: that thread and the window's can outlast main.
@@ -1188,13 +1422,51 @@ void Show(Renderer& renderer, const D3DTexture& frontBuffer, uint32_t interval)
             const int64_t now = platform::QueryCounter();
             const int64_t frame = platform::QueryFrequency() * interval / kBaseRate;
             next = next + frame < now ? now : next + frame;
+            const Waiting waiting;
             platform::WaitUntilCounter(next);
             syncInterval = 1;
         }
     }
-    renderer.Swap(frontBuffer, syncInterval);
+    if (g_waitsForVerticalBlank)
+        syncInterval = std::max(syncInterval, 1u);
+    renderer.Swap(frontBuffer, syncInterval, 0);
+}
+
+// As on the Xbox, whose swap also waits for the one before, so the GPU gets no more than a frame behind.
+void WaitForSwapBefore(uint64_t job)
+{
+    static std::atomic<uint64_t> last{0};
+    WaitForJob(last.exchange(job));
 }
 } // namespace
+
+void SetWantedWindowSize(uint32_t width, uint32_t height)
+{
+    g_windowWidth = width;
+    g_windowHeight = height;
+}
+
+void SetWantedBackend(BackendKind kind)
+{
+    if (!g_renderer)
+        g_backend = kind;
+}
+
+BackendKind StartedBackend()
+{
+    return g_backend;
+}
+
+bool HasBackendFailed(BackendKind kind)
+{
+    return (g_failedBackends >> static_cast<uint32_t>(kind) & 1) != 0;
+}
+
+void ReadAhead()
+{
+    // Vulkan's materials come last in the exe, so that Direct3D's start can do without them.
+    ReadProgramAhead(g_backend == BackendKind::Vulkan ? kMaterialVulkanShadersResource : kMaterialShadersResource);
+}
 
 void Start()
 {
@@ -1202,13 +1474,14 @@ void Start()
     const std::lock_guard lock(mutex);
     if (g_renderer)
         return;
-    void* const window = platform::OpenGameWindow(kTitle, kWindowWidth, kWindowHeight);
+    void* const window = platform::OpenGameWindow(kTitle, g_windowWidth, g_windowHeight);
     if (!window)
         platform::FailWithMessage("The game's window couldn't be opened.");
     uint32_t width = 0;
     uint32_t height = 0;
     platform::GameWindowSize(&width, &height);
-    g_renderer = new Renderer(MakeBackend(window, width ? width : kWindowWidth, height ? height : kWindowHeight));
+    g_renderer = new Renderer(
+        MakeBackend(window, width ? width : g_windowWidth.load(), height ? height : g_windowHeight.load()));
     StartDrawThread([] { g_renderer.load()->Forget(); });
     platform::low_heap::SetFreeObserver(NoteFree);
     platform::low_heap::SetFullHandler(WaitForFreed);
@@ -1242,6 +1515,30 @@ void Resolve(const ResolveCommand& command)
 {
     if (Renderer* const renderer = g_renderer)
         renderer->Resolve(command);
+}
+
+void Occlude(const ScenePassCommand& command)
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->Occlude(command);
+}
+
+void BeginReflections(const TargetStates& targets)
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->BeginReflections(targets);
+}
+
+void Reflect(const ScenePassCommand& command)
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->Reflect(command);
+}
+
+void SmoothEdges(const SmoothEdgesCommand& command)
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->SmoothEdges(command);
 }
 
 void BeginTiles(const TargetStates& targets, std::span<const D3DRect> tiles)
@@ -1295,12 +1592,55 @@ void HoldFrameRate()
     g_heldFrames = kHeldFrames;
 }
 
-// As on the Xbox, whose swap also waits for the one before, so the GPU gets no more than a frame behind.
 void Swap(const D3DTexture& frontBuffer, uint32_t interval)
 {
-    static std::atomic<uint64_t> last{0};
-    WaitForJob(last.exchange(
-        Post([frontBuffer, interval](Renderer& renderer) { Show(renderer, frontBuffer, interval); })));
+    WaitForSwapBefore(Post([frontBuffer, interval](Renderer& renderer) { Show(renderer, frontBuffer, interval); }));
+}
+
+uint32_t PicturesAhead()
+{
+    return g_picturesAhead.load(std::memory_order_relaxed);
+}
+
+void SwapAhead(const D3DTexture& frontBuffer, uint32_t blanks, int64_t showAt)
+{
+    g_lastPictureAhead = INT64_MAX;
+    WaitForSwapBefore(
+        Post([frontBuffer, blanks, showAt](Renderer& renderer) { renderer.Swap(frontBuffer, blanks, showAt); }));
+}
+
+void SkipPicturesAfter(int64_t time)
+{
+    g_lastPictureAhead = time;
+}
+
+void HurryPixelShader(const Program& program)
+{
+    Renderer* const renderer = g_renderer;
+    if (renderer && program.general)
+        renderer->HurryPixelShaders(program);
+}
+
+void PrepareBuffer(const D3DVertexBuffer& buffer)
+{
+    Post([memory = MemoryOf(buffer)](Renderer& renderer) { renderer.Geometry().Keep(memory); });
+}
+
+void PrepareBuffer(const D3DIndexBuffer& buffer)
+{
+    Post([memory = Memory{buffer.data, buffer.size, buffer.revision}](Renderer& renderer)
+         { renderer.Geometry().Keep(memory); });
+}
+
+void DropContents(const void* memory, uint32_t size)
+{
+    Post([address = AddressOf(memory), size](Renderer& renderer) { renderer.Textures().Forget(address, size); });
+}
+
+void SetLoads(bool loads)
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->SetLoads(loads);
 }
 
 void SetGammaRamp(const GammaRamp& ramp)

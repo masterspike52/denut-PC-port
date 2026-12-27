@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <list>
 #include <mutex>
@@ -34,11 +36,13 @@ public:
     virtual void Begin(FileManager* manager) = 0;
     virtual uint32_t Poll(FileManager* manager) = 0;
     virtual void Cancel() = 0;
+    virtual bool OnlyFlushes() const { return false; } // port only: all is written and the disk just has to say so
 
     IoCallback callback;
     void* userData;
     IoResult* result;
     uint32_t ownsResult;
+    bool isFlushing = false; // port only: counted in FileManager::flushing
 };
 
 // vtable 0x82166F40; 28 bytes on the Xbox.
@@ -77,6 +81,7 @@ public:
 
     IoQueue* requests;
     std::list<FileRequest*> active;
+    std::atomic<size_t> flushing = 0; // port only: how many of those just wait for the disk to flush a save
     std::vector<AssetDatabase*> databases; // ascending by sortKey
     std::recursive_mutex lock;
     std::vector<AssetDatabase*> retired; // deleted a few frames after their last loader is done
@@ -108,7 +113,10 @@ uint32_t IoResult_Free(FileRequest* request, IoResult** callerResult, IoResult* 
 
 void FileManager_void(); // 0x8228FB08
 uint32_t FileManager_AddDatabase(AssetDatabase* database, IoCallback callback, void* userData); // 0x826CBCD0
-uint32_t FileManager_ProcessPending(FileManager* manager);                                     // 0x826CBE88
+// Port only, in the place of asking whether any request runs: those that are flushing don't count, as a hard disk can
+// take half a second for that.
+bool FileManager_IsBusy(const FileManager* manager);
+uint32_t FileManager_ProcessPending(FileManager* manager);                                    // 0x826CBE88
 void FileManager_InsertDatabase(FileManager* manager, AssetDatabase* database);               // 0x826CC2E8
 void FileManager_RemoveDatabase(FileManager* manager, uint8_t id);                            // 0x826CC3F8
 void Player_util_826CBDE0(uint8_t id);                                                        // 0x826CBDE0

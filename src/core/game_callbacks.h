@@ -4,8 +4,9 @@
 
 using GameCallback = void (*)(intptr_t arg);
 
-// Index 51 is the highest one written; thread slots (0-26) use slot + 19 and slot + 25.
-constexpr int kGameCallbackCount = 52;
+// Index 51 is the highest one written and World_Create calls 57, which stays null; thread slots (0-26) use slot + 19
+// and slot + 25.
+constexpr int kGameCallbackCount = 58;
 constexpr int kCallbackThreadStart = 19;
 constexpr int kCallbackThreadLoop = 25;
 

@@ -122,12 +122,15 @@ void DrawButton(const GameFontChar& c, const D3DRect& clip, const Matrix44* matr
         const uint32_t colour = 0xFFFFFF00 | c.colour >> 24;
         D3DDevice_SetTexture(g_device, 0, base, 1ull << 31);
 
-        const float yOffset = -(inverseAspect * 720.0f - 720.0f) * 0.5f;
+        // The matrix goes to pixels, and the clip rect is still in layout units.
+        const float height = static_cast<float>(g_displaySettings.height);
+        const float yOffset = -(inverseAspect * height - height) * 0.5f;
+        const float pixels = Layout_PixelsPerUnit();
         const Vec4& translation = matrix->r[3];
-        const D3DRect scissor{static_cast<int32_t>(static_cast<float>(clip.x1) + translation.x),
-                              static_cast<int32_t>(static_cast<float>(clip.y1) + translation.y + yOffset),
-                              static_cast<int32_t>(static_cast<float>(clip.x2) + translation.x),
-                              static_cast<int32_t>(static_cast<float>(clip.y2) + translation.y + yOffset)};
+        const D3DRect scissor{static_cast<int32_t>(static_cast<float>(clip.x1) * pixels + translation.x),
+                              static_cast<int32_t>(static_cast<float>(clip.y1) * pixels + translation.y + yOffset),
+                              static_cast<int32_t>(static_cast<float>(clip.x2) * pixels + translation.x),
+                              static_cast<int32_t>(static_cast<float>(clip.y2) * pixels + translation.y + yOffset)};
         D3DDevice_SetScissorRect(g_device, &scissor);
         g_device->scissorTest = 1;
         D3DDevice_SetScissorRect(g_device, &g_device->scissorRect);
@@ -406,7 +409,7 @@ void GameFontRenderer_Unknown8_helper(const Matrix44* matrix, const float* min, 
     GameFontRenderer_Unknown8_helper_822E94D8(matrix, min, max, uvMax, uvMin, colour, offset, aspect);
 }
 
-// 0x822E94D8. The shader's constants bring pixels of a 1280 by 720 screen to clip space.
+// 0x822E94D8. The shader's constants bring the display's pixels to clip space.
 void GameFontRenderer_Unknown8_helper_822E94D8(const Matrix44* matrix, const float* min, const float* max,
                                                const float* uvMax, const float* uvMin, uint32_t colour, float offset,
                                                float aspect)
@@ -428,10 +431,10 @@ void GameFontRenderer_Unknown8_helper_822E94D8(const Matrix44* matrix, const flo
     device->vertexConstant6[1] = aspect;
     device->vertexConstant6[2] = 0.0f;
     device->vertexConstant6[3] = 0.0f;
-    device->vertexConstant5[0] = 0.0015625f;
-    device->vertexConstant5[1] = 640.0f;
-    device->vertexConstant5[2] = 0.0027777778f;
-    device->vertexConstant5[3] = 360.0f;
+    device->vertexConstant5[0] = 2.0f / static_cast<float>(g_displaySettings.width);
+    device->vertexConstant5[1] = static_cast<float>(g_displaySettings.width) * 0.5f;
+    device->vertexConstant5[2] = 2.0f / static_cast<float>(g_displaySettings.height);
+    device->vertexConstant5[3] = static_cast<float>(g_displaySettings.height) * 0.5f;
     device->dirtyVertexConstants |= 1ull << 62;
 
     struct Vertex

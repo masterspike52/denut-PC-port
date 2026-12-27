@@ -13,6 +13,7 @@
 #include "game/asset_handlers.h"
 #include "game/display.h"
 #include "game/entity_math.h"
+#include "game/fur.h"
 #include "game/kept_draws.h"
 #include "game/level_shapes.h"
 #include "game/loading_screen.h"
@@ -205,6 +206,7 @@ void DrawSettings_Init(DrawSettings* settings)
     settings->unk34 = 0.75f;
     settings->unk38 = 0.25f;
     settings->unk3C = 1.0f;
+    settings->passPart = 1.0f;
 }
 
 // 0x82373AA8
@@ -1100,7 +1102,8 @@ void Group821DFFF0_82376300(DrawContext* context, const RenderGraphInstance* gra
     Group821DFFF0_82376450(context, graph, pass);
 }
 
-// 0x82376368. Pass 4 once for each of the draw settings' passes, then the settings back to none.
+// 0x82376368. Pass 4, the fur's layers, once for each of the draw settings' passes, then the settings back to none.
+// The port's full fur has more draws than that, each with a part of a pass.
 void Group821DFFF0_82376368(DrawContext* context, const RenderGraphInstance* graph)
 {
     const RenderGraphPasses* const passes = Passes(graph);
@@ -1109,13 +1112,16 @@ void Group821DFFF0_82376368(DrawContext* context, const RenderGraphInstance* gra
     ResetDrawBindings(context);
     DrawSettings* const settings = &context->settings;
     // The Xbox reads passCount through the folded getter at 0x828C35C8.
-    for (int32_t i = 0; i < settings->passCount; ++i)
+    const int32_t parts = Fur_IsFull() ? kFurParts : 1;
+    for (int32_t i = 0; i < settings->passCount * parts; ++i)
     {
-        Group821DFFF0_82BC6B88(settings, static_cast<uint32_t>(i));
+        settings->passPart = static_cast<float>(i % parts + 1) / static_cast<float>(parts);
+        Group821DFFF0_82BC6B88(settings, static_cast<uint32_t>(i / parts));
         Group821DFFF0_82BC6C08(settings);
         Group821DFFF0_82BC6C98(settings, graph->graph, context->device);
         Group821DFFF0_82376450(context, graph, 4);
     }
+    settings->passPart = 1.0f;
     Group821DFFF0_82BC6B88(settings, kNoPass);
     Group821DFFF0_82BC6C08(settings);
 }
@@ -1274,6 +1280,8 @@ void Group821DFFF0_82376878(DrawContext* context, const RenderGraphInstance* gra
         {
             texture = CaffAt<D3DTexture>(chosen->textureHeader);
         }
+        if (context->settings.pass != static_cast<uint32_t>(kNoPass))
+            texture = Fur_StackFor(texture);
         D3DDevice_SetTexture(device, binding.sampler, texture, SamplerBit(binding.sampler));
     }
 }
@@ -1416,7 +1424,7 @@ void Group821DFFF0_82BC6C08(DrawSettings* settings)
     constexpr float kSixteenth = 0.0625f;
     settings->passOffset = settings->pass == static_cast<uint32_t>(kNoPass)
                           ? 0.0f
-                          : settings->passSpread * kSixteenth * static_cast<float>(static_cast<int32_t>(settings->pass) + 1);
+                          : settings->passSpread * kSixteenth * (static_cast<float>(settings->pass) + settings->passPart);
     settings->unk40[0] = settings->unk18;
     settings->unk40[1] = settings->unk1C;
     settings->unk40[2] = settings->unk20;
@@ -1437,9 +1445,10 @@ void Group821DFFF0_82BC6C98(const DrawSettings* settings, const ModelAsset_10_54
     if (graph->settingsPixelRegister == kNoRegister)
         return;
     const bool none = settings->pass == static_cast<uint32_t>(kNoPass);
-    const int32_t passes = none ? 0 : static_cast<int32_t>(settings->pass) + 1;
-    const float offset = none ? 0.0f : settings->passSpread * kSixteenth * static_cast<float>(passes);
-    const float constant[4] = {-(static_cast<float>(settings->passCount - passes) * kSixteenth - 1.0f), none ? 1.0f : 0.0f,
+    const float passes = none ? 0.0f : static_cast<float>(settings->pass) + settings->passPart;
+    const float offset = settings->passSpread * kSixteenth * passes;
+    const float left = static_cast<float>(settings->passCount) - passes;
+    const float constant[4] = {-(left * kSixteenth - 1.0f), none ? 1.0f : 0.0f,
                                offset - kHalfSixteenth, 0.0f};
     // The Xbox writes the device's copy of the constant and its dirty bit itself.
     D3DDevice_SetPixelShaderConstantF(device, graph->settingsPixelRegister, constant, 1, ConstantBits(graph->settingsPixelRegister, 1));

@@ -58,6 +58,7 @@ public:
     void Begin(FileManager* manager) override;    // 0x826D3278
     uint32_t Poll(FileManager* manager) override; // 0x826D3310
     void Cancel() override;                       // 0x826D3690
+    bool OnlyFlushes() const override;
 
     AssetKey* key = nullptr;
     uint8_t databaseId = 0;

@@ -11,7 +11,7 @@ constexpr uint32_t kShaderElements = 16;
 struct VertexDrawConstants
 {
     uint32_t boolConstants[8];
-    uint32_t textureComponents[kShaderTextures]; // PackComponents' values
+    uint32_t stacks[kShaderTextures]; // the StackBits of those that are stacks of pictures
     float positionScale[2];
     float positionOffset[2];
     float depthScale;
@@ -29,10 +29,11 @@ static_assert(sizeof(VertexDrawConstants) == 544);
 struct PixelDrawConstants
 {
     uint32_t boolConstants[8];
-    uint32_t textureComponents[kShaderTextures];
+    uint32_t stacks[kShaderTextures];
     float alphaReference;
     uint32_t alphaTest; // a D3DCMPFUNC
-    uint32_t unused[2];
+    uint32_t shadowSoftness; // a ShadowSoftness
+    uint32_t smoothsCutOuts;
 };
 static_assert(sizeof(PixelDrawConstants) % 16 == 0);
 } // namespace render

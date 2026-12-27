@@ -1,5 +1,6 @@
 #include "game/camera.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -16,6 +17,7 @@
 #include "game/engine.h"
 #include "game/entity_math.h"
 #include "game/game_globals.h"
+#include "game/graphics_quality.h"
 #include "game/level_shapes.h"
 #include "game/loading_screen.h"
 #include "game/ui.h"
@@ -507,25 +509,23 @@ int32_t ViewportsInUse()
     return count;
 }
 
-// The shared tail of Game_util_82208C50 and Game_util_822050D0: modes 0 and 2 are 4:3 and 2.35:1, the rest 16:9.
+// The shared tail of Game_util_82208C50 and Game_util_822050D0: modes 0 and 2 are 4:3 and 2.35:1, or the display's
+// shape if that's wider still. The rest have the display's, which was always 16:9 on the Xbox.
 float AspectForMode(uint32_t mode)
 {
-    float width;
-    float height;
+    const auto displayWidth = static_cast<float>(g_displaySettings.width);
+    const auto displayHeight = static_cast<float>(g_displaySettings.height);
+    float width = displayWidth;
+    float height = displayHeight;
     if (mode == 0)
     {
         width = 4.0f;
         height = 3.0f;
     }
-    else if (mode == 2)
+    else if (mode == 2 && displayWidth < displayHeight * 2.35f)
     {
         width = 2.35f;
         height = 1.0f;
-    }
-    else
-    {
-        width = 16.0f;
-        height = 9.0f;
     }
     const float perColumn = width / Game_shared_822BC550();
     return perColumn / (height / Game_shared_822BC5E0());
@@ -697,8 +697,8 @@ void Viewport_ApplyAspect()
     g_viewportIsStale = 0;
 }
 
-// 0x823A8438. Projects point to the screen, returning 0 when it's behind the camera; visible gets whether it's
-// within boundX and boundY of the centre in clip space. Under 720 lines boundY is narrowed toward the split.
+// 0x823A8438. Projects point to the screen, in layout units, returning 0 when it's behind the camera; visible gets
+// whether it's that near the centre in clip space. In a viewport that isn't full height boundY is narrowed.
 int32_t Viewport_ProjectToScreen(const float* point, float* out, int32_t* visible, int32_t useView, int32_t viewport,
                                  float boundX, float boundY, float offsetY, int32_t noOffset)
 {
@@ -709,7 +709,7 @@ int32_t Viewport_ProjectToScreen(const float* point, float* out, int32_t* visibl
 
     float low = boundY;
     float high = boundY;
-    if (g_currentViewport.height < 720)
+    if (g_currentViewport.height < g_displaySettings.height)
     {
         const float narrowed = 1.0f - (1.0f - boundY) * 2.0f;
         if (g_currentViewport.y)
@@ -748,12 +748,13 @@ int32_t Viewport_ProjectToScreen(const float* point, float* out, int32_t* visibl
         const float shifted = y + offsetY;
         *visible = !(x < -boundX) && x < boundX && !(shifted < -low) && shifted < high;
     }
-    out[0] = Math_Remap(x, -1.0f, 1.0f, 0.0f, static_cast<float>(g_currentViewport.width));
-    out[1] = Math_Remap(y, -1.0f, 1.0f, static_cast<float>(g_currentViewport.height), 0.0f);
+    const float scale = Layout_PixelsPerUnit();
+    out[0] = Math_Remap(x, -1.0f, 1.0f, 0.0f, static_cast<float>(g_currentViewport.width) / scale);
+    out[1] = Math_Remap(y, -1.0f, 1.0f, static_cast<float>(g_currentViewport.height) / scale, 0.0f);
     if (!noOffset)
     {
-        out[0] = static_cast<float>(g_currentViewport.x) + out[0];
-        out[1] = static_cast<float>(g_currentViewport.y) + out[1];
+        out[0] = static_cast<float>(g_currentViewport.x) / scale + out[0];
+        out[1] = static_cast<float>(g_currentViewport.y) / scale + out[1];
     }
     return 1;
 }
@@ -789,17 +790,22 @@ Vec4 QuaternionFromAngles(float x, float y, float z)
 }
 } // namespace
 
-// 0x821E4540. Mode 3 is a fixed 55 degrees; the Camera_Init default focal length takes the mode's own.
+// 0x821E4540. Mode 3 is a fixed 55 degrees; the Camera_Init default focal length takes the mode's own. The graphics
+// options' share of it is the port's.
 void Camera_FovFromFocalLength(int32_t mode, float* fov, float focalLength)
 {
+    constexpr float kWidest = 150.0f;
     if (mode == 3)
     {
         *fov = 55.0f;
-        return;
     }
-    if (focalLength == 23.054667f)
-        focalLength = kAspectModeLenses[mode][2];
-    *fov = Math_AtanFast(kAspectModeLenses[mode][1] / (focalLength * 2.0f)) * 114.59155f;
+    else
+    {
+        if (focalLength == 23.054667f)
+            focalLength = kAspectModeLenses[mode][2];
+        *fov = Math_AtanFast(kAspectModeLenses[mode][1] / (focalLength * 2.0f)) * 114.59155f;
+    }
+    *fov = std::min(*fov * g_graphicsQuality.fieldOfView, std::max(*fov, kWidest));
 }
 
 // 0x822BB8F0. Rebuilds the view matrices from the current camera while g_viewIsStale asks for it.
@@ -1088,9 +1094,10 @@ void CameraSystem_RemoveCamera(Camera* camera)
 }
 
 // 0x822BD358. Splits the display between the viewports with a camera: two sit side by side, or with
-// g_splitIsStacked are stacked 352 and 368 lines high with a wider field of view.
+// g_splitIsStacked are stacked 352 and 368 lines of 720 high with a wider field of view.
 void CameraSystem_LayoutSplitScreen()
 {
+    const uint32_t upperHeight = g_displaySettings.height * 352 / kLayoutHeight;
     const int32_t count = ViewportsInUse();
     for (uint32_t viewport = 0; viewport < 2; ++viewport)
     {
@@ -1112,12 +1119,12 @@ void CameraSystem_LayoutSplitScreen()
                 {
                     if (viewport == 0)
                     {
-                        camera->height = 352;
+                        camera->height = upperHeight;
                     }
                     else
                     {
-                        camera->viewportY = 352;
-                        camera->height = 368;
+                        camera->viewportY = upperHeight;
+                        camera->height = g_displaySettings.height - upperHeight;
                     }
                     fov = 35.054668f;
                 }

@@ -26,7 +26,7 @@ static float rampChange = c[214].w;
 struct ThetaInput
 {
     float3 position : POSITION0;
-    int4 sizesAndTurn : TEXCOORD0; // the first size, the last, the angle and the spin
+    uint4 sizesAndTurn : TEXCOORD0; // the first size, the last, the angle and the spin
     float4 velocityAndLife : TEXCOORD1;
     float2 alphas : TEXCOORD2; // at its birth and its death
     float birth : TEXCOORD3;
@@ -35,7 +35,7 @@ struct ThetaInput
 struct ColouredInput
 {
     float3 position : POSITION0;
-    int4 sizesAndTurn : TEXCOORD0;
+    uint4 sizesAndTurn : TEXCOORD0;
     float4 velocityAndLife : TEXCOORD1;
     float4 colour : COLOR0;
     float birth : TEXCOORD2;
@@ -44,7 +44,7 @@ struct ColouredInput
 struct RingInput
 {
     float3 position : POSITION0;
-    int4 sizesAndTurn : TEXCOORD0;
+    uint4 sizesAndTurn : TEXCOORD0;
     float4 velocityAndLife : TEXCOORD1;
     float4 colour : COLOR0;
     float birth : TEXCOORD2;
@@ -64,7 +64,7 @@ struct ThetaParticle
     float age;
 };
 
-ThetaParticle ReadParticle(float3 position, int4 sizesAndTurn, float4 velocityAndLife, float birth)
+ThetaParticle ReadParticle(float3 position, uint4 sizesAndTurn, float4 velocityAndLife, float birth)
 {
     ThetaParticle particle;
     particle.position = position;

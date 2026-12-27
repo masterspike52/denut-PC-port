@@ -17,6 +17,7 @@
 #include "game/model_textures.h"
 #include "libraries/d3d.h"
 #include "libraries/havok.h"
+#include "physics/built_mesh.h"
 #include "physics/description.h"
 
 AssetTypeSlot g_assetTypeSlots[kAssetTypeHandlerCount]; // 0x82DE94F0
@@ -468,6 +469,8 @@ void PointSubpart(void* contents, const HavokMeshChunk* chunk, uint16_t material
     HavokTrianglesSubpart* const subpart = contents ? physics::FirstTriangles(contents) : nullptr;
     if (!subpart)
         return;
+    if (chunk->builtMesh)
+        physics::KeepMesh(Caff_Pointer(chunk->builtMesh), chunk->builtMeshSize);
     subpart->vertices = CaffAt<const float>(chunk->vertices);
     subpart->indices = CaffAt<const uint16_t>(chunk->indices);
     if (chunk->materials)

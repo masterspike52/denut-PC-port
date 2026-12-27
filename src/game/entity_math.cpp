@@ -337,7 +337,7 @@ float Common_util_823665E0(float angle, float target, float speed, float time)
     return static_cast<float>((static_cast<double>(resultTurns) - below) * kTwoPiDouble);
 }
 
-// 0x82368A98. Each angle of a less b's, wrapped by whole turns toward zero.
+// 0x82368A98. Each angle of a less b's, brought to [-pi, pi] by whole turns.
 float* EulerAngles_Difference(float* out, const float* a, const float* b)
 {
     constexpr float kInvTwoPi = 0.15915494f;
@@ -345,8 +345,8 @@ float* EulerAngles_Difference(float* out, const float* a, const float* b)
     for (int i = 0; i < 3; ++i)
     {
         const float turns = (a[i] - b[i]) * kInvTwoPi;
-        const float whole = static_cast<float>(static_cast<int64_t>(turns));
-        out[i] = static_cast<float>((turns - whole) * kTwoPiDouble);
+        const float whole = static_cast<float>(std::nearbyint(static_cast<double>(turns)));
+        out[i] = static_cast<float>((static_cast<double>(turns) - whole) * kTwoPiDouble);
     }
     return out;
 }

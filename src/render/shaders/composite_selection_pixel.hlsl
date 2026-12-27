@@ -11,10 +11,28 @@ SamplerState sourceSampler : register(s0);
 SamplerState sourceSampler_point : register(s0);
 SamplerState sourceSampler_linear : register(s0);
 
+float CoveredAt(int2 pixel)
+{
+    const int2 last = int2(SizeOf(source)) - 1;
+    return Arranged(source.Load(int3(clamp(pixel, 0, last), 0)), 0).x > 0.0 ? 1.0 : 0.0;
+}
+
+// With c0's x set the edges are smooth: how much of the pixel's surroundings is covered, the nearest counting most.
 float4 DepthToSilhouette(PixelInput input) : SV_Target0
 {
-    const float depth = Arranged(source.Sample(sourceSampler, input.texcoord0.xy), 0).x;
-    return Tested(depth > 0.0 ? 1.0 : 0.0);
+    static const float kShares[3] = {0.25, 0.5, 0.25};
+    const int2 pixel = int2(input.position.xy);
+    if (colour.x == 0.0)
+        return Tested(CoveredAt(pixel));
+    float covered = 0.0;
+    [unroll]
+    for (int y = 0; y < 3; ++y)
+    {
+        [unroll]
+        for (int x = 0; x < 3; ++x)
+            covered += CoveredAt(pixel + int2(x, y) - 1) * kShares[x] * kShares[y];
+    }
+    return Tested(covered);
 }
 
 // White along the silhouette's edge, black in it and off it.

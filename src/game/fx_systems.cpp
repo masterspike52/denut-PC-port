@@ -434,6 +434,15 @@ int32_t FxHeatHazeInstance::vf1(int32_t param, uintptr_t value)
 
 // 0x82321240, FxHeatHazeInstance's deleting destructor: Mem_Free.
 
+namespace
+{
+void FitIntensityTarget(FxHeatHaze* haze)
+{
+    const uint32_t tiles = EdramTiles(g_displaySettings.width, g_displaySettings.height, kScreenTarget, 0);
+    Display_FitTarget(&haze->intensityTarget, kScreenTarget, kEdramTileCount - tiles);
+}
+} // namespace
+
 // 0x823217C0. The target sits at the top of EDRAM.
 FxHeatHaze::FxHeatHaze(EffectManager* manager) : EffectRenderer(manager)
 {
@@ -446,10 +455,8 @@ FxHeatHaze::FxHeatHaze(EffectManager* manager) : EffectRenderer(manager)
     BindDeclaration(kFinElements, sizeof(FinVertex), finVertexShader);
     BindDeclaration(kPassElements, sizeof(kPassVertices[0]), passVertexShader);
 
-    const uint32_t width = g_displaySettings.width;
-    const uint32_t height = g_displaySettings.height;
-    const D3DSurfaceParameters parameters{kEdramTileCount - EdramTiles(width, height, kScreenTarget, 0), 0, 0};
-    intensityTarget = D3DDevice_CreateSurface(width, height, kScreenTarget, 0, &parameters);
+    intensityTarget = nullptr;
+    FitIntensityTarget(this);
     perturbationAsset = static_cast<TextureAsset*>(GetNamedAsset("fxHeatHazePerturbationTexture"));
     TextureResource_D3DTexture(perturbationAsset, &perturbationTexture);
     lastUpdateTime = 0.0f;
@@ -514,6 +521,7 @@ void FxHeatHaze::vf8(float, uint32_t viewport)
     if (!firstNode || !Class82002E14_shared(this, viewport))
         return;
 
+    FitIntensityTarget(this);
     D3DDevice* device = g_device;
     const D3DViewport view{static_cast<uint32_t>(static_cast<int64_t>(device->viewport[0])),
                            static_cast<uint32_t>(static_cast<int64_t>(device->viewport[1])),
@@ -527,7 +535,8 @@ void FxHeatHaze::vf8(float, uint32_t viewport)
     if (target)
         D3DResource_AddRef(target);
 
-    const D3DRect rect{0, 112, static_cast<int32_t>(g_displaySettings.width),
+    const auto top = static_cast<int32_t>(g_displaySettings.height * 112 / kLayoutHeight); // none is drawn above it
+    const D3DRect rect{0, top, static_cast<int32_t>(g_displaySettings.width),
                        static_cast<int32_t>(g_displaySettings.height)};
     device = g_device;
     device->vertexDeclaration = nullptr;
@@ -564,7 +573,7 @@ void FxHeatHaze::vf8(float, uint32_t viewport)
     for (Node* node = firstNode; node; node = node->next)
         FxHeatHazeInstance_Render(static_cast<FxHeatHazeInstance*>(node->instance));
 
-    const D3DPoint point{0, g_displaySettings.height == 480 ? 0 : 112};
+    const D3DPoint point{0, g_displaySettings.height == 480 ? 0 : top};
     D3DDevice_Resolve(g_device, 0, &rect, &intensity, &point, 0, 0, nullptr, 0.0f, 0, nullptr);
     D3DDevice_SetTexture(g_device, 0, frame, SamplerBit(0));
     D3DDevice_SetTexture(g_device, 1, &intensity, SamplerBit(1));

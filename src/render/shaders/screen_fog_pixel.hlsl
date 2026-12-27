@@ -7,7 +7,10 @@ Texture2D<float4> stencils : register(t1);
 Texture2D<float4> drifts : register(t1); // for AnimatedFog
 Texture2D<float4> scene : register(t2);
 Texture2D<float4> ripples : register(t3);
-Texture2DArray<float4> caustics : register(t4);
+Texture3D<float4> caustics : register(t4);
+Texture2DMS<float4> sampledDepths : register(t0); // these for what's read before it's copied to the textures
+Texture2DMS<uint2> sampledStencils : register(t1);
+Texture2DMS<float4> sampledScene : register(t2);
 SamplerState depthSampler_point : register(s0);
 SamplerState stencilSampler_point : register(s1);
 SamplerState driftSampler : register(s1);
@@ -73,13 +76,18 @@ FogOutput AnimatedFog(PixelInput input)
 
 // ---- The scene in the fog, which takes the colours away too.
 
+FogOutput InFog(float4 seen, float depth, uint fog)
+{
+    FogOutput output;
+    output.depth = depth;
+    output.colour = float4(Fogged(seen.xyz, dot(seen.xyz, kGrey), depth, fog), seen.w);
+    return output;
+}
+
 FogOutput FoggedScene(float2 coordinates, uint fog)
 {
-    const float4 seen = TexelAt(scene, sceneSampler_linear, 2, coordinates);
-    FogOutput output;
-    output.depth = TexelAt(depths, depthSampler_point, 0, coordinates).w;
-    output.colour = float4(Fogged(seen.xyz, dot(seen.xyz, kGrey), output.depth, fog), seen.w);
-    return output;
+    return InFog(TexelAt(scene, sceneSampler_linear, 2, coordinates),
+                 TexelAt(depths, depthSampler_point, 0, coordinates).w, fog);
 }
 
 FogOutput FogDesaturated(PixelInput input)
@@ -99,6 +107,34 @@ FogOutput FogDesaturatedUnmarked(PixelInput input)
     FogOutput output = FoggedScene(input.texcoord0.xy, kFog);
     output.colour = Tested(HasBit(stencil, 1.0) ? seen : output.colour);
     return output;
+}
+
+// The scene's colour is the average of its samples, and its depth and stencil are the first's.
+FogOutput FogOfSamples(float2 coordinates, bool leavesMarked)
+{
+    uint3 size;
+    sampledScene.GetDimensions(size.x, size.y, size.z);
+    const int2 place = int2(round(coordinates * float2(size.xy)));
+    float4 seen = sampledScene.Load(place, 0) + sampledScene.Load(place, 1);
+    for (uint i = 2; i < size.z; ++i)
+        seen += sampledScene.Load(place, i);
+    seen /= float(size.z);
+
+    FogOutput output = InFog(seen, sampledDepths.Load(place, 0).x, kFog);
+    if (leavesMarked && (sampledStencils.Load(place, 0).y & 1) != 0)
+        output.colour = seen;
+    output.colour = Tested(output.colour);
+    return output;
+}
+
+FogOutput FogDesaturatedOfSamples(PixelInput input)
+{
+    return FogOfSamples(input.texcoord0.xy, false);
+}
+
+FogOutput FogDesaturatedUnmarkedOfSamples(PixelInput input)
+{
+    return FogOfSamples(input.texcoord0.xy, true);
 }
 
 // ---- In water: the view ripples, and light dances on what's near.
@@ -129,7 +165,7 @@ float3 Caustics(float2 coordinates, float depth)
     const float stencil = TexelAt(stencils, stencilSampler_point, 1, coordinates).z;
     const float3 world = WorldPlace(coordinates, viewDepth);
     const float3 where = float3(world.xz * 0.1, causticsTime);
-    const float light = SampleStack(caustics, causticsSampler_linear_volumelinear, where, 4).y;
+    const float light = Arranged(caustics.Sample(causticsSampler_linear_volumelinear, where), 4).y;
 
     // All of it up to 10 away, and nothing from 20 on. The depths around soften the edges.
     const float3 around = float3(viewDepth, ViewDepth(before, waterProjection), ViewDepth(after, waterProjection));

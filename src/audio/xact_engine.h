@@ -73,9 +73,16 @@ struct StreamRead
     void* file = nullptr;
     uint32_t offset = 0;
     uint32_t size = 0;
-    State state = State::Wanted;
+    State state = State::Wanted; // Wanted again between two pieces
     XactOverlapped overlapped = {};
     std::unique_ptr<uint8_t[]> buffer;
+    ArrivingData arriving; // read in the order of its ranges
+    uint32_t piece = 0;    // the most one read gets
+    uint32_t needed = 0;   // what has to be there before it can play
+    uint32_t got = 0;
+
+    bool CanStart() const { return state == State::Done || (state != State::Failed && got >= needed); }
+    ArrivingData::Range* NextRange(); // null once it's all there
 };
 
 class WaveBank final : public IXACTWaveBank
@@ -100,7 +107,7 @@ public:
     const assets::WaveBankRow* Row(uint16_t wave) const { return wave < rows.size() ? &rows[wave] : nullptr; }
     // One read whole gives the wave's file in place; a streamed one gives the read that will fetch it.
     const uint8_t* WaveFile(const assets::WaveBankRow& row) const;
-    std::shared_ptr<StreamRead> ReadWave(const assets::WaveBankRow& row);
+    std::shared_ptr<StreamRead> ReadWave(const assets::WaveBankRow& row, uint32_t sample); // the one it starts at
 
 private:
     bool ReadHeader(const uint8_t* bytes, uint32_t available);
@@ -145,8 +152,10 @@ public:
     Wave(const Wave&) = delete;
     Wave& operator=(const Wave&) = delete;
 
-    int32_t Prepare(); // picks the variation and gets its data
-    bool Poll();       // whether the data is there; a wave whose data can't be had is finished
+    // Picks the variation and gets its data, first of all what's played from the offset on.
+    int32_t Prepare(uint32_t offset);
+    bool Poll(); // whether there's enough data to start; a wave whose data can't be had is finished
+    bool HasDataAt(uint32_t offset) const; // enough to start there
     void Start(uint32_t offset);
     void Stop(bool immediate);
     void Update(float volume, float pitch); // starts the next variation too, once its data is there
@@ -169,6 +178,7 @@ private:
     void OnPacketDone(int32_t status);
     void ApplyEffects(bool looping);
     bool Submit(uint32_t offset);
+    uint64_t SampleAt(uint32_t offset, uint32_t* loops) const; // going round its loops, which it counts down
 
     Sound* sound;
     Track* track;
@@ -228,7 +238,8 @@ public:
         Stopped,
     };
 
-    static int32_t Create(Cue* cue_, SoundDef* def_, uint32_t offset_, std::unique_ptr<Sound>* out);
+    // expected is where SetOffset will have it start, for its data to be read from there on.
+    static int32_t Create(Cue* cue_, SoundDef* def_, uint32_t offset_, std::unique_ptr<Sound>* out, uint32_t expected = 0);
     ~Sound();
     Sound(const Sound&) = delete;
     Sound& operator=(const Sound&) = delete;
@@ -239,6 +250,7 @@ public:
     void SetPaused(bool pause);
     void Connect(); // the voices to the cue's outputs
     void SetOffset(uint32_t milliseconds); // before it plays
+    bool HasDataAt(uint32_t milliseconds) const;
 
     State GetState() const { return state; }
     bool IsActive() const { return state == State::Playing || state == State::Stopping; }

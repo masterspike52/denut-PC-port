@@ -57,7 +57,7 @@ struct D3DViewport // D3DVIEWPORT9
     float maxZ;
 };
 
-// 0x82E0BDB0, what Display_ComputeSafeAreas derives from the display size.
+// 0x82E0BDB0, what Display_ComputeSafeAreas derives from the picture's size in layout units.
 struct SafeAreas
 {
     float height90; // 90% of the height
@@ -125,6 +125,26 @@ extern uint32_t g_frameTileCount; // the tile count the frame was set up with
 extern SafeAreas g_safeAreas;
 extern GammaRamp g_gammaRamp; // 0x82DEFDC8, built from g_redGamma to g_displayContrast
 
+// g_displaySettings has the picture's size in pixels. Menus, text and markers are placed in units instead: the picture
+// is always 720 of them high, and 1280 wide at 16:9.
+constexpr uint32_t kLayoutHeight = 720;
+constexpr uint32_t kMenuCanvasWidth = 1280; // the menus' own, in the middle of a wider picture
+float Layout_Width();
+float Layout_PixelsPerUnit();
+float Layout_MenuCanvasLeft(); // 0 at 16:9
+float Layout_CoveringScale();  // pixels per unit for a canvas that covers a wider picture, losing its top and bottom
+
+// The picture has the lines asked for and the shape of the window's inside, from 16:9 to 21:9, so that it fills it.
+void Display_SetWantedLines(uint32_t lines);
+void Display_SetWantedShape(bool isUltrawide); // the window's; an ultrawide one is like the monitor if that's one too
+void Display_GetWindowSize(uint32_t* width, uint32_t* height); // the wanted size of its inside
+bool Display_IsUltrawide(); // the picture as it is now
+void Display_FollowWindow(); // between two frames, makes the picture and its targets as the options want them by now
+constexpr uint32_t kMostDisplayWidth = 5184; // 2.4 times as wide as high, which is the widest of the 21:9 displays
+constexpr uint32_t kMostDisplayHeight = 2160;
+// Makes a screen-sized colour target again if the picture has another size than it by now.
+void Display_FitTarget(D3DSurface** target, uint32_t format, uint32_t edramTile);
+
 void Display_Init();     // 0x823BB0B8
 uint32_t EdramTiles(uint32_t width, uint32_t height, uint32_t format, int32_t multiSample); // 0x822E9C80
 void GammaRamp_Update(); // 0x822E1FF8
@@ -134,7 +154,7 @@ void Display_CreateRenderTargets(DisplaySettings* settings);        // 0x823BB22
 struct D3DPresentParameters;
 void Display_BuildPresentParameters(const DisplaySettings* settings,
                                     D3DPresentParameters* parameters); // 0x823BB980
-void Display_ComputeSafeAreas(const DisplaySettings* settings);      // 0x823BBF50
+void Display_ComputeSafeAreas();                                     // 0x823BBF50, in layout units
 void Display_SetShaderGprPreset(int32_t preset);                     // 0x823BBE58
 uint32_t Display_GetTileCount();                                     // 0x821F99C0
 int32_t Game_util_helper_823BB1D8();                                 // 0x823BB1D8, the multisample type

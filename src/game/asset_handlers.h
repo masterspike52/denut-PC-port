@@ -174,7 +174,9 @@ struct HavokMeshChunk
     uint32_t triangleMaterials; // 0x18, the subpart's materialIndices, a byte for each triangle
     uint32_t materials;         // 0x1C, the subpart's materials, HavokMeshMaterial entries; 0 for none
     uint32_t materialCount;     // 0x20, chunk 1's is the subpart's materialCount
-    uint8_t unk24[0xC];
+    uint32_t builtMesh;         // 0x24, port only: what physics::BuildMesh made of the mesh; 0 for a small one
+    uint32_t builtMeshSize;     // 0x28, its size
+    uint8_t unk2C[4];
     float volume; // 0x30, chunk 1's volume
     uint8_t unk34[0xC];
     float centerOfMass[4];     // 0x40, its centre of mass

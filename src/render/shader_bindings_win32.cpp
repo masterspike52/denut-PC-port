@@ -62,10 +62,12 @@ SamplerUse SamplerOf(std::string_view name, uint8_t slot)
     return use;
 }
 
-ViewKind ViewOf(D3D_SRV_DIMENSION dimension)
+ViewKind ViewOf(const D3D11_SHADER_INPUT_BIND_DESC& texture)
 {
-    switch (dimension)
+    switch (texture.Dimension)
     {
+    case D3D_SRV_DIMENSION_TEXTURE2DMS:
+        return texture.ReturnType == D3D_RETURN_TYPE_UINT ? ViewKind::StencilMultisample : ViewKind::Multisample;
     case D3D_SRV_DIMENSION_TEXTURE1D:
         return ViewKind::Line;
     case D3D_SRV_DIMENSION_TEXTURE3D:
@@ -105,7 +107,7 @@ void AddResource(const D3D11_SHADER_INPUT_BIND_DESC& resource, ShaderBindings* o
             out->samplers.push_back(SamplerOf(name, place));
             break;
         case D3D_SIT_TEXTURE:
-            out->textures.push_back({place, static_cast<uint8_t>(slot % kFetches), ViewOf(resource.Dimension)});
+            out->textures.push_back({place, static_cast<uint8_t>(slot % kFetches), ViewOf(resource)});
             break;
         case D3D_SIT_BYTEADDRESS:
             AddRawView(name, slot, out);

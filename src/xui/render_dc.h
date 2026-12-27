@@ -47,6 +47,9 @@ struct DeviceContext // 0x1D0 bytes, vtable 0x82068400
     uint32_t writeFlags = 0;                // 0xB0
     uint32_t clipMask = 0;                  // 0x18C
     float clipPlanes[4][4] = {};            // 0x190
+    Matrix44 canvasView{};                  // the port's: XuiRender_SetCanvas's, for canvasWidth and canvasLeft
+    float canvasWidth = 0.0f;               // in pixels, 0 for no canvas in the middle of a wider picture
+    float canvasLeft = 0.0f;
     Renderer* renderer = nullptr;           // 0x148
     D3DDevice* device = nullptr;            // 0x14C
 };

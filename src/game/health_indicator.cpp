@@ -3,6 +3,7 @@
 #include "core/io/file_requests.h"
 #include "core/io/file_streamer.h"
 #include "core/string_util.h"
+#include "game/display.h"
 #include "game/draw_context.h"
 #include "game/entity.h"
 #include "game/hud_draw.h"
@@ -118,14 +119,15 @@ int32_t HealthIndicator_c_Render(HealthIndicator* scene, int32_t* handled)
         float position[2];
         float width = 0.0f;
         float height = 0.0f;
+        const float canvasLeft = Layout_MenuCanvasLeft();
         XuiElement_GetAbsolutePosition(scene->healthIndicator, position);
         XuiSend_XM_GET_BOUNDS(scene->healthIndicator, &width, &height);
-        AssetStreamerHook_util_82556A50(width * kHalf + position[0], height * kHalf + position[1],
+        AssetStreamerHook_util_82556A50(width * kHalf + position[0] + canvasLeft, height * kHalf + position[1],
                                         width / static_cast<float>(GetU16_24(texture)), 255, 0.0f, texture);
 
         XuiElement_GetAbsolutePosition(scene->healthIdIndicator, position);
         XuiSend_XM_GET_BOUNDS(scene->healthIdIndicator, &width, &height);
-        Render_DrawTextureScaledAt(width * kHalf + position[0], height * kHalf + position[1],
+        Render_DrawTextureScaledAt(width * kHalf + position[0] + canvasLeft, height * kHalf + position[1],
                                    width / static_cast<float>(GetU16_24(texture)), texture);
     }
     *handled = 1;
@@ -230,8 +232,8 @@ int32_t BanjoHealthIndicator_c_vf1_helper(BanjoHealthIndicator* scene, int32_t* 
         if (BanjoHealthIndicator_util(scene->healthIndicator, &opacity) >= 0 && opacity > 0.0f)
         {
             const auto alpha = static_cast<uint8_t>(static_cast<int64_t>(opacity * kAlphaScale));
-            BanjoHealthIndicator_util_825570B8(static_cast<int32_t>(position[0]), static_cast<int32_t>(position[1]),
-                                               static_cast<int32_t>(width), alpha, scene->health, scene->containerBack,
+            BanjoHealthIndicator_util_825570B8(static_cast<int32_t>(position[0] + Layout_MenuCanvasLeft()),
+                                               static_cast<int32_t>(position[1]), static_cast<int32_t>(width), alpha, scene->health, scene->containerBack,
                                                scene->containerFront, scene->fluidColour, scene->fluidSurface, scene->bubble,
                                                scene->pulses, world->clock.time);
         }

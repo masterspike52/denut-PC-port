@@ -48,6 +48,7 @@ constexpr uint32_t kB4G4R4A4Unorm = 115;
 
 constexpr uint32_t kComponentZero = 4;
 constexpr uint32_t kComponentsSet = 1u << 31; // so that four reds aren't the 0 that means the texture's own
+constexpr uint32_t kOwnComponents = 0 | 1 << 3 | 2 << 6 | 3 << 9;
 } // namespace
 
 bool GetFormatInfo(uint32_t d3dFormat, FormatInfo* info)
@@ -147,7 +148,13 @@ uint32_t TargetFormat(uint32_t d3dFormat)
 
 uint32_t PackComponents(uint32_t x, uint32_t y, uint32_t z, uint32_t w)
 {
-    return kComponentsSet | x | (y << 3) | (z << 6) | (w << 9);
+    const uint32_t packed = x | (y << 3) | (z << 6) | (w << 9);
+    return packed == kOwnComponents ? 0 : kComponentsSet | packed;
+}
+
+uint32_t UnpackComponent(uint32_t packed, uint32_t place)
+{
+    return packed ? packed >> (3 * place) & 7 : place;
 }
 
 uint32_t TextureComponents(uint32_t d3dFormat)

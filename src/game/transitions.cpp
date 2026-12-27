@@ -1,5 +1,6 @@
 #include "game/transitions.h"
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
 
@@ -99,8 +100,10 @@ constexpr float kMultiplayerTips = 2.0f;
 constexpr float kTipTime = 10.0f; // seconds each tip stays up
 
 constexpr uint32_t kFormatA8R8G8B8 = 0x18280186;
-constexpr uint32_t kUpperHalfSize = 0x398000; // the texture takes the top half of the large buffer
 constexpr float kHoldDuckTime = 0.5f;          // seconds the hold's category ducks take
+constexpr float kWallSpeed = 4.5f;            // port only: at least, of the wall's way in and out
+
+bool s_coversPlay; // port only: the loading screen shows over a game that goes on
 
 // Finds an anim's events asset and loads it; null when the name is missing.
 void* LoadEvents(const char* name)
@@ -146,6 +149,15 @@ void LoadingTips_NextTip(LoadingTips* tips)
     tips->nextTipTime = kTipTime;
 }
 
+void Transitions_FitFrameTexture()
+{
+    D3DTexture header; // it takes the end of the large buffer
+    const D3DTexture* const texture =
+        PostProcess_LargeBufferTexture(&header, g_displaySettings.width, g_displaySettings.height, kFormatA8R8G8B8,
+                                       g_largeBufferSize - g_screenBufferSize, nullptr);
+    std::memcpy(g_transitionFrameTexture, texture, sizeof(g_transitionFrameTexture));
+}
+
 // 0x82558A80
 void Transitions_Init()
 {
@@ -175,12 +187,7 @@ void Transitions_Init()
     g_logAppearThirdEvents = LoadEvents("transition_log_appear3_events");
     g_logDisappearEvents = LoadEvents("transition_log_disappear_events");
 
-    D3DTexture header;
-    const D3DTexture* texture =
-        PostProcess_LargeBufferTexture(&header, g_displaySettings.width, g_displaySettings.height, kFormatA8R8G8B8,
-                                       g_largeBufferSize - kUpperHalfSize, nullptr);
-    std::memcpy(g_transitionFrameTexture, texture, sizeof(g_transitionFrameTexture));
-
+    Transitions_FitFrameTexture();
     g_transitionCameIn = 1;
     g_transitionScene = -1;
     g_transitionDone = 1;
@@ -252,6 +259,7 @@ void Transitions_Begin(int32_t hidesTips, int32_t isLoading)
         platform::SetThreadProcessor(g_threadRegistry.records[0].handle, kHoldProcessor);
         Music_ResolveCategories();
         g_transitionIsLoading = isLoading;
+        s_coversPlay = false;
     }
     const int32_t holds = g_transitionHolds + 1;
     g_transitionHidesTips = hidesTips;
@@ -390,7 +398,9 @@ void Game_util_helper_82559790(ModelInstance* model, DrawContext* context, const
     device->dirtyStates |= 0x800;
     device->dirtyStates |= 0x20000;
 
-    const float aspect = g_isWidescreen ? 1.7777778f : 1.3333334f;
+    // The wall shows the last picture, so it's stretched over all of a wider one.
+    const float wideAspect = model == g_jiggyWallModel ? 1.7777778f : Layout_Width() / static_cast<float>(kLayoutHeight);
+    const float aspect = g_isWidescreen ? wideAspect : 1.3333334f;
     const Vec4 direction = {eye.x - target.x, eye.y - target.y, eye.z - target.z, eye.w - target.w};
     const Matrix44 view = Common_util_821DF0D0(eye, direction, Vec4{0.0f, 1.0f, 0.0f, 0.0f});
     float sine = 0.0f;
@@ -520,7 +530,25 @@ void SendScriptEvent(int32_t type)
     uint8_t unused[4] = {};
     script->recorder->vf4(script, type, unused);
 }
+
+constexpr int32_t kCountdownFrames = 4;
+
+// Port only: once a wall that nothing loads behind is in, it goes on as a loading screen does. What it uncovers can be
+// a new place too, which is then drawn whole before the wall leaves.
+void CoverPlay()
+{
+    if (g_transitionIsLoading || !g_transitionModel || !g_transitionCameIn || g_transitionGoesOut)
+        return;
+    g_transitionIsLoading = 1;
+    g_frameCountdown = kCountdownFrames;
+    s_coversPlay = true;
+}
 } // namespace
+
+bool Transitions_CoversPlay()
+{
+    return s_coversPlay && g_transitionIsLoading;
+}
 
 // 0x82559BE0. Plays the cue of a sound event, types 26, 28, 30, 31 and 43.
 void Transition_OnAnimEvent(const AnimMixEvent* event, int32_t index, float, void*, int32_t)
@@ -530,7 +558,7 @@ void Transition_OnAnimEvent(const AnimMixEvent* event, int32_t index, float, voi
         return;
     // The cue's hash follows the event header, at 0x14.
     const auto* const cue = reinterpret_cast<const uint32_t*>(reinterpret_cast<const uint8_t*>(event) + 0x14);
-    Audio_PlayCueHash(cue, static_cast<uint32_t>(index), 1.0f);
+    LoadingScreen_PlayCue(*cue, static_cast<uint32_t>(index));
 }
 
 // 0x825595F0. Steps the slot's player, poses its model and fires its events once loading is up; true once its
@@ -551,7 +579,9 @@ bool Transition_Step(float dt, int32_t index)
 bool Transition_PlayAnimation(const AssetId* anim, void* events, int32_t mode, float fade, int32_t index)
 {
     constexpr int32_t kPlayFlags = 0x12;
-    const float speed = index ? 1.0f : g_jiggyWallSpeed;
+    // The Xbox plays both at 1, 1.3 seconds each, which is longer than most of what the port loads behind the wall.
+    const bool isWallMoving = !index && (anim == &g_jiggyWallInAnim || anim == &g_jiggyWallOutAnim);
+    const float speed = index ? 1.0f : isWallMoving ? std::max(g_jiggyWallSpeed, kWallSpeed) : g_jiggyWallSpeed;
     AnimRef ref;
     AnimRef_Init(&ref, anim);
     const TransitionSlot slot = Slot(index);
@@ -571,7 +601,6 @@ void Transitions_UpdateFade(float frameTime)
     constexpr uint32_t kHoldCue = 0x95410721;
     constexpr int32_t kTipsScene = 101;
     constexpr int32_t kScene96 = 96;
-    constexpr int32_t kCountdownFrames = 4;
     constexpr float kFade = 0.2f;
     constexpr int32_t kScriptEventFadeIn = 103;
     constexpr int32_t kScriptEventFadeOut = 104;
@@ -582,6 +611,7 @@ void Transitions_UpdateFade(float frameTime)
     {
         enabled = 0;
         g_frameCountdownEnabled = 0;
+        CoverPlay();
         g_transitionGoesOut = 0;
         g_previousTransitionHolds = g_transitionHolds;
         taken = g_transitionHolds;
@@ -651,6 +681,7 @@ void Transitions_UpdateFade(float frameTime)
             g_transitionScene = -1;
         }
         g_transitionIsLoading = 0;
+        s_coversPlay = false;
         g_isStartingTransition = 1;
         Transition_PlayAnimation(&g_jiggyWallOutAnim, g_jiggyWallOutEvents, 1, kFade, 0);
         if (g_transitionLogDone)
@@ -729,4 +760,5 @@ void Transitions_UpdateFade(float frameTime)
     g_isStartingTransition = 0;
     g_transitionCameIn = 1;
     g_transitionShowsLog = g_transitionHidesTips == 0;
+    CoverPlay();
 }

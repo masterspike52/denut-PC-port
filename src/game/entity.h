@@ -3765,7 +3765,8 @@ struct Entity
     Vec4 lastActorPosition;  // 0x1500, the actor's position then
     Vec4 lastActorRotation;  // 0x1510, and its rotation
     int32_t isPlacedAtActor; // 0x1520, cleared by the spawn
-    uint8_t unk1524[0xC];
+    float keyframedTimeLeft; // the port's own: how long its body stays keyframed after isBodyKeyframed is cleared
+    uint8_t unk1528[8];
     Vec4 keptVelocity;    // 0x1530, the velocity it keeps to while wasBodyKeyframed is set
     float keptTurnRates[3]; // 0x1540, and the turn rates
     int32_t hasSpecospyParams;     // 0x154C, set as Common_util_825E9890 gives it specospyParams

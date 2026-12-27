@@ -6,6 +6,7 @@
 #include "game/camera.h"
 #include "game/display.h"
 #include "game/global_shaders.h"
+#include "game/graphics_quality.h"
 #include "game/post_process.h"
 #include "game/worlds.h"
 #include "libraries/d3d.h"
@@ -89,6 +90,7 @@ D3DTexture* Game_shared_822EA0B8(D3DTexture* out, D3DDevice* device, D3DTexture*
         D3DResource_AddRef(depth);
     D3DDevice_SetRenderTarget(device, 0, g_downscaledTargets[1]);
     D3DDevice_SetDepthStencilSurface(device, nullptr);
+    D3DDevice_DiscardTargets(device, 1); // port only
     Set2E6C(device, 0);
     D3DDevice_SetStateBit31(device, 0);
     device->alphaTest &= ~8u;
@@ -163,6 +165,7 @@ void Game_shared_822EA540(int32_t viewport, D3DDevice* device, D3DTexture* scene
         if (offset < g_depthOfFieldFadeEnd)
             strength = (offset - g_depthOfFieldFadeStart) / (g_depthOfFieldFadeEnd - g_depthOfFieldFadeStart) * range[4];
     }
+    strength *= g_graphicsQuality.depthOfField; // port only
     constants[1][0] = projection.r[2].z;
     constants[1][1] = -projection.r[3].z;
     constants[1][2] = -projection.r[2].w;

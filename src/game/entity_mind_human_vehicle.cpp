@@ -548,6 +548,7 @@ int32_t UsesStr_enterdriverseat_helper(Entity_AC4* mind, ActorGoal* goal)
     constexpr float kLeastAhead = 7.0f;
     constexpr float kAheadTime = 0.3f;
     constexpr float kAcceleration = 4.0f;
+    constexpr float kPastEndTime = 0.1f; // three of the Xbox's updates, the furthest it got past the end
     constexpr uint32_t kReplayBits = 0x1E0000; // vehicleState's, which replay event 31 sets
     Entity* const vehicle = mind->entity->ride;
     if (!vehicle)
@@ -555,6 +556,14 @@ int32_t UsesStr_enterdriverseat_helper(Entity_AC4* mind, ActorGoal* goal)
     const WorldPathFollower* const block = mind->pathFollower;
     if (block->hasFinished)
     {
+        if (vehicle->isBodyKeyframed)
+        {
+            // The end only counts once the player, seated behind the vehicle's middle, is through too. The Xbox's long
+            // updates carried it that far.
+            const auto* const last = InlineArray_End<WorldPathSegment*>(mind->path->segments)[-1];
+            vehicle->keptVelocity = Scale(last->endPoint->direction, ActorGoal_Param<float>(goal, 0xB8));
+            vehicle->keyframedTimeLeft = kPastEndTime;
+        }
         vehicle->isBodyKeyframed = 0;
         return kActorGoalDone;
     }

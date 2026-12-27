@@ -11,7 +11,7 @@ cbuffer FloatConstants : register(b0)
 cbuffer DrawConstants : register(b1)
 {
     uint4 boolConstants[2];
-    uint4 textureComponents[8]; // by the fetch constant: what a texture's components are, three bits each, or 0
+    uint4 stacks[8];            // by the fetch constant: how a stack of pictures is read
     float4 positionTransform;   // from the Xbox's pixel centres to Direct3D 11's: a scale, and an offset times w
     float4 depthTransform;      // the same for the depth, in x and y
     float4 clipPlane;           // zeros when there's none

@@ -42,6 +42,7 @@
 #include "game/player_camera.h"
 #include "game/profiles.h"
 #include "game/r1_audio.h"
+#include "game/rope_ends.h"
 #include "game/session.h"
 #include "game/sound_effects.h"
 #include "game/transitions.h"
@@ -2320,6 +2321,19 @@ Vec4 PointPosition(const RopeAttachPoint* point, int32_t byBody)
     return Vec4{rotated.x + translation.x, rotated.y + translation.y, rotated.z + translation.z,
                 rotated.w + translation.w};
 }
+
+static_assert(sizeof(RopeAttachPoint) == sizeof(RopeAttachBlock));
+static_assert(offsetof(RopeAttachPoint, body) == offsetof(RopeAttachBlock, body));
+static_assert(offsetof(RopeAttachPoint, pivot) == offsetof(RopeAttachBlock, pivot));
+static_assert(offsetof(RopeAttachPoint, usesChain) == offsetof(RopeAttachBlock, usesChain));
+
+// The params have room for a 32-bit address, which a point on the caller's stack hasn't got. To be freed.
+RopeAttachPoint* CopyPoint(const RopeAttachPoint& point)
+{
+    auto* const copy = static_cast<RopeAttachPoint*>(Mem_Alloc(sizeof(RopeAttachPoint)));
+    *copy = point;
+    return copy;
+}
 } // namespace
 
 // 0x8253D7B8
@@ -2352,10 +2366,12 @@ Object* Common_util_8253D138(GameWorld* world, const AssetId* asset, const Vec4*
         return nullptr;
     params->worldAddress = Caff_Address(world);
     params->anglesAndScale[3] = 1.0f;
+    RopeAttachPoint* const startCopy = startPoint ? CopyPoint(*startPoint) : nullptr;
+    RopeAttachPoint* const endCopy = endPoint ? CopyPoint(*endPoint) : nullptr;
     Vec4 from = *start;
     if (startPoint)
     {
-        params->startAttach = Caff_Address(startPoint);
+        params->startAttach = Caff_Address(startCopy);
         from = PointPosition(startPoint, placesByBody);
     }
     params->position[0] = from.x;
@@ -2364,7 +2380,7 @@ Object* Common_util_8253D138(GameWorld* world, const AssetId* asset, const Vec4*
     Vec4 to = *end;
     if (endPoint)
     {
-        params->endAttach = Caff_Address(endPoint);
+        params->endAttach = Caff_Address(endCopy);
         to = PointPosition(endPoint, placesByBody);
     }
     const Vec4 delta = {to.x - from.x, to.y - from.y, to.z - from.z, to.w - from.w};
@@ -2387,6 +2403,10 @@ Object* Common_util_8253D138(GameWorld* world, const AssetId* asset, const Vec4*
     params->unk27C = 0;
     params->unk284 = 0;
     Object* const object = Object_Create(ObjectTypes_Find(ObjCreateParams_ClassName(params)), params, nullptr);
+    if (startCopy)
+        Mem_Free(startCopy);
+    if (endCopy)
+        Mem_Free(endCopy);
     Mem_Free(params);
     return object;
 }

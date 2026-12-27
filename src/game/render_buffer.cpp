@@ -196,11 +196,12 @@ void Game_RenderFrame_helper_821E0BE8(RendererFrameBuffer* buffer)
     }
     buffer->cameraCount = cameras;
 
-    // Scale y and move it down, or up, to the half of the target the pass draws to.
-    const Matrix44 bias1{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.875f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f},
-                          {0.0f, -0.875f, 0.0f, 1.0f}}};
-    const Matrix44 bias2{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.875f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f},
-                          {0.0f, 1.125f, 0.0f, 1.0f}}};
+    // Scale y and move it down, or up, to the half of the target the pass draws to; 1.875 on the Xbox.
+    const float share = static_cast<float>(g_displaySettings.height) / static_cast<float>(g_tileHeight);
+    const Matrix44 bias1{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, share, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f},
+                          {0.0f, 1.0f - share, 0.0f, 1.0f}}};
+    const Matrix44 bias2{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, share, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f},
+                          {0.0f, 3.0f - share, 0.0f, 1.0f}}};
 
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
     {

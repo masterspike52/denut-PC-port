@@ -45,7 +45,7 @@ struct EntitySceneControlBanjoXCredits : SceneControlObj
     int32_t lineCount;       // 0x78, how many lines
     Line* lines;             // 0x7C
     void* font;              // 0x80, the font
-    int32_t displayWidth;    // 0x84, the display's width
+    int32_t displayWidth;    // 0x84, the display's width in layout units
     int32_t displayHeight;   // 0x88, and height
     float bottomY;           // 0x8C, how far down the lines start to show
     float topY;              // 0x90, and up to where

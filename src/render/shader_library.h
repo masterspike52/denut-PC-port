@@ -21,9 +21,18 @@ struct Program : ShaderBindings
 {
     std::string_view name; // its file's and, unless that's main, its entry point's: "surfaces.Fill"
     Stage stage;
-    std::span<const uint8_t> code;
-    std::span<const uint8_t> tested; // a pixel shader's with the alpha test
+    std::span<const uint8_t> code[kShaderCodeCount];
+    std::span<const uint8_t> tested[kShaderCodeCount]; // a pixel shader's with the alpha test
     const Program* general = nullptr; // of a material's version of model.hlsl, model.hlsl itself, which draws the same
+    // One that draws the same from the surfaces with several samples that some textures were to be copies of. When those
+    // that have one always write a depth, it's the first texture's.
+    const Program* ofSamples = nullptr;
+    bool isBlank = false; // for vertex shaders that write memory and put nothing on the screen
+
+    std::span<const uint8_t> Code(ShaderCode kind, bool isTested) const
+    {
+        return (isTested ? tested : code)[static_cast<size_t>(kind)];
+    }
 };
 
 // Null when there's none.
@@ -31,8 +40,12 @@ const Program* FindProgram(std::string_view name);
 const Program* FindMaterialProgram(const MaterialData& material); // model.hlsl itself when there's no version for it
 const Program* FindAssetProgram(uint32_t assetId, bool vertex); // what the game's shader asset became
 
-// The pixel shaders of all models, for Backend::WarmPixelShaders; the first are those the title and the menu draw with.
-std::vector<std::span<const uint8_t>> ModelPixelShaders(uint32_t* firstCount);
+// Has to come before any draw or warming with this kind of code: the materials' programs only have model.hlsl's before.
+void UnpackMaterials(ShaderCode kind);
+
+// For Backend::WarmPixelShaders; the first are those the title and the menu draw with and what the towns wait longest for.
+std::vector<std::span<const uint8_t>> AllPixelShaders(ShaderCode kind, uint32_t* firstCount);
+std::vector<const Program*> MemoryPrograms(); // the vertex shaders that write memory, few as they are
 
 // Which shader stands for one of the game's: D3DShaderCode::shaderAddress leads to it. Models' shaders have what to draw
 // with after it, render::MaterialData or render::ModelVertexData.

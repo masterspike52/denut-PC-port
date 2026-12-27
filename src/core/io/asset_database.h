@@ -31,6 +31,7 @@ public:
     virtual ~AssetDatabaseTask() = default;
     virtual void Start(int32_t priority, void* userData) = 0;
     virtual uint32_t Poll() = 0;
+    virtual bool OnlyFlushes() const { return false; } // port only: as in FileRequest
 };
 
 // Base vtable 0x82166EC8. A set of assets the file manager can resolve keys against.

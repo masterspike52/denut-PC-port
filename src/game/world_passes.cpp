@@ -489,7 +489,8 @@ void Game_RenderFrame_helper_821BC280(GameWorld* world, int32_t viewport)
             wind.strength = 1.0f;
         wind.strength = wind.strengthRate * step + wind.strength;
         wind.strengthRate *= Math_PowFast(0.5f, step);
-        if (Random_ChanceSeeded(&g_randomSeed, wind.gustChance))
+        // The chance is for a thirtieth of a second.
+        if (Random_ChanceSeeded(&g_randomSeed, 1.0f - std::pow(1.0f - wind.gustChance, step * 30.0f)))
             wind.strengthRate = Random_FloatInRangeSeeded(&g_randomSeed, wind.gustLow, wind.gustHigh) + wind.strengthRate;
         const float strength = wind.strength;
         const float damping = Math_PowFast(0.95f, step);
@@ -899,17 +900,36 @@ void Game_RenderFrame_helper_821BB6D0(GameWorld* world, int32_t viewport, float 
     SetFetchBits10And13(g_device, 0, savedFetch10, savedFetch13);
 }
 
+namespace
+{
+// Another picture size needs another texture, which has no frame yet.
+void FitLastFrame(FxMotionBlur* blur)
+{
+    constexpr uint32_t kFormat = 0x18280186;
+    if (blur->lastFrame)
+    {
+        D3DSurfaceDesc desc;
+        D3DTexture_GetLevelDesc(blur->lastFrame, 0, &desc);
+        if (desc.width == g_displaySettings.width && desc.height == g_displaySettings.height)
+            return;
+        Resource_UnbindAndRelease(&blur->lastFrame);
+    }
+    for (uint8_t& hasLastFrame : blur->hasLastFrame)
+        hasLastFrame = 0;
+    blur->lastFrame =
+        D3DDevice_CreateTexture(g_displaySettings.width, g_displaySettings.height, 1, 1, 0, kFormat, 0, 3);
+}
+} // namespace
+
 // 0x82323D08. Makes the motion blur's last-frame texture and shaders and binds the vertex shader to 8-byte positions.
 void FxMotionBlur_Init(FxMotionBlur* blur)
 {
-    constexpr uint32_t kFormat = 0x18280186;
     for (int32_t i = 0; i < 2; ++i)
     {
         blur->hasLastFrame[i] = 0;
         blur->blurredFrames[i] = 0;
     }
-    blur->lastFrame =
-        D3DDevice_CreateTexture(g_displaySettings.width, g_displaySettings.height, 1, 1, 0, kFormat, 0, 3);
+    FitLastFrame(blur);
     AssetId vertexId;
     AssetId pixelId;
     NamedAssets_Find("fxMotionBlurVertexShader", &vertexId);
@@ -956,6 +976,7 @@ void Game_RenderFrame_helper_8226D308(GameWorld* world, int32_t viewport)
         blur.blurredFrames[0] = 1;
         return;
     }
+    FitLastFrame(&blur);
     const float half = distance * 0.5f;
     const float* const current = g_device->viewport;
     const auto x = static_cast<uint32_t>(static_cast<int64_t>(current[0]));
@@ -1190,14 +1211,15 @@ void Game_shared_helper()
     D3DDevice_SetPixelShader(g_device, g_textureDiffusePixelShader);
 }
 
-// 0x822BC298. Unless already done (g_hasPixelProjection), sets a pixel-space projection and the identity view, then the
-// main camera's viewport, and rebuilds the view from them.
+// 0x822BC298. Unless already done (g_hasPixelProjection), sets a projection of layout units and the identity view, then
+// the main camera's viewport, and rebuilds the view from them.
 void Game_shared_helper_822BC298()
 {
     if (g_hasPixelProjection)
         return;
-    const auto width = static_cast<float>(g_mainCamera.width);
-    const auto height = static_cast<float>(g_mainCamera.height);
+    const float scale = Layout_PixelsPerUnit();
+    const float width = static_cast<float>(g_mainCamera.width) / scale;
+    const float height = static_cast<float>(g_mainCamera.height) / scale;
     const float inverseWidth = 1.0f / width;
     const float inverseHeight = 1.0f / -height;
     g_hasPixelProjection = 1;

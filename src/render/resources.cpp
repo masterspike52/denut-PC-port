@@ -1,6 +1,7 @@
 #include "render/resources.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -172,7 +173,7 @@ void Unlock(void* resource)
 
 uint32_t SamplesOf(uint32_t multiSample)
 {
-    return 1u << std::min(multiSample, 2u);
+    return 1u << std::min(multiSample, 3u); // the Xbox has no more than four
 }
 } // namespace
 } // namespace render
@@ -299,7 +300,7 @@ void D3DSurface_GetDesc(D3DSurface* surface, D3DSurfaceDesc* desc)
     *desc = {};
     desc->format = surface->info.format;
     desc->type = kSurfaceType;
-    desc->multiSampleType = surface->info.samples >> 1;
+    desc->multiSampleType = static_cast<uint32_t>(std::countr_zero(surface->info.samples));
     desc->width = surface->info.width;
     desc->height = surface->info.height;
 }

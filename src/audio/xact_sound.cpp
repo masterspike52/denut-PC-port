@@ -60,7 +60,7 @@ bool FindSamples(const uint8_t* file, const assets::WaveBankRow& row, WaveSample
             out->data = chunk + 8;
             out->size = bytes;
         }
-        if (bytes >= left) // or its padding would go past the end
+        if (bytes >= left || (hasFormat && out->data)) // or its padding would go past the end
             break;
         at += 8 + bytes + (bytes & 1);
     }
@@ -75,6 +75,11 @@ bool IsSameFormat(const SourceFormat& a, const SourceFormat& b)
 uint32_t LoopLength(const assets::WaveBankRow& row)
 {
     return row.loopSamples ? row.loopSamples : row.samples;
+}
+
+uint32_t LoopBegin(const assets::WaveBankRow& row)
+{
+    return row.loopSamples ? row.loopStart : 0;
 }
 } // namespace
 
@@ -174,7 +179,7 @@ void OutputVoices::Clear()
     outputs.clear();
 }
 
-int32_t Wave::Prepare()
+int32_t Wave::Prepare(uint32_t offset)
 {
     const Cue& cue = sound->Owner();
     Engine& engine = cue.Owner();
@@ -198,7 +203,11 @@ int32_t Wave::Prepare()
     read.reset();
     file = bank->WaveFile(row);
     if (!file)
-        read = bank->ReadWave(row);
+    {
+        uint32_t loops = def->newOnLoop ? 0 : def->loops;
+        const uint64_t sample = offset ? SampleAt(offset, &loops) : 0;
+        read = bank->ReadWave(row, sample < row.samples ? static_cast<uint32_t>(sample) : 0);
+    }
     return kOk;
 }
 
@@ -206,7 +215,7 @@ bool Wave::Poll()
 {
     if (file || finished)
         return true;
-    if (read && read->state == StreamRead::State::Done)
+    if (read && read->CanStart())
     {
         file = read->buffer.get();
         return true;
@@ -216,6 +225,22 @@ bool Wave::Poll()
     finished = true;
     sound->Owner().Owner().Notify(kNotifyWaveBankInvalid, nullptr, nullptr, bank);
     return true;
+}
+
+bool Wave::HasDataAt(uint32_t offset) const
+{
+    if (finished || !read || read->state >= StreamRead::State::Done)
+        return true;
+    WaveSamples samples = {};
+    if (!file || !FindSamples(file, row, &samples))
+        return false;
+    uint32_t loops = def->newOnLoop ? 0 : def->loops;
+    const uint64_t sample = SampleAt(offset, &loops);
+    if (sample >= row.samples)
+        return true;
+    const uint32_t sampleBytes = row.channels * static_cast<uint32_t>(sizeof(int16_t));
+    const uint64_t left = (row.samples - sample) * sampleBytes;
+    return read->arriving.Ready(samples.data + sample * sampleBytes) >= std::min<uint64_t>(left, row.rate * sampleBytes);
 }
 
 void Wave::Start(uint32_t offset)
@@ -257,6 +282,8 @@ void Wave::Update(float volume, float pitch)
         if (!finished && !Submit(0))
             finished = true;
     }
+    if (read && read->state == StreamRead::State::Failed) // the rest of what plays won't come
+        finished = true;
     if (finished)
     {
         ReleaseVoice();
@@ -326,7 +353,7 @@ void Wave::OnPacketDone(int32_t status)
 {
     if (finished)
         return;
-    if (status < 0 || !def->newOnLoop || !loopsLeft || Prepare() < 0)
+    if (status < 0 || !def->newOnLoop || !loopsLeft || Prepare(0) < 0)
     {
         finished = true;
         return;
@@ -388,6 +415,24 @@ void Wave::ApplyEffects(bool looping)
     }
 }
 
+uint64_t Wave::SampleAt(uint32_t offset, uint32_t* loops) const
+{
+    const uint32_t loopLength = LoopLength(row);
+    const uint64_t loopEnd = uint64_t{LoopBegin(row)} + loopLength;
+    uint64_t position = uint64_t{offset} * row.rate / 1000;
+    if (*loops && position >= loopEnd)
+    {
+        uint64_t passes = (position - loopEnd) / loopLength + 1;
+        if (*loops != kLoopsForever)
+        {
+            passes = std::min<uint64_t>(passes, *loops);
+            *loops -= static_cast<uint32_t>(passes);
+        }
+        position -= passes * loopLength;
+    }
+    return position;
+}
+
 // Gives the voice the wave from the offset on, in milliseconds with its loops counted; false when that's past it.
 bool Wave::Submit(uint32_t offset)
 {
@@ -395,21 +440,10 @@ bool Wave::Submit(uint32_t offset)
     if (!file || !FindSamples(file, row, &samples))
         return false;
 
-    const uint32_t loopLength = LoopLength(row);
-    const uint32_t loopBegin = row.loopSamples ? row.loopStart : 0;
-    const uint64_t loopEnd = uint64_t{loopBegin} + loopLength;
+    const uint32_t loopBegin = LoopBegin(row);
+    const uint64_t loopEnd = uint64_t{loopBegin} + LoopLength(row);
     uint32_t loops = def->newOnLoop ? 0 : def->loops;
-    uint64_t position = uint64_t{offset} * row.rate / 1000;
-    if (loops && position >= loopEnd)
-    {
-        uint64_t passes = (position - loopEnd) / loopLength + 1;
-        if (loops != kLoopsForever)
-        {
-            passes = std::min<uint64_t>(passes, loops);
-            loops -= static_cast<uint32_t>(passes);
-        }
-        position -= passes * loopLength;
-    }
+    const uint64_t position = SampleAt(offset, &loops);
     if (position >= row.samples)
         return false;
 
@@ -433,6 +467,8 @@ bool Wave::Submit(uint32_t offset)
 
     SourcePacket packet;
     packet.data = samples.data;
+    if (read && read->state != StreamRead::State::Done)
+        packet.arriving = &read->arriving;
     packet.size = samples.size;
     packet.samples = row.samples;
     packet.playBegin = static_cast<uint32_t>(position);
@@ -467,8 +503,9 @@ bool Track::HasRelease() const
     });
 }
 
-int32_t Sound::Create(Cue* cue_, SoundDef* def_, uint32_t offset_, std::unique_ptr<Sound>* out)
+int32_t Sound::Create(Cue* cue_, SoundDef* def_, uint32_t offset_, std::unique_ptr<Sound>* out, uint32_t expected)
 {
+    const uint32_t start = std::max(offset_, expected);
     std::unique_ptr<Sound> sound(new (std::nothrow) Sound(cue_, def_, 0));
     if (!sound)
         return kOutOfMemory;
@@ -499,7 +536,7 @@ int32_t Sound::Create(Cue* cue_, SoundDef* def_, uint32_t offset_, std::unique_p
             if (event.def->type != EventType::PlayWave)
                 continue;
             event.wave = std::make_unique<Wave>(sound.get(), &track, event.def);
-            const int32_t result = event.wave->Prepare();
+            const int32_t result = event.wave->Prepare(start > event.def->time ? start - event.def->time : 0);
             if (result < 0)
                 return result;
         }
@@ -522,6 +559,15 @@ Sound::~Sound()
 void Sound::SetOffset(uint32_t milliseconds)
 {
     offset = milliseconds < Duration() ? milliseconds : 0;
+}
+
+bool Sound::HasDataAt(uint32_t milliseconds) const
+{
+    for (const Track& track : tracks)
+        for (const EventInstance& event : track.events)
+            if (event.wave && !event.wave->HasDataAt(milliseconds > event.def->time ? milliseconds - event.def->time : 0))
+                return false;
+    return true;
 }
 
 uint32_t Sound::Duration() const

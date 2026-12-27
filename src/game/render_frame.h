@@ -13,6 +13,7 @@
 
 struct D3DDevice;
 struct GameWorld;
+class Occlusion;
 struct WorldDrawList;
 struct UIScene;
 
@@ -283,20 +284,23 @@ struct WorldRenderer
     RendererLights lights;              // 0x1D8
     WorkerTask* statsTasks[2][2];       // 0x2C8, per worker and buffer
     int32_t isOverloaded;               // 0x2D8
+    Occlusion* occlusion[2];            // port only, per viewport
 };
 
 extern void (*g_afterRenderHook)(GameWorld* world); // after Game_RenderFrame_helper; nothing sets it
 extern D3DDevice* g_workerDevices[2]; // the workers' devices, made by RenderTargetsUser_Init
+// Port only: how many times the sizes below the shadow maps have. The passes' own numbers are the Xbox's.
+extern uint32_t g_shadowScale;
 extern D3DTexture* g_shadowMapTextures[2]; // 1024-square textures RenderTargetsUser_Init makes
-extern D3DTexture* g_reflectionTexture;    // a 320 by 180 texture RenderTargetsUser_Init makes; the water reads it
+extern D3DTexture* g_reflectionTexture;    // the picture's size / reflectionShare; the water reads it
 // The other targets RenderTargetsUser_Init makes.
 extern D3DSurface* g_shadowTileTarget;       // 512 square
 extern D3DTexture* g_farShadowMap;           // 2048 square, sampler 15 for cascade 2
 extern D3DTexture* g_shadowTileTexture;      // a 512-square header over g_shadowMapTextures[0]'s memory
 extern D3DSurface* g_shadowTileCopyTarget;   // 512 square
 extern D3DTexture* g_rotationNoiseTexture;   // 32 square, filled by RotationNoise_Fill
-extern D3DSurface* g_reflectionColourTarget; // 320 by 180, the reflection's colour target
-extern D3DSurface* g_reflectionDepthTarget;  // 320 by 180, its depth target
+extern D3DSurface* g_reflectionColourTarget; // the reflection's colour target
+extern D3DSurface* g_reflectionDepthTarget;  // its depth target
 extern D3DTexture* dword_82E199E4;           // 64 square
 extern D3DSurface* dword_82E199E8;           // 256 square
 extern D3DSurface* dword_82E199EC;           // 256 square, in the shadow format
@@ -305,6 +309,10 @@ void Game_util_82267458(RendererTargets* targets, const uint8_t* started); // 0x
 // Makes the shared devices, pools, draw contexts and targets the first time, and counts the user.
 RendererTargets* RenderTargetsUser_Init(RendererTargets* targets, uint32_t index); // 0x8237BF58
 void RenderTargetsUser_Destroy(RendererTargets* targets); // 0x8237C3B8
+// Port only, between frames: waits until no worker records anything that uses the targets.
+void RenderTargets_WaitForWorkers();
+// Port only, between frames: remakes the shadow and reflection targets when the options want other sizes.
+void RenderTargets_FollowOptions();
 // Fills g_rotationNoiseTexture with random unit vectors, as 16-bit (cos + 1) / 2 and (sin + 1) / 2.
 void RotationNoise_Fill(); // 0x8237C6B8
 // Builds the renderer in place for the world, then hands the devices to the workers.
@@ -403,7 +411,8 @@ void FxMotionBlur_Init(FxMotionBlur* blur);                                // 0x
 void Game_RenderFrame_helper_8226D308(GameWorld* world, int32_t viewport); // 0x8226D308
 
 void Game_RenderFrame();                                             // 0x821F1460
-// Port only: draws the world behind the loading screen until none of its draws wait for a shader or a pipeline.
+// Port only: waits for the loading screen's wall to be in, then draws the world behind it until none of its draws wait
+// for a shader or a pipeline.
 void Game_PrepareWorld();
 void Game_RenderFrame_callback_823B8128(void* entry, void* context); // 0x823B8128
 void Game_RenderFrame_helper();                                      // 0x821B8920

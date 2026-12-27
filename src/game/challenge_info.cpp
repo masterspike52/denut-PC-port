@@ -222,7 +222,7 @@ void ChallengeInfo::vf6(float frameTime)
         else if (halfHeight + screen[1] > g_safeAreas.bottom90)
             y = g_safeAreas.bottom90 - halfHeight;
         Vec4 position{};
-        position.x = x - halfWidth;
+        position.x = x - halfWidth - Layout_MenuCanvasLeft();
         position.y = y - halfHeight;
         XuiElement_SetPositionFromHandle(object, &position);
         fade = frameTime * kFadePerSecond + opacity;

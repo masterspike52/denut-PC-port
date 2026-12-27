@@ -4,6 +4,8 @@
 #include <cfloat>
 #include <cmath>
 
+#include "physics/mesh_store.h"
+
 #pragma warning(push, 0)
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
@@ -18,13 +20,13 @@
 #include <Jolt/Physics/Collision/Shape/TriangleShape.h>
 #pragma warning(pop)
 
+using physics::IsDegenerate;
 using physics::kNoKey;
 
 namespace
 {
 constexpr uint32_t kShapesKeyBit = 0x80000000u;
 constexpr float kLeastSize = 1e-3f; // Jolt takes no shape without a size
-constexpr float kDegenerateArea = 1e-7f; // flt_82D77574
 
 using ShapeRef = JPH::RefConst<JPH::Shape>;
 
@@ -149,12 +151,6 @@ Vec4 Transformed(const Matrix44& transform, const Vec4& point)
     Vec4 out;
     hkVector4_setTransformedPos(&out, &transform, &point);
     return out;
-}
-
-// hkpTriangleUtil::isDegenerate, 0x82937FE8, less its test of the edges' products.
-bool IsDegenerate(const JPH::Vec3* v)
-{
-    return (v[0] - v[1]).Cross(v[0] - v[2]).LengthSq() < kDegenerateArea;
 }
 
 const physics::MoppTreeShape* AsTree(const HavokShape* shape)
@@ -672,11 +668,8 @@ const JPH::Shape* ExtendedMeshShape::Build(bool moving) const
     }
     if (!faces.empty())
     {
-        JPH::MeshShapeSettings settings(faces);
-        settings.mPerTriangleUserData = true;
-        const JPH::ShapeSettings::ShapeResult mesh = settings.Create();
-        if (mesh.IsValid())
-            parts.push_back(Part{mesh.Get(), kNoKey});
+        if (const ShapeRef mesh = physics::MeshFor(faces))
+            parts.push_back(Part{mesh, kNoKey});
     }
     for (std::size_t part = 0; part < shapes.size(); ++part)
     {
@@ -853,7 +846,11 @@ const HavokMeshMaterial* hkpExtendedMeshShape_getMeshMaterial(const void* shape,
 
 int32_t HavokExtendedMesh_ShapeSubpartCount(const void* mesh)
 {
-    return static_cast<int32_t>(static_cast<const physics::ExtendedMeshShape*>(physics::AsShape(mesh))->shapes.size());
+    // The game also asks this of a vehicle's list shape, where the Xbox finds -1 in the count's place.
+    const HavokShape* const own = physics::AsShape(mesh);
+    if (own->type != kShapeExtendedMesh)
+        return 0;
+    return static_cast<int32_t>(static_cast<const physics::ExtendedMeshShape*>(own)->shapes.size());
 }
 
 bool HavokExtendedMesh_ShapeSubpartPoint(const void* mesh, int32_t index, Vec4* point)

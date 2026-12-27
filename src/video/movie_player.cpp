@@ -101,7 +101,6 @@ class MoviePlayer
 public:
     explicit MoviePlayer(D3DDevice* device) : m_device(device)
     {
-        FitScreen();
     }
     MoviePlayer(const MoviePlayer&) = delete;
     MoviePlayer& operator=(const MoviePlayer&) = delete;
@@ -116,6 +115,20 @@ public:
             return false;
         MakeVoice();
         return true;
+    }
+
+    // For a player made without one, before it draws.
+    void SetDevice(D3DDevice* device)
+    {
+        m_device = device;
+    }
+
+    void Prepare()
+    {
+        if (m_status == kIdle)
+            Start();
+        std::unique_lock lock(m_mutex);
+        m_changed.wait(lock, [this] { return !m_frames.empty() || m_ended; });
     }
 
     void AddRef()
@@ -150,14 +163,6 @@ public:
     {
         if (type >= kEndOfFrame && type <= kEndScene)
             m_callbacks[type - kEndOfFrame] = {function, context};
-    }
-
-    void SetRectangle(const int32_t* rectangle)
-    {
-        if (rectangle)
-            std::copy_n(rectangle, 4, m_rectangle);
-        else
-            FitScreen();
     }
 
     int32_t Pause()
@@ -468,10 +473,16 @@ private:
         m_device->dirtyStates |= 0x40;
         Game_util_821D53E8(m_device, 0);
 
-        const float left = static_cast<float>(m_rectangle[0]);
-        const float top = static_cast<float>(m_rectangle[1]);
-        const float right = static_cast<float>(m_rectangle[2]);
-        const float bottom = static_cast<float>(m_rectangle[3]);
+        // As small as covers the screen, in the middle of it. The Xbox's (0x82A691D0) is as large as fits in it.
+        const auto width = static_cast<float>(g_displaySettings.width);
+        const auto height = static_cast<float>(g_displaySettings.height);
+        const auto movieWidth = static_cast<float>(m_info.width);
+        const auto movieHeight = static_cast<float>(m_info.height);
+        const float scale = std::max(width / movieWidth, height / movieHeight);
+        const float left = (width - movieWidth * scale) * 0.5f;
+        const float top = (height - movieHeight * scale) * 0.5f;
+        const float right = width - left;
+        const float bottom = height - top;
         const MovieVertex vertices[] = {
             {left, top, 0.0f, 0.0f, 0.0f},    {right, top, 0.0f, 1.0f, 0.0f}, {left, bottom, 0.0f, 0.0f, 1.0f},
             {left, bottom, 0.0f, 0.0f, 1.0f}, {right, top, 0.0f, 1.0f, 0.0f}, {right, bottom, 0.0f, 1.0f, 1.0f},
@@ -482,39 +493,12 @@ private:
         return 0;
     }
 
-    // 0x82A691D0: as large as the screen allows, in the middle.
-    void FitScreen()
-    {
-        platform::VideoMode mode = {};
-        platform::GetVideoMode(&mode);
-        const float width = static_cast<float>(g_displaySettings.width);
-        const float height = static_cast<float>(g_displaySettings.height);
-        const float pixels = (mode.wideScreen ? 1.7777778f : 1.3333334f) / (width / height);
-        const float movieWidth = static_cast<float>(m_info.width ? m_info.width : g_displaySettings.width);
-        const float movieHeight = static_cast<float>(m_info.height ? m_info.height : g_displaySettings.height);
-        float usedWidth = width;
-        float usedHeight = height;
-        if (width * pixels / height <= movieWidth / movieHeight)
-            usedHeight = movieHeight * (width * pixels) / movieWidth;
-        else
-            usedWidth = movieWidth * height / movieHeight / pixels;
-        const float x = (width - usedWidth) * 0.5f;
-        const float y = (height - usedHeight) * 0.5f;
-        m_rectangle[0] = static_cast<int32_t>(x);
-        m_rectangle[1] = static_cast<int32_t>(y);
-        m_rectangle[2] = static_cast<int32_t>(x + usedWidth);
-        m_rectangle[3] = static_cast<int32_t>(y + usedHeight);
-    }
-
     void DecodeThread(video::MovieSource source)
     {
         const std::unique_ptr<video::WmvDecoder> decoder = video::OpenWmv(source);
         std::unique_lock lock(m_mutex);
         if (decoder)
-        {
             m_info = decoder->Info();
-            FitScreen();
-        }
         m_opened = true;
         m_changed.notify_all();
         if (!decoder)
@@ -617,12 +601,11 @@ private:
         *queued += frames;
     }
 
-    D3DDevice* const m_device;
+    D3DDevice* m_device;
     std::atomic<uint32_t> m_references = 1;
     video::MovieInfo m_info = {}; // set before Open returns
     void* m_voice = nullptr;      // changed only while nothing decodes
     Callback m_callbacks[4];
-    int32_t m_rectangle[4] = {};
     D3DTexture* m_textures[kPlanes] = {};
     const video::MovieFrame* m_uploaded = nullptr; // the frame that the textures have
 
@@ -699,6 +682,16 @@ void XMedia2Player_Release(void* player)
     PlayerOf(player).Release();
 }
 
+void XMedia2Player_Prepare(void* player)
+{
+    PlayerOf(player).Prepare();
+}
+
+void XMedia2Player_SetDevice(void* player, D3DDevice* device)
+{
+    PlayerOf(player).SetDevice(device);
+}
+
 // 0x82A67AF0
 int32_t XuiVideo_shared_helper(void* player, XMediaVideoFrame* destination)
 {
@@ -710,12 +703,6 @@ int32_t Game_util_82A67B00(void* player, void* flags, void* timeUntilDue)
 {
     return PlayerOf(player).RenderNextFrame(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(flags)),
                                             static_cast<int32_t*>(timeUntilDue));
-}
-
-// 0x82A67B10
-void Movie_shared(void* player, const void* rectangle)
-{
-    PlayerOf(player).SetRectangle(static_cast<const int32_t*>(rectangle));
 }
 
 // 0x82A67BF8

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "assets/json.h"
+#include "core/io/async_file_system.h"
 #include "game/achievements.h"
 #include "game/objects.h"
 #include "libraries/xam.h"
@@ -295,22 +296,36 @@ uint32_t OpenContent(uint32_t user, const char* rootName, const XContentData& co
     return xam::kSuccess;
 }
 
-uint32_t CloseContent(const char* rootName)
+bool IsWriting(std::string_view rootName)
 {
     std::lock_guard lock(s_mutex);
+    return std::any_of(s_open.begin(), s_open.end(),
+                       [&](const OpenPackage& open) { return open.writing && open.root == rootName; });
+}
+
+uint32_t CloseContent(const std::string& rootName)
+{
+    std::unique_lock lock(s_mutex);
     const auto found = std::find_if(s_open.begin(), s_open.end(),
                                     [&](const OpenPackage& open) { return open.root == rootName; });
     if (found == s_open.end())
         return xam::kErrorNotFound;
-    const OpenPackage open = std::move(*found);
-    s_open.erase(found);
-    platform::UnmountFolder(rootName);
+    const OpenPackage open = *found;
+    platform::UnmountFolder(rootName.c_str());
     if (!open.writing)
+    {
+        s_open.erase(found);
         return xam::kSuccess;
+    }
 
+    // It stays among the open ones meanwhile, which keeps everything else away from its folders.
+    lock.unlock();
     const std::string fresh = open.folder + kNewSuffix;
-    if (open.failed || !HasWrittenFiles(fresh) || !platform::FlushFolder(fresh) ||
-        !WriteInfo(fresh, kTypeSave, open.displayName))
+    const bool isWhole = !open.failed && HasWrittenFiles(fresh) && platform::FlushFolder(fresh) &&
+                         WriteInfo(fresh, kTypeSave, open.displayName);
+    lock.lock();
+    std::erase_if(s_open, [&](const OpenPackage& other) { return other.folder == open.folder; });
+    if (!isWhole)
     {
         platform::DeleteTree(fresh);
         return xam::kErrorFunctionFailed;
@@ -471,7 +486,16 @@ uint32_t j_XamContentDelete(uint32_t userIndex, const void* content, XOverlapped
 // 0x826F0918. Here a save that was written takes the place of the old one.
 uint32_t j_XamContentClose(const char* rootName, XOverlapped* overlapped)
 {
-    return xam::FinishCall(overlapped, CloseContent(rootName));
+    if (!overlapped || !IsWriting(rootName))
+        return xam::FinishCall(overlapped, CloseContent(rootName));
+    const uint64_t call = xam::BeginCall(overlapped);
+    platform::DoOnDiskThread(
+        [call, root = std::string(rootName)]
+        {
+            xam::EndCall(call, CloseContent(root));
+            IoThread_Kick(); // whose request it is
+        });
+    return xam::kErrorIoPending;
 }
 
 // 0x826F0928

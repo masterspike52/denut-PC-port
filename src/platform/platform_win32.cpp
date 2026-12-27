@@ -73,7 +73,9 @@ void* CreateGameThread(ThreadEntry entry, void* param, uint32_t* outThreadId)
     auto* start = new ThreadStart{entry, param};
     DWORD threadId = 0;
     HANDLE thread = ::CreateThread(nullptr, 0, ThreadTrampoline, start, CREATE_SUSPENDED, &threadId);
-    if (!thread)
+    if (thread)
+        ::SetThreadPriority(thread, kGamePriority);
+    else
         delete start;
     if (outThreadId)
         *outThreadId = threadId;
@@ -88,6 +90,11 @@ void SetThreadProcessor(void* thread, uint32_t processor)
 void SetThreadPriority(void* thread, int32_t priority)
 {
     ::SetThreadPriority(static_cast<HANDLE>(thread), priority);
+}
+
+void SetCurrentThreadPriority(int32_t priority)
+{
+    ::SetThreadPriority(::GetCurrentThread(), priority);
 }
 
 void ResumeGameThread(void* thread)
@@ -280,6 +287,29 @@ bool WaitEventFor(Event* event, uint32_t milliseconds)
     return ::WaitForSingleObject(reinterpret_cast<HANDLE>(event), milliseconds) == WAIT_OBJECT_0;
 }
 
+WaitTimer* CreateWaitTimer()
+{
+    HANDLE timer = ::CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (!timer)
+        timer = ::CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
+    return reinterpret_cast<WaitTimer*>(timer);
+}
+
+void DestroyWaitTimer(WaitTimer* timer)
+{
+    ::CloseHandle(reinterpret_cast<HANDLE>(timer));
+}
+
+void WaitEventOrTimer(Event* event, WaitTimer* timer, int64_t time)
+{
+    constexpr int64_t kTimerUnits = 10'000'000; // a second of them
+    const HANDLE handles[] = {reinterpret_cast<HANDLE>(event), reinterpret_cast<HANDLE>(timer)};
+    LARGE_INTEGER due{};
+    due.QuadPart = -std::max<int64_t>(time * kTimerUnits / QueryFrequency(), 1); // negative for a time from now
+    const bool isTimed = time > 0 && ::SetWaitableTimer(handles[1], &due, 0, nullptr, nullptr, FALSE);
+    ::WaitForMultipleObjects(isTimed ? 2 : 1, handles, FALSE, INFINITE);
+}
+
 // Every heap shares the low arena; the handle only records that the heap was created.
 struct Heap
 {
@@ -336,6 +366,12 @@ void PhysicalFree(void* block)
 size_t PhysicalSize(const void* block)
 {
     return low_heap::Size(block);
+}
+
+uint64_t FreeMemory()
+{
+    MEMORYSTATUSEX status = {sizeof(status)};
+    return GlobalMemoryStatusEx(&status) ? status.ullAvailPhys : 0;
 }
 
 uint32_t GetLanguage()

@@ -1,0 +1,224 @@
+#include "game/graphics_options.h"
+
+#include <algorithm>
+#include <bit>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "assets/json.h"
+#include "core/string_util.h"
+#include "game/display.h"
+#include "game/fur.h"
+#include "game/graphics_quality.h"
+#include "platform/platform.h"
+#include "platform/storage.h"
+#include "platform/window.h"
+#include "render/picture_rate.h"
+#include "render/quality.h"
+#include "render/renderer.h"
+
+namespace
+{
+using assets::Json;
+
+struct OptionValue
+{
+    uint32_t value; // as it's kept
+    const char16_t* text;
+};
+
+struct GraphicsOption
+{
+    const char* key; // in the file
+    const char16_t* name;
+    const OptionValue* values;
+    int32_t valueCount;
+    int32_t current; // of the values, at first the default
+    void (*apply)(uint32_t value);
+    const char16_t* (*note)(uint32_t value) = nullptr; // why the value doesn't show yet, or an empty text
+    bool sizesWindow = false;
+};
+
+constexpr OptionValue kFrameCaps[] = {
+    {30, u"30"}, {60, u"60"}, {120, u"120"}, {240, u"240"}, {500, u"500"}, {0, u"UNLIMITED"},
+};
+
+constexpr OptionValue kOffOn[] = {{0, u"OFF"}, {1, u"ON"}};
+
+constexpr OptionValue kResolutions[] = {{720, u"720P"}, {1080, u"1080P"}, {1440, u"1440P"}, {2160, u"4K"}};
+
+constexpr OptionValue kShapes[] = {{0, u"16:9"}, {1, u"21:9"}};
+
+// In percent of the game's own.
+constexpr OptionValue kFieldsOfView[] = {{100, u"GAME"}, {110, u"110%"}, {120, u"120%"},
+                                         {130, u"130%"}, {140, u"140%"}, {150, u"150%"}};
+
+constexpr OptionValue kTimesOfDay[] = {
+    {0, u"GAME"}, {1, u"MORNING"}, {2, u"AFTERNOON"}, {3, u"EVENING"}, {4, u"NIGHT"}};
+
+constexpr OptionValue kDetailDistances[] = {{1, u"1X"}, {2, u"2X"}, {4, u"4X"}, {0, u"MAX"}};
+
+constexpr OptionValue kGrassDistances[] = {{1, u"1X"}, {2, u"2X"}, {4, u"4X"}, {8, u"8X"}};
+
+constexpr OptionValue kStrengths[] = {{0, u"OFF"}, {50, u"HALF"}, {100, u"GAME"}}; // in percent
+
+constexpr OptionValue kEffectLevels[] = {{0, u"OFF"}, {1, u"LOW"}, {2, u"MEDIUM"}, {3, u"HIGH"}};
+
+constexpr OptionValue kEdgeSmoothings[] = {{0, u"OFF"}, {1, u"FXAA"}, {2, u"SMAA"}};
+
+constexpr OptionValue kSampleCounts[] = {{1, u"OFF"}, {2, u"2X"}, {4, u"4X"}, {8, u"8X"}};
+
+constexpr OptionValue kAnisotropies[] = {{0, u"GAME"}, {2, u"2X"}, {4, u"4X"}, {8, u"8X"}, {16, u"16X"}};
+
+constexpr OptionValue kShadowScales[] = {
+    {0, u"AS RESOLUTION"}, {1, u"1X"}, {2, u"2X"}, {3, u"3X"}, {4, u"4X"}};
+
+constexpr OptionValue kShadowSoftnesses[] = {{0, u"GAME"}, {1, u"SOFT"}, {2, u"SOFTER"}, {3, u"SOFTEST"}};
+
+constexpr OptionValue kFurs[] = {{0, u"GAME"}, {1, u"HIGH"}};
+
+constexpr OptionValue kReflections[] ={{4, u"GAME"}, {2, u"2X"}}; // the picture's size over theirs
+
+constexpr OptionValue kBackends[] = {{static_cast<uint32_t>(render::BackendKind::D3D12), u"D3D12"},
+                                     {static_cast<uint32_t>(render::BackendKind::Vulkan), u"VULKAN"}};
+
+const char16_t* TimeNote(uint32_t value)
+{
+    return value ? u" (WHEN TOWN LOADS)" : u"";
+}
+
+const char16_t* CutOutsNote(uint32_t value)
+{
+    return value && !g_graphicsQuality.multiSample ? u" (NEEDS MSAA)" : u"";
+}
+
+// In full screen the picture has the display's own shape.
+const char16_t* ShapeNote(uint32_t value)
+{
+    const bool isOther = platform::IsGameWindowFullScreen() && (value != 0) != Display_IsUltrawide();
+    return isOther ? u" (IN A WINDOW)" : u"";
+}
+
+const char16_t* BackendNote(uint32_t value)
+{
+    const auto kind = static_cast<render::BackendKind>(value);
+    if (render::HasBackendFailed(kind))
+        return u" (DOESN'T WORK HERE)";
+    return kind != render::StartedBackend() ? u" (AFTER RESTART)" : u"";
+}
+
+GraphicsOption s_options[] = {
+    {"resolution", u"RESOLUTION", kResolutions, static_cast<int32_t>(std::size(kResolutions)), 0,
+     [](uint32_t value) { Display_SetWantedLines(value); }, nullptr, true},
+    {"widescreen", u"WIDESCREEN", kShapes, static_cast<int32_t>(std::size(kShapes)), 0,
+     [](uint32_t value) { Display_SetWantedShape(value != 0); }, ShapeNote, true},
+    {"frameCap", u"FRAME CAP", kFrameCaps, static_cast<int32_t>(std::size(kFrameCaps)),
+     static_cast<int32_t>(std::size(kFrameCaps)) - 1, [](uint32_t value) { render::g_mostPicturesPerSecond = value; }},
+    {"vsync", u"VSYNC", kOffOn, static_cast<int32_t>(std::size(kOffOn)), 0,
+     [](uint32_t value) { render::g_waitsForVerticalBlank = value != 0; }},
+    {"fieldOfView", u"FIELD OF VIEW", kFieldsOfView, static_cast<int32_t>(std::size(kFieldsOfView)), 0,
+     [](uint32_t value) { g_graphicsQuality.fieldOfView = static_cast<float>(value) / 100.0f; }},
+    {"timeOfDay", u"TIME OF DAY", kTimesOfDay, static_cast<int32_t>(std::size(kTimesOfDay)), 0,
+     [](uint32_t value) { g_graphicsQuality.timeOfDay = value; }, TimeNote},
+    {"detailDistance", u"DETAIL DISTANCE", kDetailDistances, static_cast<int32_t>(std::size(kDetailDistances)), 1,
+     [](uint32_t value) { g_graphicsQuality.detailDistance = static_cast<float>(value); }},
+    {"grassDistance", u"GRASS DISTANCE", kGrassDistances, static_cast<int32_t>(std::size(kGrassDistances)), 1,
+     [](uint32_t value) { g_graphicsQuality.grassDistance = static_cast<float>(value); }},
+    {"fur", u"FUR", kFurs, static_cast<int32_t>(std::size(kFurs)), 0, [](uint32_t value) { Fur_SetFull(value != 0); }},
+    {"depthOfField", u"DEPTH OF FIELD", kStrengths, static_cast<int32_t>(std::size(kStrengths)), 2,
+     [](uint32_t value) { g_graphicsQuality.depthOfField = static_cast<float>(value) / 100.0f; }},
+    {"bloom", u"BLOOM", kStrengths, static_cast<int32_t>(std::size(kStrengths)), 2,
+     [](uint32_t value) { g_graphicsQuality.bloom = static_cast<float>(value) / 100.0f; }},
+    {"ambientOcclusion", u"AMBIENT OCCLUSION", kEffectLevels, static_cast<int32_t>(std::size(kEffectLevels)), 0,
+     [](uint32_t value) { g_graphicsQuality.occlusion = static_cast<EffectLevel>(value); }},
+    {"antiAliasing", u"ANTI-ALIASING", kEdgeSmoothings, static_cast<int32_t>(std::size(kEdgeSmoothings)), 0,
+     [](uint32_t value) { g_graphicsQuality.edgeSmoothing = static_cast<EdgeSmoothing>(value); }},
+    {"msaa", u"MSAA", kSampleCounts, static_cast<int32_t>(std::size(kSampleCounts)), 1,
+     [](uint32_t value) { g_graphicsQuality.multiSample = static_cast<uint32_t>(std::countr_zero(value)); }},
+    {"smoothCutOuts", u"SMOOTH CUT-OUTS", kOffOn, static_cast<int32_t>(std::size(kOffOn)), 0,
+     [](uint32_t value) { render::g_smoothsCutOuts = value != 0; }, CutOutsNote},
+    {"anisotropicFiltering", u"ANISOTROPIC FILTERING", kAnisotropies, static_cast<int32_t>(std::size(kAnisotropies)),
+     0, [](uint32_t value) { render::g_leastAnisotropy = value; }},
+    {"shadowResolution", u"SHADOW RESOLUTION", kShadowScales, static_cast<int32_t>(std::size(kShadowScales)), 0,
+     [](uint32_t value) { g_graphicsQuality.shadowScale = value; }},
+    {"shadowSoftness", u"SHADOW SOFTNESS", kShadowSoftnesses, static_cast<int32_t>(std::size(kShadowSoftnesses)), 0,
+     [](uint32_t value) { render::g_shadowSoftness = static_cast<render::ShadowSoftness>(value); }},
+    {"reflections", u"WATER REFLECTIONS", kReflections, static_cast<int32_t>(std::size(kReflections)), 0,
+     [](uint32_t value) { g_graphicsQuality.reflectionShare = value; }},
+    {"screenReflections", u"SCREEN-SPACE REFLECTIONS", kEffectLevels, static_cast<int32_t>(std::size(kEffectLevels)),
+     0, [](uint32_t value) { g_graphicsQuality.screenReflections = static_cast<EffectLevel>(value); }},
+    {"backend", u"BACKEND", kBackends, static_cast<int32_t>(std::size(kBackends)), 0,
+     [](uint32_t value) { render::SetWantedBackend(static_cast<render::BackendKind>(value)); }, BackendNote},
+};
+
+std::string OptionsPath()
+{
+    return platform::UserFolder() + "\\graphics.json";
+}
+
+void Save()
+{
+    Json file = Json::Object();
+    for (const GraphicsOption& option : s_options)
+        file.Set(option.key, Json::Unsigned(option.values[option.current].value));
+    platform::DoOnDiskThread([text = file.Dump()]
+                             { platform::WriteWholeFile(OptionsPath(), text.data(), text.size()); });
+}
+} // namespace
+
+void GraphicsOptions_Load()
+{
+    std::vector<uint8_t> text;
+    Json file;
+    std::string why;
+    if (platform::ReadWholeFile(OptionsPath(), &text))
+        Json::Parse({reinterpret_cast<const char*>(text.data()), text.size()}, &file, &why);
+    for (GraphicsOption& option : s_options)
+    {
+        uint64_t kept = 0;
+        const Json* const value = file.GetKind() == Json::Kind::Object ? file.Find(option.key) : nullptr;
+        if (value && value->GetUnsigned(&kept))
+        {
+            const OptionValue* const end = option.values + option.valueCount;
+            const OptionValue* const found =
+                std::find_if(option.values, end, [&](const OptionValue& each) { return each.value == kept; });
+            if (found != end)
+                option.current = static_cast<int32_t>(found - option.values);
+        }
+        option.apply(option.values[option.current].value);
+    }
+    uint32_t width = 0;
+    uint32_t height = 0;
+    Display_GetWindowSize(&width, &height);
+    render::SetWantedWindowSize(width, height);
+}
+
+int32_t GraphicsOptions_Count()
+{
+    return static_cast<int32_t>(std::size(s_options));
+}
+
+void GraphicsOptions_GetText(int32_t index, char16_t* text, int32_t size)
+{
+    const GraphicsOption& option = s_options[index];
+    const OptionValue& current = option.values[option.current];
+    WString_Printf(text, size, u"%s: %s%s", option.name, current.text,
+                   option.note ? option.note(current.value) : u"");
+}
+
+void GraphicsOptions_Step(int32_t index, int32_t direction)
+{
+    GraphicsOption& option = s_options[index];
+    option.current = (option.current + (direction < 0 ? option.valueCount - 1 : 1)) % option.valueCount;
+    option.apply(option.values[option.current].value);
+    if (option.sizesWindow)
+    {
+        uint32_t width = 0;
+        uint32_t height = 0;
+        Display_GetWindowSize(&width, &height);
+        platform::ResizeGameWindow(width, height);
+    }
+    Save();
+}

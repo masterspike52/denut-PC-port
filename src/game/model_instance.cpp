@@ -31,9 +31,11 @@
 #include "game/effect_manager.h"
 #include "game/engine.h"
 #include "game/entity_math.h"
+#include "game/fur.h"
 #include "game/game_main.h"
 #include "game/global_shaders.h"
 #include "game/gpu_particles.h"
+#include "game/graphics_quality.h"
 #include "game/level_shapes.h"
 #include "game/loading_screen.h"
 #include "game/model_textures.h"
@@ -436,6 +438,8 @@ bool Class82159308_util_82BC3F98(const ModelAsset_10_54* graph, RenderGraphInsta
     bool changed = false;
     if (!graph->lodListCount || !data->objectBits[slot])
         return false;
+    const float stretch = g_graphicsQuality.detailDistance; // port only
+    scale = stretch > 0.0f ? scale / stretch : 0.0f;
     Matrix44 m;
     Matrix_MultiplyReversed(matrix, matrix2, &m);
     const auto* entries = reinterpret_cast<const ModelAsset_10_54_144*>(Caff_Pointer(graph->lodLists));
@@ -534,6 +538,11 @@ void Class82159308_util_82377DC0(RenderGraphInstance* instance, const Matrix44* 
     const Vec4& p = matrix2->r[3];
     const Matrix44& m = *matrix;
     const float z = m.r[0].z * p.x + (m.r[1].z * p.y + (m.r[2].z * p.z + m.r[3].z));
+    if (Fur_IsFull())
+    {
+        instance->passCount = Fur_LayerCount(std::fabs(z));
+        return;
+    }
     float depth = std::fabs(z) / scale;
     depth = depth >= 0.0f ? depth : kZero;
     depth = depth - kOne >= 0.0f ? kOne : depth;

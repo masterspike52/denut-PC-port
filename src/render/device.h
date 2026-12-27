@@ -55,6 +55,7 @@ struct DeviceImpl : D3DDevice
     uint32_t tileMasks[2]; // SetPredication's and SetCommandBufferPredication's
     float pointSizeMax;
     const float (*motion)[4]; // DrawState's, in the arena that the next command goes in
+    bool drawsTogether;       // D3DDevice_SetDrawsTogether's
 
     // The screen drawn a tile at a time, while it is.
     bool tiling;

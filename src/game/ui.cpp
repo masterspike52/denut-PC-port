@@ -32,6 +32,7 @@
 #include "game/multiplayer.h"
 #include "game/named_assets.h"
 #include "game/party_party.h"
+#include "game/pause.h"
 #include "game/profiles.h"
 #include "game/session.h"
 #include "game/sound_effects.h"
@@ -301,13 +302,13 @@ void PauseMenu_Close(Profile* player, int32_t destroy)
     if (g_pauseScene != kNoScene)
     {
         UIScene* const found = App_FindSceneInstance(g_app->sceneTable, g_pauseScene);
-        if (auto* const scene = static_cast<PauseScene*>(found))
+        if (auto* const scene = static_cast<Pause*>(found))
         {
-            if (scene->childScene != kNoScene)
+            if (scene->componentSelectionScene != kNoScene)
             {
-                if (UIScene* const child = App_FindSceneInstance(g_app->sceneTable, scene->childScene))
+                if (UIScene* const child = App_FindSceneInstance(g_app->sceneTable, scene->componentSelectionScene))
                 {
-                    scene->childScene = kNoScene;
+                    scene->componentSelectionScene = kNoScene;
                     Common_util_823B36D0(child);
                 }
                 return;

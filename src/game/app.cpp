@@ -26,6 +26,8 @@
 #include "game/html_text.h"
 #include "game/ingame_scenes.h"
 #include "game/ingame_view.h"
+#include "game/klungos_arcade.h"
+#include "game/klungos_dlc_game.h"
 #include "game/loading_screen.h"
 #include "game/main_menu.h"
 #include "game/profiles.h"
@@ -333,10 +335,18 @@ void Game_util_821D7858(App* app, uint32_t pass, bool firstGroup)
 
     Matrix44 saved;
     ComObject_CallVf24(app->deviceContext, &saved);
-    const Matrix44 scale = Matrix44_Scaling(static_cast<float>(desc.width) * (1.0f / 1280.0f),
-                                            static_cast<float>(desc.height) * (1.0f / 720.0f), 1.0f);
-    ComObject_CallVf23(app->deviceContext, &scale);
+    // The canvas is as high as the target and in the middle of its width. The menus of Klungo's games go with their
+    // cabinet, which covers the picture.
+    const bool isInCabinet = g_klungosArcade || g_klungosDLC;
+    const float scale = isInCabinet ? Layout_CoveringScale()
+                                    : static_cast<float>(desc.height) * (1.0f / static_cast<float>(kLayoutHeight));
+    Matrix44 view = Matrix44_Scaling(scale, scale, 1.0f);
+    view.r[3].x = (static_cast<float>(desc.width) - static_cast<float>(kMenuCanvasWidth) * scale) * 0.5f;
+    view.r[3].y = (static_cast<float>(desc.height) - static_cast<float>(kLayoutHeight) * scale) * 0.5f;
+    ComObject_CallVf23(app->deviceContext, &view);
+    XuiRender_SetCanvas(app->deviceContext, view, static_cast<float>(kMenuCanvasWidth) * scale);
     SceneTable_ForEach(app->sceneTable, firstGroup ? Game_util_callback_823B7FB8 : Game_util_callback_823B8070, app);
+    XuiRender_SetCanvas(app->deviceContext, view, 0.0f);
     ComObject_CallVf23(app->deviceContext, &saved);
     CXuiModule_util(app->deviceContext);
     Game_util_821D53E8(device, 1);
@@ -1584,11 +1594,13 @@ int32_t GameApp_Start_helper(void* canvas)
 }
 
 // 0x823B7338. Starts XUI on the device, sizes the canvas to the back buffer, reloads the loaded packages,
-// registers the asset protocol, typefaces and video, then loads the skin.
+// registers the asset protocol, typefaces and video, then loads the skin. XUI is told of a 1280x720 back buffer.
 bool GameApp_Start(App* app)
 {
     D3DPresentParameters parameters;
     Display_BuildPresentParameters(&g_displaySettings, &parameters);
+    parameters.backBufferWidth = kMenuCanvasWidth;
+    parameters.backBufferHeight = kLayoutHeight;
     if (XuiRenderInitShared(g_device, &parameters, GameApp_LoadTexture) >= 0)
     {
         if (GameApp_InitXui(app) < 0)

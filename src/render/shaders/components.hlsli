@@ -1,21 +1,12 @@
 // For pixel.hlsli and vertex.hlsli, once they have the draw's constants.
 
-float Component(float4 value, uint place)
-{
-    return place < 4 ? value[place] : float(place) - 4.0;
-}
-
-// A texture's value with its components where its fetch constant wants them.
+// A texture's value with its components where its fetch constant wants them, which its view has already seen to.
 float4 Arranged(float4 value, uint constant)
 {
-    const uint places = textureComponents[constant / 4][constant % 4];
-    if (places == 0)
-        return value;
-    return float4(Component(value, places & 7), Component(value, places >> 3 & 7), Component(value, places >> 6 & 7),
-                  Component(value, places >> 9 & 7));
+    return value;
 }
 
-// The bits that render::StackBits adds to a texture's components.
+// render::StackBits
 static const uint kStackBlends = 0x1000;
 static const uint kStackEnds = 0x2000; // its last layer isn't followed by the first
 
@@ -24,7 +15,7 @@ float3 LayersAt(Texture2DArray<float4> stack, float at, uint constant)
 {
     float3 size;
     stack.GetDimensions(size.x, size.y, size.z);
-    const uint bits = textureComponents[constant / 4][constant % 4];
+    const uint bits = stacks[constant / 4][constant % 4];
     const float place = at * size.z;
     float2 layers = floor(place) + float2(0.0, 1.0);
     if (bits & kStackEnds)

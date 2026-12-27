@@ -116,8 +116,24 @@ void SavePlayer(const LocalPlayer& player)
         entry.Set("time", Json::Unsigned(time));
         achievements.Add(std::move(entry));
     }
-    const std::string text = file.Dump();
-    platform::WriteWholeFile(ProfilePath(), text.data(), text.size());
+    // Loading a save can earn many achievements at once, of which only the last text has to reach the disk.
+    static std::mutex lock;
+    static std::string unwritten;
+    const std::lock_guard guard(lock);
+    const bool isAsked = !unwritten.empty();
+    unwritten = file.Dump();
+    if (isAsked)
+        return;
+    platform::DoOnDiskThread(
+        []
+        {
+            std::string text;
+            {
+                const std::lock_guard taking(lock);
+                text.swap(unwritten);
+            }
+            platform::WriteWholeFile(ProfilePath(), text.data(), text.size());
+        });
 }
 
 void ReadPlayer(const Json& file, LocalPlayer* player)

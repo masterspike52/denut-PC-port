@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -18,4 +19,8 @@ bool FlushFolder(const std::string& path);        // every file in it, to the di
 bool MovePath(const std::string& from, const std::string& to); // a file or folder, where nothing is yet
 std::vector<std::string> Subfolders(const std::string& path);  // their names, sorted
 void DiskSpace(const std::string& path, uint64_t* total, uint64_t* available);
+
+// Has one thread do it after what it was given before, as a hard disk can take half a second to flush a file.
+void DoOnDiskThread(std::function<void()> work);
+void FinishDiskWork(); // returns once all of it is done
 } // namespace platform

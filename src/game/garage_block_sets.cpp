@@ -12,6 +12,7 @@
 #include "game/challenges.h"
 #include "game/engine.h"
 #include "game/game_state.h"
+#include "game/graphics_quality.h"
 #include "game/ingame_view.h"
 #include "game/level_elements.h"
 #include "game/model_instance.h"
@@ -280,6 +281,9 @@ const AssetId* Class82158240_util_helper(const void* entries)
         if (flag && !TestBit(g_session.players[0]->flags, flag))
             return &list[i].asset;
     }
+    // Port only: the graphics options' time, once the story has shown them all.
+    if (const uint32_t wanted = g_graphicsQuality.timeOfDay; wanted && list[wanted - 1].asset)
+        return &list[wanted - 1].asset;
     float total = 0.0f;
     for (int32_t i = 0; i < 4; ++i)
         total += list[i].weight;

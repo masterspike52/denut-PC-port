@@ -56,11 +56,13 @@ void MPPlayerText_shared(MPPlayerText* scene)
 {
     if (Camera* const camera = g_viewportCameras[scene->params.slot])
     {
-        scene->viewportLeft = static_cast<float>(camera->viewportX);
-        scene->viewportTop = static_cast<float>(camera->viewportY);
-        const Vec4 corner{static_cast<float>(camera->viewportX), static_cast<float>(camera->viewportY), 0.0f, 0.0f};
+        const float scale = Layout_PixelsPerUnit();
+        scene->viewportLeft = static_cast<float>(camera->viewportX) / scale - Layout_MenuCanvasLeft();
+        scene->viewportTop = static_cast<float>(camera->viewportY) / scale;
+        const Vec4 corner{scene->viewportLeft, scene->viewportTop, 0.0f, 0.0f};
         XuiElement_SetPositionFromHandle(scene->object, &corner);
-        XuiElementSetBounds(scene->object, static_cast<float>(camera->width), static_cast<float>(camera->height));
+        XuiElementSetBounds(scene->object, static_cast<float>(camera->width) / scale,
+                            static_cast<float>(camera->height) / scale);
         return;
     }
     scene->viewportLeft = 0.0f;
@@ -130,8 +132,10 @@ bool MPPlayerText_c_vf6_helper(const Vec4* point, float* screen, int32_t* onScre
     if (onScreen)
         *onScreen = !(x < -kMargin || x >= kMargin || y < -kMargin || y >= kMargin);
     const D3DViewport& viewport = g_currentViewport;
-    screen[0] = static_cast<float>(viewport.width) * 0.5f * (x + 1.0f) + static_cast<float>(viewport.x);
-    screen[1] = static_cast<float>(viewport.height) * -0.5f * (y - 1.0f) + static_cast<float>(viewport.y);
+    const float scale = Layout_PixelsPerUnit();
+    screen[0] = (static_cast<float>(viewport.width) * 0.5f * (x + 1.0f) + static_cast<float>(viewport.x)) / scale -
+                Layout_MenuCanvasLeft();
+    screen[1] = (static_cast<float>(viewport.height) * -0.5f * (y - 1.0f) + static_cast<float>(viewport.y)) / scale;
     return true;
 }
 
@@ -186,8 +190,8 @@ void MPPlayerText::vf6(float)
 
     const Vec4 corner{screen[0] - this->halfWidth - viewportLeft, screen[1] - kTagRaise - viewportTop, 0.0f, 0.0f};
     XuiElement_SetPositionFromHandle(tag, &corner);
-    const float halfWidth = static_cast<float>(camera->width) * 0.5f;
-    const float halfHeight = static_cast<float>(camera->height) * 0.5f;
+    const float halfWidth = static_cast<float>(camera->width) * 0.5f / Layout_PixelsPerUnit();
+    const float halfHeight = static_cast<float>(camera->height) * 0.5f / Layout_PixelsPerUnit();
     float edge = std::fabs(this->halfWidth + corner.x - halfWidth) / halfWidth;
     const float edgeY = std::fabs(this->halfHeight + corner.y - halfHeight) / halfHeight;
     if (!(edge > edgeY))

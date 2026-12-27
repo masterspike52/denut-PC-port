@@ -206,7 +206,7 @@ GameWorld* World_Create(const AssetId* id, int32_t state)
     WorldPad_CreateScene(&scenePad->scenePad);
     world->objectsWorld = world;
     InlineArray_Init(&world->objects, sizeof(WorldObjectEntry), 128, 0);
-    InlineArray_Init(&world->updatedObjects, sizeof(WorldUpdatedObject*), 128, 0);
+    InlineArray_Init(&world->updatedObjects, sizeof(WorldEntityObject*), 128, 0);
     InlineArray_Init(&world->actorArray, sizeof(WorldActorEntry), 64, 0);
     InlineArray_Init(&world->playerActorArray, sizeof(WorldPlayerActor), 8, 0);
     for (auto& lists : world->shownEntities)

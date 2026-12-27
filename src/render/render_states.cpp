@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <iterator>
 
+#include "render/quality.h"
+
 namespace render
 {
 namespace
@@ -87,6 +89,11 @@ uint32_t WritesOf(const RenderStates& states, uint32_t shaderTargets)
 uint32_t AlphaFuncOf(const RenderStates& states)
 {
     return states.alphaTest & kAlphaTest ? states.alphaTest & 7 : kAlphaAlways;
+}
+
+bool IsCoveredByAlpha(const RenderStates& states)
+{
+    return (states.alphaTest & kAlphaToMask) != 0;
 }
 
 void ApplyStates(const RenderStates& states, uint32_t writes, bool culls, PipelineState* pipeline)
@@ -186,7 +193,9 @@ SamplerState SamplerOf(const FetchConstant& fetch, const SamplerUse& use, bool v
     const uint32_t mip = Replaces(use.mip) ? use.mip : Bits(filters, 23, 2);
     if (volume && Replaces(use.volume))
         mag = min = use.volume;
-    const uint32_t most = Replaces(use.anisotropy) ? use.anisotropy : kAnisotropy[Bits(filters, 25, 3)];
+    uint32_t most = Replaces(use.anisotropy) ? use.anisotropy : kAnisotropy[Bits(filters, 25, 3)];
+    if (!Replaces(use.anisotropy) && mag == 1 && min == 1 && mip != kBaseMipFilter && levels != 1)
+        most = std::max(most, g_leastAnisotropy.load(std::memory_order_relaxed));
 
     SamplerState sampler{};
     if (most > 1 && !volume)

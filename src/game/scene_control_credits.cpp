@@ -75,9 +75,9 @@ void SetColourWrite(uint32_t value)
     device->dirtyStates |= 1ull << 37;
 }
 
-D3DViewport FullViewport(const EntitySceneControlBanjoXCredits* self)
+D3DViewport FullViewport()
 {
-    return D3DViewport{0, 0, static_cast<uint32_t>(self->displayWidth), static_cast<uint32_t>(self->displayHeight), 0.0f, 1.0f};
+    return D3DViewport{0, 0, g_displaySettings.width, g_displaySettings.height, 0.0f, 1.0f};
 }
 } // namespace
 
@@ -94,8 +94,8 @@ int32_t EntitySceneControlBanjoXCredits_Init(Object* object, const ObjCreatePara
     auto* const self = static_cast<EntitySceneControlBanjoXCredits*>(object);
     const auto* const own = static_cast<const EntitySceneControlBanjoXCreditsParams*>(params);
     self->cutsceneAsset = own->cutsceneAsset;
-    self->displayWidth = static_cast<int32_t>(g_displaySettings.width);
-    self->displayHeight = static_cast<int32_t>(g_displaySettings.height);
+    self->displayWidth = static_cast<int32_t>(Layout_Width());
+    self->displayHeight = kLayoutHeight;
     self->scrollSpeed = 1.0f;
     self->wantedScrollSpeed = 1.0f;
     self->backdropAlpha = 1.0f;
@@ -431,9 +431,9 @@ void EntitySceneControlBanjoXCredits_DrawTribute(EntitySceneControlBanjoXCredits
 
     D3DViewport saved;
     D3DDevice_GetViewport(device, &saved);
-    const D3DViewport full = FullViewport(self);
+    const D3DViewport full = FullViewport();
     D3DDevice_SetViewport(device, &full);
-    const float x = static_cast<float>(self->displayWidth) * 0.5f;
+    const float x = Layout_Width() * 0.5f;
     const float height = static_cast<float>(self->displayHeight);
     EntitySceneControlBanjoXCredits_DrawCenteredText(self, self->tributeLines[0], x, height * 0.25f, 3.0f, kWhite,
                                                      self->tributeAlpha);
@@ -445,12 +445,31 @@ void EntitySceneControlBanjoXCredits_DrawTribute(EntitySceneControlBanjoXCredits
     SetColourWrite(15);
 }
 
+namespace
+{
+// Keeps the lines in the middle when the picture gets another shape.
+void FollowLayout(EntitySceneControlBanjoXCredits* self)
+{
+    const auto width = static_cast<int32_t>(Layout_Width());
+    if (width == self->displayWidth)
+        return;
+    const float moved = static_cast<float>(width - self->displayWidth) * 0.5f;
+    self->displayWidth = width;
+    for (int32_t i = 0; i < self->lineCount; ++i)
+    {
+        for (float& x : self->lines[i].textX)
+            x += moved;
+    }
+}
+} // namespace
+
 // 0x82445728
 void EntitySceneControlBanjoXCredits_DrawLines(EntitySceneControlBanjoXCredits* self)
 {
+    FollowLayout(self);
     D3DViewport saved;
     D3DDevice_GetViewport(g_device, &saved);
-    const D3DViewport full = FullViewport(self);
+    const D3DViewport full = FullViewport();
     D3DDevice_SetViewport(g_device, &full);
     SetColourWrite(7);
     for (int32_t i = 0; i < self->lineCount; ++i)
@@ -492,8 +511,9 @@ void EntitySceneControlBanjoXCredits_DrawCenteredText(EntitySceneControlBanjoXCr
         characters[i].x -= width * 0.5f;
 
     Matrix44 matrix;
-    Common_util_826FE018(&matrix, scale, scale, 1.0f);
-    const D3DRect rect{0, 0, self->displayWidth, self->displayHeight};
+    const float toPixels = scale * Layout_PixelsPerUnit();
+    Common_util_826FE018(&matrix, toPixels, toPixels, 1.0f);
+    const D3DRect rect{0, 0, static_cast<int32_t>(Layout_Width()), self->displayHeight};
     GameFontRenderer_Unknown8(renderer, self->font, characters, static_cast<uint32_t>(length), &rect,
                               g_app->deviceContext, &matrix);
 }

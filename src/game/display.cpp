@@ -1,18 +1,28 @@
 #include "game/display.h"
 
+#include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 #include "core/math.h"
 #include "game/camera.h"
+#include "game/engine.h"
 #include "game/entity_math.h"
 #include "game/game_globals.h"
+#include "game/game_main.h"
 #include "game/global_shaders.h"
+#include "game/graphics_quality.h"
 #include "game/loading_screen.h"
 #include "game/post_process.h"
+#include "game/render_frame.h"
 #include "game/tone_mapping.h"
+#include "game/transitions.h"
 #include "libraries/d3d.h"
 #include "platform/platform.h"
+#include "platform/window.h"
 
 D3DDevice* g_device;              // 0x82E19AC8
 D3DDevice* g_commandBufferDevice; // 0x82E19ACC
@@ -100,7 +110,7 @@ uint32_t EdramTiles(uint32_t width, uint32_t height, uint32_t format, int32_t mu
     const uint32_t bytes = texelFormat == 21 || texelFormat == 32 || texelFormat == 37 ? 8 : 4;
     if (multiSample >= 1)
         height *= 2;
-    if (multiSample == 2)
+    if (multiSample >= 2)
         width *= 2;
     return ((height + 15) & ~15u) * 80 * ((width + 79) / 80) * bytes / kEdramTileBytes;
 }
@@ -313,6 +323,263 @@ void Render_ResetDeviceState()
     Class8206BFB0_util_821DE438(device, 0);
 }
 
+namespace
+{
+constexpr float kLeastUltrawideAspect = 2.2f; // 21:9 monitors have 2.33 to 2.4
+constexpr float kMostUltrawideAspect = 2.4f;
+
+uint32_t s_wantedLines = kLayoutHeight;
+bool s_wantsUltrawide;
+uint32_t s_multiSample; // the tile targets', of g_graphicsQuality's
+
+uint32_t WidthOfAspect(float aspect)
+{
+    constexpr uint32_t kMultiple = 8; // so that the halves and quarters of it are whole too
+    return static_cast<uint32_t>(static_cast<float>(s_wantedLines) * aspect / kMultiple + 0.5f) * kMultiple;
+}
+
+uint32_t WantedWindowWidth()
+{
+    if (!s_wantsUltrawide)
+        return s_wantedLines * 16 / 9;
+    const float monitor = platform::MonitorAspect();
+    return WidthOfAspect(monitor < kLeastUltrawideAspect ? 64.0f / 27.0f : std::min(monitor, kMostUltrawideAspect));
+}
+
+// The width that gives the picture the shape of the window's inside. A minimized window changes nothing.
+uint32_t WantedWidth()
+{
+    constexpr float kSameShape = 0.005f;
+    constexpr float kLeastAspect = 16.0f / 9.0f; // the menus need as much
+    uint32_t width = 0;
+    uint32_t height = 0;
+    platform::GameWindowSize(&width, &height);
+    if (!width || !height)
+        return WantedWindowWidth();
+    const float aspect =
+        std::clamp(static_cast<float>(width) / static_cast<float>(height), kLeastAspect, kMostUltrawideAspect);
+    for (const uint32_t exact : {WantedWindowWidth(), s_wantedLines * 16 / 9})
+    {
+        const float other = static_cast<float>(exact) / static_cast<float>(s_wantedLines);
+        if (std::fabs(aspect / other - 1.0f) < kSameShape)
+            return exact;
+    }
+    return WidthOfAspect(aspect);
+}
+
+// The targets that are as large as the picture, and the textures behind them. What had been drawn is lost.
+void CreateSizedTargets(const DisplaySettings* settings)
+{
+    if (g_frontBuffers[0])
+        Resource_UnbindAndRelease(&g_frontBuffers[0]);
+    if (g_frontBuffers[1])
+        Resource_UnbindAndRelease(&g_frontBuffers[1]);
+    ReleaseSurface(g_screenColourTarget);
+    ReleaseSurface(g_halfScreenColourTarget); // the Xbox leaves this one
+    ReleaseSurface(g_tileColourTarget);
+    ReleaseSurface(dword_82E0BC9C);
+    ReleaseSurface(g_tileDepthTarget);
+    ReleaseSurface(g_screenDepthTarget);
+
+    // Each tile is a 64-aligned share of the Xbox's 720 lines, as the shaders know where they meet; the last takes
+    // what's left.
+    constexpr uint32_t kXboxHeight = 720;
+    const uint32_t tileCount = Display_GetTileCount();
+    if (static_cast<int32_t>(tileCount) > 1)
+    {
+        const uint32_t tileHeight = ((kXboxHeight / tileCount + 63) & ~63u) * settings->height / kXboxHeight;
+        uint32_t tallest = 0;
+        uint32_t top = 0;
+        for (uint32_t i = 0; i < tileCount; ++i)
+        {
+            const uint32_t height = i == tileCount - 1 ? settings->height - top : tileHeight;
+            if (height > tallest)
+                tallest = height;
+            g_screenTiles[i] = {0, static_cast<int32_t>(top), static_cast<int32_t>(settings->width),
+                               static_cast<int32_t>(top + height)};
+            top += height;
+        }
+        g_tileHeight = (tallest + 31) & ~31u;
+        g_tileWidth = (static_cast<uint32_t>(g_screenTiles[0].x2) + 31) & ~31u;
+    }
+    else
+    {
+        g_tileWidth = settings->width;
+        g_tileHeight = settings->height;
+    }
+
+    g_frontBuffers[0] = D3DDevice_CreateTexture(settings->width, settings->height, 1, 1, 0, kFrontBufferFormat, 0,
+                                                kTextureType);
+    g_frontBuffers[1] = D3DDevice_CreateTexture(settings->width, settings->height, 1, 1, 0, kFrontBufferFormat, 0,
+                                                kTextureType);
+
+    // The colour target sits in EDRAM after the depth target's tiles. The Xbox takes Game_util_helper_823BB1D8's
+    // samples, which are the graphics options' default.
+    s_multiSample = g_graphicsQuality.multiSample;
+    D3DSurfaceParameters surface = {};
+    surface.base = EdramTiles(g_tileWidth, g_tileHeight, kDepthFormat, static_cast<int32_t>(s_multiSample));
+    g_tileColourTarget = D3DDevice_CreateSurface(g_tileWidth, g_tileHeight, kColorFormat, s_multiSample, &surface);
+    surface.base = ScreenEdramTiles();
+    surface.hierarchicalZBase = 0;
+    surface.colorExpBias = 0;
+    g_screenColourTarget =
+        D3DDevice_CreateSurface(g_displaySettings.width, g_displaySettings.height, kColorFormat, 0, &surface);
+    g_halfScreenColourTarget = D3DDevice_CreateSurface(static_cast<int32_t>(g_displaySettings.width) / 2,
+                                             static_cast<int32_t>(g_displaySettings.height) / 2, kColorFormat, 2,
+                                             &surface);
+
+    D3DDevice_SetRenderTarget(g_device, 0, g_screenColourTarget);
+    D3DDevice_Clear(g_device, 0, nullptr, kClearAll, 0, 1.0f, 0, false);
+    D3DDevice_Resolve(g_device, 0, nullptr, g_frontBuffers[0], nullptr, 0, 0, nullptr, 0.0f, 0, nullptr);
+    D3DDevice_Resolve(g_device, kResolveClearFlags, nullptr, g_frontBuffers[1], nullptr, 0, 0, nullptr, 0.0f,
+                      0, nullptr);
+
+    surface.base = 0;
+    surface.hierarchicalZBase = 0;
+    g_tileDepthTarget = D3DDevice_CreateSurface(g_tileWidth, g_tileHeight, kDepthFormat, s_multiSample, &surface);
+    surface.base = 0;
+    surface.hierarchicalZBase = 0;
+    g_screenDepthTarget =
+        D3DDevice_CreateSurface(g_displaySettings.width, g_displaySettings.height, kDepthFormat, 0, &surface);
+    g_frontBufferIndex = 0;
+
+    PostProcess_CreateBuffers();
+    ToneMapping_CreateTargets();
+}
+
+// The cameras in use and what was worked out from the one that's current. Others get their size when they're added.
+void FitCameras()
+{
+    g_mainCamera.viewportX = 0;
+    g_mainCamera.viewportY = 0;
+    g_mainCamera.width = g_displaySettings.width;
+    g_mainCamera.height = g_displaySettings.height;
+    std::vector<std::pair<Camera*, float>> focalLengths; // the layout gives them all the usual one
+    for (const auto& list : g_viewportCameraLists)
+    {
+        for (Camera* camera = list.first; camera; camera = camera->next)
+            focalLengths.emplace_back(camera, camera->focalLength);
+    }
+    CameraSystem_LayoutSplitScreen();
+    for (const auto& [camera, focalLength] : focalLengths)
+        camera->focalLength = focalLength;
+    g_viewportIsStale = 1;
+    g_projectionIsStale = 1;
+    g_viewIsStale = 1;
+    g_hasPixelProjection = 0;
+    dword_82E1B6C8 = 1;
+}
+
+void ChangeSize(uint32_t width, uint32_t height)
+{
+    D3DDevice_BlockUntilIdle(g_device);
+    RenderTargets_WaitForWorkers();
+    Device_UnbindTextures(g_device);
+    D3DDevice_SetDepthStencilSurface(g_device, nullptr); // or it would be the one that's about to go
+    g_displaySettings.width = width;
+    g_displaySettings.height = height;
+    CreateSizedTargets(&g_displaySettings);
+    D3DDevice_SetDepthStencilSurface(g_device, g_screenDepthTarget);
+    g_device->frontBuffer = g_frontBuffers[0];
+    Display_ComputeSafeAreas();
+    Transitions_FitFrameTexture();
+    FitCameras();
+}
+
+// Nothing may be drawing to the targets by itself, or be waiting to come out of a loading screen.
+bool CanChangeSize()
+{
+    return g_loadingScreenReady && g_mainThreadOwnsDevice && !Game_IsLoading() && Transitions_IsIdle() &&
+           !g_frameCountdown;
+}
+} // namespace
+
+void Display_FollowWindow()
+{
+    constexpr float kSettleTime = 0.15f; // while the window is being dragged
+    static uint32_t s_comingWidth = 0;
+    static uint32_t s_comingHeight = 0;
+    static int64_t s_comingSince = 0;
+    uint32_t windowWidth = 0;
+    uint32_t windowHeight = 0;
+    platform::GameWindowSize(&windowWidth, &windowHeight);
+    if (!windowWidth || !windowHeight)
+        return;
+    const uint32_t width = WantedWidth();
+    const uint32_t height = s_wantedLines;
+    const int64_t now = platform::QueryCounter();
+    if (width != s_comingWidth || height != s_comingHeight)
+    {
+        s_comingWidth = width;
+        s_comingHeight = height;
+        s_comingSince = now;
+    }
+    const bool isSameSize = width == g_displaySettings.width && height == g_displaySettings.height;
+    const auto waited = static_cast<float>(now - s_comingSince) / static_cast<float>(platform::QueryFrequency());
+    if (!CanChangeSize() || (!isSameSize && waited < kSettleTime && platform::IsGameWindowDragged()))
+        return;
+    if (!isSameSize || s_multiSample != g_graphicsQuality.multiSample)
+        ChangeSize(width, height);
+    RenderTargets_FollowOptions();
+}
+
+void Display_FitTarget(D3DSurface** target, uint32_t format, uint32_t edramTile)
+{
+    if (*target)
+    {
+        D3DSurfaceDesc desc;
+        D3DSurface_GetDesc(*target, &desc);
+        if (desc.width == g_displaySettings.width && desc.height == g_displaySettings.height)
+            return;
+        D3DResource_Release(*target);
+    }
+    const D3DSurfaceParameters parameters{edramTile, 0, 0};
+    *target = D3DDevice_CreateSurface(g_displaySettings.width, g_displaySettings.height, format, 0, &parameters);
+}
+
+float Layout_Width()
+{
+    return static_cast<float>(g_displaySettings.width) * static_cast<float>(kLayoutHeight) /
+           static_cast<float>(g_displaySettings.height);
+}
+
+float Layout_PixelsPerUnit()
+{
+    return static_cast<float>(g_displaySettings.height) / static_cast<float>(kLayoutHeight);
+}
+
+float Layout_MenuCanvasLeft()
+{
+    return (Layout_Width() - static_cast<float>(kMenuCanvasWidth)) * 0.5f;
+}
+
+float Layout_CoveringScale()
+{
+    return std::max(static_cast<float>(g_displaySettings.width) / static_cast<float>(kMenuCanvasWidth),
+                    Layout_PixelsPerUnit());
+}
+
+void Display_GetWindowSize(uint32_t* width, uint32_t* height)
+{
+    *width = WantedWindowWidth();
+    *height = s_wantedLines;
+}
+
+void Display_SetWantedLines(uint32_t lines)
+{
+    s_wantedLines = lines;
+}
+
+void Display_SetWantedShape(bool isUltrawide)
+{
+    s_wantsUltrawide = isUltrawide;
+}
+
+bool Display_IsUltrawide()
+{
+    return g_displaySettings.width > g_displaySettings.height * 16 / 9;
+}
+
 // 0x823BB0B8
 void Display_Init()
 {
@@ -331,7 +598,7 @@ void Display_Init()
     Display_CreateRenderTargets(&g_displaySettings);
     g_displayModePending = 0;
     g_drawsBloom = 1;
-    Display_ComputeSafeAreas(&g_displaySettings);
+    Display_ComputeSafeAreas();
 
     g_changesScreenSaver = 1;
     platform::EnableScreenSaver(false);
@@ -356,7 +623,7 @@ void GammaRamp_Update()
     D3DDevice_SetGammaRamp(g_device, &g_gammaRamp);
 }
 
-// 0x823BB7C0. Source 1 reports the current settings; anything else asks the system, always rendering 1280x720.
+// 0x823BB7C0. Source 1 reports the current settings; anything else asks the system, rendering at the wanted size.
 void Display_QueryVideoMode(int32_t source, int32_t* videoMode, uint32_t* width, uint32_t* height, int32_t* hiDef)
 {
     if (source != 1)
@@ -374,8 +641,8 @@ void Display_QueryVideoMode(int32_t source, int32_t* videoMode, uint32_t* width,
             *hiDef = mode.hiDef;
         if (current == 2 || current == 3 || current == 4 || current == 1)
         {
-            *width = 1280;
-            *height = 720;
+            *width = WantedWidth();
+            *height = s_wantedLines;
         }
         return;
     }
@@ -408,9 +675,9 @@ void Display_QueryVideoMode(int32_t source, int32_t* videoMode, uint32_t* width,
     if (videoMode)
         *videoMode = current;
     if (width)
-        *width = 1280;
+        *width = g_displaySettings.width;
     if (height)
-        *height = 720;
+        *height = g_displaySettings.height;
     if (hiDef)
         *hiDef = g_displaySettings.hiDef;
 }
@@ -453,128 +720,17 @@ void Display_CreateRenderTargets(DisplaySettings* settings)
         D3DDevice_Release(g_commandBufferDevice);
     }
     Direct3D_CreateDevice(0, kDeviceTypeCommandBuffer, nullptr, 0, nullptr, &g_commandBufferDevice);
-
-    if (g_frontBuffers[0])
-        Resource_UnbindAndRelease(&g_frontBuffers[0]);
-    if (g_frontBuffers[1])
-        Resource_UnbindAndRelease(&g_frontBuffers[1]);
-    ReleaseSurface(g_screenColourTarget);
-    ReleaseSurface(g_tileColourTarget);
-    ReleaseSurface(dword_82E0BC9C);
-    ReleaseSurface(g_tileDepthTarget);
-    ReleaseSurface(g_screenDepthTarget);
-
-    // Each tile is a 64-aligned share of the height; the last takes what's left.
-    const uint32_t tileCount = Display_GetTileCount();
-    if (static_cast<int32_t>(tileCount) > 1)
-    {
-        const uint32_t tileHeight = (settings->height / tileCount + 63) & ~63u;
-        uint32_t tallest = 0;
-        uint32_t top = 0;
-        for (uint32_t i = 0; i < tileCount; ++i)
-        {
-            const uint32_t height = i == tileCount - 1 ? settings->height - top : tileHeight;
-            if (height > tallest)
-                tallest = height;
-            g_screenTiles[i] = {0, static_cast<int32_t>(top), static_cast<int32_t>(settings->width),
-                               static_cast<int32_t>(top + height)};
-            top += height;
-        }
-        g_tileHeight = (tallest + 31) & ~31u;
-        g_tileWidth = (static_cast<uint32_t>(g_screenTiles[0].x2) + 31) & ~31u;
-    }
-    else
-    {
-        g_tileWidth = settings->width;
-        g_tileHeight = settings->height;
-    }
-
-    g_frontBuffers[0] = D3DDevice_CreateTexture(settings->width, settings->height, 1, 1, 0, kFrontBufferFormat, 0,
-                                                kTextureType);
-    g_frontBuffers[1] = D3DDevice_CreateTexture(settings->width, settings->height, 1, 1, 0, kFrontBufferFormat, 0,
-                                                kTextureType);
-
-    // The colour target sits in EDRAM after the depth target's tiles.
-    D3DSurfaceParameters surface = {};
-    surface.base = EdramTiles(g_tileWidth, g_tileHeight, kDepthFormat, Game_util_helper_823BB1D8());
-    g_tileColourTarget =
-        D3DDevice_CreateSurface(g_tileWidth, g_tileHeight, kColorFormat, Game_util_helper_823BB1D8(), &surface);
-    surface.base = ScreenEdramTiles();
-    surface.hierarchicalZBase = 0;
-    surface.colorExpBias = 0;
-    g_screenColourTarget =
-        D3DDevice_CreateSurface(g_displaySettings.width, g_displaySettings.height, kColorFormat, 0, &surface);
-    g_halfScreenColourTarget = D3DDevice_CreateSurface(static_cast<int32_t>(g_displaySettings.width) / 2,
-                                             static_cast<int32_t>(g_displaySettings.height) / 2, kColorFormat, 2,
-                                             &surface);
-
-    D3DDevice_SetRenderTarget(g_device, 0, g_screenColourTarget);
-    D3DDevice_Clear(g_device, 0, nullptr, kClearAll, 0, 1.0f, 0, false);
-    D3DDevice_Resolve(g_device, 0, nullptr, g_frontBuffers[0], nullptr, 0, 0, nullptr, 0.0f, 0, nullptr);
-    D3DDevice_Resolve(g_device, kResolveClearFlags, nullptr, g_frontBuffers[1], nullptr, 0, 0, nullptr, 0.0f,
-                      0, nullptr);
-
-    surface.base = 0;
-    surface.hierarchicalZBase = 0;
-    g_tileDepthTarget =
-        D3DDevice_CreateSurface(g_tileWidth, g_tileHeight, kDepthFormat, Game_util_helper_823BB1D8(), &surface);
-    surface.base = 0;
-    surface.hierarchicalZBase = 0;
-    g_screenDepthTarget =
-        D3DDevice_CreateSurface(g_displaySettings.width, g_displaySettings.height, kDepthFormat, 0, &surface);
-    g_frontBufferIndex = 0;
+    CreateSizedTargets(settings);
     Display_SetShaderGprPreset(7);
-
-    if (g_postBuffersMade)
-    {
-        if (g_largeBuffer)
-        {
-            platform::PhysicalFree(g_largeBuffer);
-            g_largeBufferSize = 0;
-            g_largeBuffer = nullptr;
-        }
-        if (g_screenBuffer)
-        {
-            platform::PhysicalFree(g_screenBuffer);
-            g_screenBufferSize = 0;
-            g_screenBuffer = nullptr;
-        }
-        if (g_photoTextureBuffer)
-        {
-            platform::PhysicalFree(g_photoTextureBuffer);
-            g_photoBufferSize = 0;
-            g_photoTextureBuffer = nullptr;
-        }
-        D3DResource_Release(g_postColourTarget);
-        g_postColourTarget = nullptr;
-        D3DResource_Release(g_postDepthTarget);
-        g_postDepthTarget = nullptr;
-        for (D3DSurface*& target : g_downscaledTargets)
-        {
-            D3DResource_Release(target);
-            target = nullptr;
-        }
-        g_postBuffersMade = 0;
-    }
-    PostProcess_CreateBuffers();
-
-    if (g_hasToneTargets)
-    {
-        for (int32_t i = 0; i < 2; ++i)
-        {
-            D3DResource_Release(g_toneTextures[i]);
-            D3DResource_Release(g_toneTargets[i]);
-        }
-    }
     ToneMapping_Init();
 }
 
 // 0x823BBF50
-void Display_ComputeSafeAreas(const DisplaySettings* settings)
+void Display_ComputeSafeAreas()
 {
     SafeAreas& areas = g_safeAreas;
-    const float width = static_cast<float>(settings->width);
-    const float height = static_cast<float>(settings->height);
+    const float width = Layout_Width();
+    const float height = static_cast<float>(kLayoutHeight);
 
     areas.height85 = height * 0.85f;
     areas.width85 = width * (g_displaySettings.widensSafeArea ? 0.93f : 0.85f);
@@ -681,11 +837,14 @@ void LoadingScreen_util()
     dword_82E1B6C8 = 0;
     if (g_frameTileCount > 1)
     {
-        D3DDevice_Resolve(g_device, 0x14, nullptr, &g_depthTexture, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
+        // Port only: just the fog reads the depth's words, before anything else.
+        D3DDevice_Resolve(g_device, 0x14 | kResolveBriefWords, nullptr, &g_depthTexture, nullptr, 0, 0, nullptr, 1.0f,
+                          0, nullptr);
         LoadingScreen_util_helper(g_device, &g_screenTexture, &zero);
         SetDepthFunction(g_device, 3);
         D3DDevice_SetRenderTarget(g_device, 0, g_screenColourTarget);
         D3DDevice_SetDepthStencilSurface(g_device, g_screenDepthTarget);
+        D3DDevice_DiscardTargets(g_device, 0x31); // port only: the scene is drawn over all of them next
     }
     else
     {
@@ -874,7 +1033,7 @@ void Render_DrawFullscreenTexture(D3DTexture* texture)
     Render_DrawFullscreenTriangle(g_displaySettings.width, g_displaySettings.height, uvMin, uvMax, g_device);
 }
 
-// 0x822E8C10. Draws a quad over the screen rect x0, y0 to x1, y1 with UVs 0 to 1, v down from y1.
+// 0x822E8C10. Draws a quad over the rect x0, y0 to x1, y1 in layout units with UVs 0 to 1, v down from y1.
 void Game_util_822E8C10(float x0, float y0, float x1, float y1)
 {
     D3DDevice* device = g_device;
@@ -883,9 +1042,9 @@ void Game_util_822E8C10(float x0, float y0, float x1, float y1)
     device->halfPixelOffset |= 1;
     device->dirtyMiscStates |= 1ull << 35;
 
-    // Pixel positions map to clip space, through the identity and transposed into four constant registers.
-    const float w = static_cast<float>(static_cast<int64_t>(static_cast<int32_t>(g_displaySettings.width)));
-    const float h = static_cast<float>(static_cast<int64_t>(static_cast<int32_t>(g_displaySettings.height)));
+    // Positions map to clip space, through the identity and transposed into four constant registers.
+    const float w = Layout_Width();
+    const float h = static_cast<float>(kLayoutHeight);
     const float invH = 1.0f / -h;
     const float invW = 1.0f / w;
     const Matrix44 rows{{{invW * 2.0f, 0.0f, 0.0f, 0.0f},

@@ -11,9 +11,11 @@ cbuffer FloatConstants : register(b0)
 cbuffer DrawConstants : register(b1)
 {
     uint4 boolConstants[2];
-    uint4 textureComponents[8]; // by the fetch constant, or model.hlsl's reads: what a texture's components are
+    uint4 stacks[8]; // by the fetch constant, or model.hlsl's reads: how a stack of pictures is read
     float alphaReference;
     uint alphaTest; // a D3DCMPFUNC
+    uint shadowSoftness; // a render::ShadowSoftness
+    uint smoothsCutOuts; // only with an alpha test that values above the reference pass
 };
 
 struct PixelInput
@@ -58,5 +60,34 @@ float4 Tested(float4 colour)
 #endif
     return colour;
 }
+
+#ifdef ALPHA_TEST
+#ifdef __spirv__
+[[vk::constant_id(0)]] const uint kTargetSamples = 1; // from the pipeline, as Vulkan's shaders can't ask
+#else
+#define kTargetSamples GetRenderTargetSampleCount()
+#endif
+
+// The same, or with smoothsCutOuts a pixel at the edge keeps as many samples as the part of it that passes.
+float4 TestedSmoothly(float4 colour, out uint coverage)
+{
+    coverage = 0xFFFFFFFF;
+    const float change = max(fwidth(colour.w), 1e-4);
+    [branch]
+    if (smoothsCutOuts)
+    {
+        const float share = saturate((colour.w - alphaReference) / change + 0.5);
+        const uint count = uint(share * float(kTargetSamples) + 0.5);
+        if (count == 0)
+            discard;
+        coverage = (1u << count) - 1;
+    }
+    else
+    {
+        Tested(colour);
+    }
+    return colour;
+}
+#endif
 
 #endif

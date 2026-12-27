@@ -1098,7 +1098,7 @@ void Common_util_821F9DC8(GpuParticleBuffer* buffer, float time, uint32_t viewpo
     }
     else if (buffer->shadingMode == 2 || buffer->shadingMode == 3)
     {
-        PutConstant(device->pixelConstant4, Vec4{buffer->perturbationScale, buffer->perturbationScale, 0.0f, 0.0f}, device, kPixelConstants4To7);
+        PutConstant(device->pixelConstant4, Vec4{buffer->perturbationScale, buffer->perturbationScale, Layout_PixelsPerUnit(), 0.0f}, device, kPixelConstants4To7);
         PutConstant(device->pixelConstant5, LoadColor(ArgbToRgba(buffer->colour)), device, kPixelConstants4To7);
         D3DDevice_SetTexture(device, 1, Game_util_821FFF38(static_cast<int32_t>(viewport)), SamplerBit(1));
         SetFetchBits(device, 1, 10, 2);
@@ -1162,8 +1162,9 @@ void Common_util_821F9DC8(GpuParticleBuffer* buffer, float time, uint32_t viewpo
     SetFetchBits(device, 0, 10, 2);
     SetFetchBits(device, 0, 13, 2);
     D3DDevice_SetStreamSource(device, 0, buffer->vertexBuffer, 0, 0, 1);
-    Common_util_helper_822371C0(g_device, buffer->halfPointSize);
-    const float size = buffer->halfPointSize * 2.0f;
+    const float halfPixels = buffer->halfPointSize * Layout_PixelsPerUnit();
+    Common_util_helper_822371C0(g_device, halfPixels);
+    const float size = halfPixels * 2.0f;
     SetPointScale(device, size / static_cast<float>(width) + 1.0f, size / static_cast<float>(height) + 1.0f);
 
     const int32_t start =

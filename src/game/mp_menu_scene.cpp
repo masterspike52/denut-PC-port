@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <string>
 #include <utility>
@@ -1328,7 +1329,7 @@ void MultiPlayerMenu_c_UpdatePartyStatusText(UIManager_B4* menu)
     const float minutes = (now - start) * 0.016666668f;
     const float hours = minutes * 0.016666668f;
     const float days = hours * 0.016666668f;
-    const auto floorOf = [](float value) { return static_cast<float>(static_cast<int64_t>(value - 0.49999999)); };
+    const auto floorOf = [](float value) { return static_cast<float>(std::nearbyint(value - 0.49999999)); };
     const auto seconds = static_cast<int32_t>((minutes - floorOf(minutes)) * 60.0);
     const auto minuteCount = static_cast<int32_t>((hours - floorOf(hours)) * 60.0);
     auto hourCount = static_cast<uint32_t>(static_cast<int64_t>((days - floorOf(days)) * 60.0));

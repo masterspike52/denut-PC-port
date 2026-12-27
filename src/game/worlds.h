@@ -2398,24 +2398,6 @@ struct ParticleSpawnParams
 using WorldMessageCallback = void (*)(GameWorld* owner, void* message);
 void WorldHook1_callback_82513DB8(GameWorld* world, void* message); // 0x82513DB8, WorldHook1's messageCallback
 
-// An object in a world's 0x888 array.
-class WorldUpdatedObject
-{
-public:
-    virtual void vf0() = 0;
-    virtual void vf1() = 0;
-    virtual void vf2() = 0;
-    virtual void vf3(void* message) = 0;
-    virtual void vf4() = 0;
-    virtual void vf5(GameWorld* world, float frameTime) = 0;
-
-    uint8_t unk04[0x34];
-    int32_t skipsUpdate; // 0x38, skipped by World_Update while set
-    uint8_t unk3C[0xA70];
-    float stepTime;  // 0xAAC, set to timeScale times the world's frame time
-    float timeScale; // 0xAB0
-};
-
 // One of a world environment's two 448-byte settings records.
 struct WorldEnvironmentRecord
 {
@@ -2918,24 +2900,17 @@ struct EnclosedArea
     uint32_t surfaceKind; // 0x30, the first element's; the world's enclosedAreaSurfaces are keyed by it
 };
 
-// What a 0x117C entry's callbacks are handed, at least: the entity at 0x0C.
-struct EnclosedAreaBody
-{
-    uint8_t unk00[0xC];
-    struct Entity* entity; // 0x0C
-};
-
-// Gives the surface height, its rate, plane and velocity at the position for an entity in a group's area; the
+// Gives the surface height, its rate, plane and velocity at the position for the entity a Havok body belongs to; the
 // outputs are optional, though the Xbox writes some unchecked.
-using WorldGroupCallback = void (*)(void* unk, const EnclosedAreaBody* body, const Vec4* position,
+using WorldGroupCallback = void (*)(void* unk, void* body, const Vec4* position,
                                     float* height, float* rate, Vec4* plane, Vec4* velocity);
 
 // The group callbacks WorldHook1 adds for keys 0 to 2.
-void WorldHook1_callback(void* unk, const EnclosedAreaBody* body, const Vec4* position, float* height,
+void WorldHook1_callback(void* unk, void* body, const Vec4* position, float* height,
                          float* rate, Vec4* plane, Vec4* velocity); // 0x825110E8
-void WorldHook1_callback_82511238(void* unk, const EnclosedAreaBody* body, const Vec4* position,
+void WorldHook1_callback_82511238(void* unk, void* body, const Vec4* position,
                                   float* height, float* rate, Vec4* plane, Vec4* velocity); // 0x82511238
-void WorldHook1_callback_82511270(void* unk, const EnclosedAreaBody* body, const Vec4* position,
+void WorldHook1_callback_82511270(void* unk, void* body, const Vec4* position,
                                   float* height, float* rate, Vec4* plane, Vec4* velocity); // 0x82511270
 
 // An entry of a world's 0x117C array, 16 bytes on the Xbox.
@@ -3467,7 +3442,7 @@ struct GameWorld
     GameWorld* objectsWorld;     // 0x7F8, starts the block World_Update hands World_Update_helper_8221EFE8
     InlineArray objects; // 0x7FC, WorldObjectEntry entries
     InlineArray shownEntities[3][2]; // 0x810, three lists per player slot of ShownEntityEntry entries
-    InlineArray updatedObjects; // 0x888, WorldUpdatedObject pointers; World_Update empties it each frame
+    InlineArray updatedObjects; // 0x888, WorldEntityObject pointers; World_Update empties it each frame
     union
     {
         InlineArray actorArray; // 0x89C, the entries, 12 bytes each on the Xbox

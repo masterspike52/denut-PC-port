@@ -115,6 +115,13 @@ uint32_t FileManager_AddDatabase(AssetDatabase* database, IoCallback callback, v
     return 0;
 }
 
+bool FileManager_IsBusy(const FileManager* manager)
+{
+    // The I/O thread changes both meanwhile. One that comes in between the two shows in the second look at the size.
+    const size_t running = manager->active.size();
+    return running != manager->flushing || running != manager->active.size();
+}
+
 // 0x826CBE88
 uint32_t FileManager_ProcessPending(FileManager* manager)
 {
@@ -122,15 +129,24 @@ uint32_t FileManager_ProcessPending(FileManager* manager)
     for (auto it = manager->active.begin(); it != manager->active.end();)
     {
         FileRequest* request = *it;
-        ++count;
         const uint32_t status = request->Poll(manager);
         request->result->status.store(status, std::memory_order_release);
+        if (status == kIoPending && !request->isFlushing && request->OnlyFlushes())
+        {
+            request->isFlushing = true;
+            ++manager->flushing;
+        }
+        // Whoever flushes kicks the I/O thread at the end, which can see to its other jobs until then.
+        if (status != kIoPending || !request->isFlushing)
+            ++count;
         if (status == kIoPending || status == kIoIncomplete || request->result->state == 1)
         {
             ++it;
             continue;
         }
 
+        if (request->isFlushing) // before it's taken out, so that the others never look like fewer than they are
+            --manager->flushing;
         it = manager->active.erase(it);
         const uint32_t resultStatus = request->result->status;
         if (resultStatus && resultStatus != kErrorCancelled && manager->errorHook)
@@ -292,7 +308,7 @@ void FileManager_WaitUntilIdle()
         bool idle;
         {
             std::lock_guard guard(g_fileManager->lock);
-            idle = g_fileManager->active.empty();
+            idle = !FileManager_IsBusy(g_fileManager);
         }
         if (idle && g_fileManager->requests->IsEmpty())
         {

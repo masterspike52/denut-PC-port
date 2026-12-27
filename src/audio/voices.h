@@ -140,9 +140,25 @@ struct SourceFormat
     uint32_t rate;
 };
 
+// How much is there of data that's still being read, in ranges that are each read from their begin on.
+struct ArrivingData
+{
+    struct Range
+    {
+        uint32_t begin;
+        uint32_t end;
+        uint32_t at; // read up to here
+    };
+    const uint8_t* bytes = nullptr;
+    std::vector<Range> ranges;
+
+    uint32_t Ready(const uint8_t* from) const; // the bytes that can be used from there on
+};
+
 // Samples to play, which must stay in place until the packet is done. Positions count samples of one channel.
 struct SourcePacket
 {
+    const ArrivingData* arriving = nullptr; // of PCM that isn't all there yet; the voice is silent when it has to wait
     const void* data = nullptr;
     uint32_t size = 0;
     uint32_t samples = 0; // how many the data has; 0 for PCM means what size gives

@@ -1,9 +1,10 @@
 #include "effects_pixel.hlsli"
+#include "samples.hlsli"
 
 // Footprints, whose depth is made by going along the look into a texture with heights. The ground there gets shifted.
 
 static const uint kMostSteps = 32;
-static const float kGroundBit = 2.0; // of the stencil, on what footprints may be
+static const uint kGroundBit = 2; // of the stencil, on what footprints may be
 static const float3 kToLight = float3(2.0, 2.0, 1.0) / 3.0;
 
 static float3 eye = c[199].xyz;
@@ -23,6 +24,8 @@ Texture2D<float4> scene : register(t3);
 SamplerState sceneSampler_linear : register(s3);
 Texture2D<float4> stencil : register(t5);
 SamplerState stencilSampler_point : register(s5);
+Texture2DMS<float4> sampledScene : register(t3); // these for what's read before it's copied to the textures
+Texture2DMS<uint2> sampledStencil : register(t5);
 
 struct Quad
 {
@@ -83,27 +86,36 @@ float2 PlaceOnScreen(float3 position)
     return TextureCoordinates(onScreen) * viewportShare.xy + viewportShare.zw;
 }
 
-bool IsGround(float2 onScreen, float2 texelsAway)
+bool IsGround(float2 onScreen, float2 texelsAway, bool ofSamples)
 {
+    if (ofSamples)
+        return (StencilAt(sampledStencil, onScreen, texelsAway) & kGroundBit) != 0;
     const float2 place = onScreen + (texelsAway + 0.5) / SizeOf(stencil);
-    return HasBit(Arranged(stencil.Sample(stencilSampler_point, place), 5).z, kGroundBit);
+    return HasBit(Arranged(stencil.Sample(stencilSampler_point, place), 5).z, float(kGroundBit));
+}
+
+float3 SceneAt(float2 onScreen, bool ofSamples)
+{
+    if (ofSamples)
+        return SmoothAverageAt(sampledScene, onScreen).xyz;
+    return TexelAt(scene, sceneSampler_linear, 3, onScreen).xyz;
 }
 
 // The ground at the shifted place, or what's at the pixel itself where there's no ground, or both at its edges.
-float3 GroundBelow(float3 position, float3 shifted)
+float3 GroundBelow(float3 position, float3 shifted, bool ofSamples)
 {
     const float2 here = PlaceOnScreen(position);
     const float2 there = PlaceOnScreen(shifted);
-    const float3 own = TexelAt(scene, sceneSampler_linear, 3, here).xyz;
-    const float3 below = TexelAt(scene, sceneSampler_linear, 3, there).xyz;
-    const bool usesOwn = !IsGround(there, float2(0.0, -2.0));
-    const bool usesBelow = IsGround(there, float2(0.0, -1.0));
+    const float3 own = SceneAt(here, ofSamples);
+    const float3 below = SceneAt(there, ofSamples);
+    const bool usesOwn = !IsGround(there, float2(0.0, -2.0), ofSamples);
+    const bool usesBelow = IsGround(there, float2(0.0, -1.0), ofSamples);
 
     const float3 sum = (usesOwn ? own : 0.0) + (usesBelow ? below : 0.0);
     return usesOwn && usesBelow ? sum * 0.5 : sum;
 }
 
-float4 FootPrint(PixelInput input) : SV_Target0
+float4 Print(PixelInput input, bool ofSamples)
 {
     const float3 position = input.texcoord0.xyz;
     const float fade = input.texcoord0.w;
@@ -123,11 +135,21 @@ float4 FootPrint(PixelInput input) : SV_Target0
 
     const float2 below = PlaceBelow(place, step, steps);
     const float2 moved = (below - place) * quadSize;
-    const float3 ground = GroundBelow(position, position + quad.along * moved.x - quad.across * moved.y);
+    const float3 ground = GroundBelow(position, position + quad.along * moved.x - quad.across * moved.y, ofSamples);
 
     const float3 packed = Arranged(normals.Sample(normalsSampler_linear, below), 1).xyz;
     const float3 normal = mul(normalize(packed * 2.0 - 1.0), float3x3(quad.along, quad.across, quad.up));
     const float4 heightAndAlpha = Arranged(heights.Sample(heightsSampler_linear_t2, below), 2);
     const float light = saturate(saturate(0.25 + 0.75 * heightAndAlpha.x) + saturate(dot(normal, kToLight)));
     return Tested(float4(ground * lerp(1.0, light, fade), heightAndAlpha.z));
+}
+
+float4 FootPrint(PixelInput input) : SV_Target0
+{
+    return Print(input, false);
+}
+
+float4 FootPrintOfSamples(PixelInput input) : SV_Target0
+{
+    return Print(input, true);
 }

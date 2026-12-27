@@ -5,6 +5,7 @@
 
 #include "assets/loader.h"
 #include "assets/types/havok_record.h"
+#include "physics/built_mesh.h"
 
 namespace assets
 {
@@ -202,6 +203,12 @@ private:
             return false;
         Point(at + 0x08, Append(mesh.Indices().data(), indexBytes));
         Point(at + 0x10, Append(mesh.Vertices().data(), vertexBytes));
+        const std::vector<uint8_t> built = ::physics::BuildMesh(mesh.Indices(), mesh.Vertices());
+        if (!built.empty())
+        {
+            Point(at + 0x24, Append(built.data(), built.size()));
+            SetWord(at + 0x28, static_cast<uint32_t>(built.size()));
+        }
         return true;
     }
 
@@ -231,7 +238,7 @@ private:
 
 // The Xbox's record in PC byte order. Where it had Havok packfiles there are the JSON texts of what they held, which
 // physics::BuildObjects reads, with their own sizes.
-bool LoadHavok(const InstalledFile& file, LoadedAsset* out)
+bool BuildHavok(const InstalledFile& file, BuiltAsset* out)
 {
     Json document;
     if (!file.ReadJson(&document))
@@ -243,13 +250,9 @@ bool LoadHavok(const InstalledFile& file, LoadedAsset* out)
     if (!size || !data || !physics || !size->GetUnsigned(&bytes) || bytes > UINT32_MAX)
         return false;
 
-    RecordBlob blob;
-    Codec codec(*data, kHavokRecordBytes, &blob, file.Row().id);
+    Codec codec(*data, kHavokRecordBytes, &out->blob, file.Row().id);
     VisitHavok(codec, 0);
-    if (!codec.Ok() || !Filler(file, *physics, &blob).Run())
-        return false;
-    out->address = PlaceRecord(blob, kAlignment);
     out->size = static_cast<uint32_t>(bytes);
-    return out->address != nullptr;
+    return codec.Ok() && Filler(file, *physics, &out->blob).Run();
 }
 } // namespace assets

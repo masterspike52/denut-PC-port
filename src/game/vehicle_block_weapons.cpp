@@ -15,6 +15,7 @@
 #include "game/avatar_callouts.h"
 #include "game/avatar_projectile.h"
 #include "game/camera.h"
+#include "game/display.h"
 #include "game/effect_manager.h"
 #include "game/entity_math.h"
 #include "game/info_point_display.h"
@@ -1286,8 +1287,8 @@ int32_t vehicleBlockWeapon_InitClass_callback_helper_8255A700(const LevelDisplay
     if (centred)
     {
         Viewport_ApplyAspect();
-        const float scale = 1.0f / static_cast<float>(g_currentViewport.height);
-        out[0] = (out[0] - 640.0f) * scale;
+        const float scale = Layout_PixelsPerUnit() / static_cast<float>(g_currentViewport.height);
+        out[0] = (out[0] - Layout_Width() * 0.5f) * scale;
         out[1] = (320.0f - out[1]) * scale;
     }
     return 1;
@@ -1323,8 +1324,8 @@ void vehicleBlockWeapon_InitClass_callback_helper_823A8320(const float* point, f
     Viewport_ApplyAspect();
     const Camera* const camera = g_currentCamera;
     const float scale = 1.0f / camera->projectionScale;
-    const float x = point[0] - static_cast<float>(g_currentViewport.width) * 0.5f;
-    const float y = point[1] - static_cast<float>(g_currentViewport.height) * 0.5f;
+    const float x = point[0] * Layout_PixelsPerUnit() - static_cast<float>(g_currentViewport.width) * 0.5f;
+    const float y = point[1] * Layout_PixelsPerUnit() - static_cast<float>(g_currentViewport.height) * 0.5f;
     *out = TransformPoint(Vec4{x * (-1.0f / camera->viewportAspect) * -depth * scale, y * -depth * scale, -depth, 0.0f},
                           g_inverseViewMatrix);
 }

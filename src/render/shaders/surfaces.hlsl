@@ -4,8 +4,10 @@ cbuffer PassConstants : register(b0)
     float4 colour; // Show has the picture's left, its top, and one over its width and height here
     int4 offset;   // from the target's pixels to the source's; z is set for floating point depth
     float fullDepth;
-    int frameRate; // for Show, which leaves it out when it's negative
-    int dotSize;   // of the frame rate's digits, in pixels
+    int dotSize; // the rest is for the text that Show puts over the picture: the size of its dots in pixels
+    int lines;   // 0 for no text
+    int columns;
+    uint4 text[8]; // 4 lines of 16 letters, two to a number with the first in the lower half
 };
 
 Texture2D<float4> source : register(t0);
@@ -69,27 +71,21 @@ float4 PackFirstDepth(float4 position : SV_Position) : SV_Target0
     return Packed(sampledSource.Load(place, 0).x, sampledStencilSource.Load(place, 0).y);
 }
 
-// The digits, F, P, S and a space, 3 dots wide and 5 high, from the top left in the highest of 15 bits.
-static const uint kGlyphs[14] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF,
-                                 0x7249, 0x7BEF, 0x7BCF, 0x79A4, 0x7BE4, 0x388E, 0x0000};
-
-// Puts "60 FPS" in the picture's top left corner, on a darker box.
-float3 WithFrameRate(float3 shown, uint2 pixel)
+// Puts the text in the picture's top left corner, on a darker box. A letter has 3 dots across and 5 down, from the top
+// left in the highest of 15 bits, and its place 4 across and 7 down.
+float3 WithText(float3 shown, uint2 pixel)
 {
-    const uint rate = uint(max(frameRate, 0));
-    const int digits = rate > 999 ? 4 : rate > 99 ? 3 : rate > 9 ? 2 : 1;
     const int2 spot = int2(pixel / uint(max(dotSize, 1))) - 3;
     float3 result = shown;
-    if (frameRate >= 0 && spot.x >= -1 && spot.y >= -1 && spot.x < digits * 4 + 16 && spot.y < 6)
+    if (lines > 0 && all(spot >= -1) && spot.x < columns * 4 && spot.y < lines * 7 - 1)
     {
-        const int column = spot.x & 3;
-        const int letter = spot.x >> 2;
-        const int after = digits - 1 - letter;
-        const uint unit = after == 3 ? 1000 : after == 2 ? 100 : after == 1 ? 10 : 1;
-        const uint glyph = letter < digits ? (rate / unit) % 10 : letter == digits ? 13 : uint(9 + letter - digits);
-        const uint bits = kGlyphs[min(glyph, 13u)] >> uint(max(14 - spot.y * 3 - column, 0));
-        const bool isInside = spot.x >= 0 && spot.y >= 0 && spot.y < 5 && column < 3;
-        result = isInside && (bits & 1) != 0 ? float3(1.0, 0.9, 0.2) : shown * 0.3;
+        const uint2 inside = uint2(max(spot, 0));
+        const uint2 letter = inside / uint2(4, 7);
+        const uint2 at = inside - letter * uint2(4, 7);
+        const uint number = min(letter.y * 16 + letter.x, 63u);
+        const uint dots = text[number >> 3][(number >> 1) & 3] >> ((number & 1) * 16);
+        const bool isLit = all(spot >= 0) && at.x < 3 && at.y < 5 && ((dots >> (14 - min(at.y * 3 + at.x, 14u))) & 1) != 0;
+        result = isLit ? float3(1.0, 0.9, 0.2) : shown * 0.3;
     }
     return result;
 }
@@ -101,5 +97,5 @@ float4 Show(float4 position : SV_Position) : SV_Target0
     const uint3 entries = uint3(saturate(shown) * 255.0 + 0.5);
     const float3 corrected = float3(ramp.Load(int3(entries.x, 0, 0)).x, ramp.Load(int3(entries.y, 0, 0)).y,
                                     ramp.Load(int3(entries.z, 0, 0)).z);
-    return float4(WithFrameRate(corrected, uint2(place)), 1.0);
+    return float4(WithText(corrected, uint2(place)), 1.0);
 }

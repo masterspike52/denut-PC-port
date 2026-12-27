@@ -17,7 +17,7 @@ static float3 volumeCorner = c[195].xyz;
 static float3 volumeScale = c[196].xyz;
 static float3 eye = c[197].xyz;
 
-Texture2DArray<float4> wind : register(t0);
+Texture3D<float4> wind : register(t0);
 SamplerState windSampler_linear_volumelinear : register(s0);
 Texture1D<float4> noise : register(t1);
 SamplerState noiseSampler_linear : register(s1);
@@ -36,15 +36,16 @@ struct SpriteInput
 float3 WindAt(float3 position)
 {
     const float3 place = (position - volumeCorner) * volumeScale;
-    const float3 value = SampleStackLevel(wind, windSampler_linear_volumelinear, place.xzy, 0.0, 0).xzy;
+    const float3 value = Arranged(wind.SampleLevel(windSampler_linear_volumelinear, place.xzy, 0.0), 0).xzy;
     return (value * 2.0 - 1.0) * windStrength;
 }
 
+// Its length stays 1, as the halves it's kept in would otherwise change the size of what turns a little each step.
 float4 Turned(float4 turn, float4 spin)
 {
     float s, co;
     sincos(0.5 * timeStep * spin.w, s, co);
-    return Product(turn, float4(spin.xyz * s, co));
+    return normalize(Product(turn, float4(spin.xyz * s, co)));
 }
 
 VertexOutput WindMemExport(SpriteInput input)

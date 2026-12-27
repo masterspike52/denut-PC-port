@@ -685,9 +685,9 @@ void UsesStr_setting_automatic(Object* object, void* message)
         const VehicleWheelCollideWheel& collide = CollideWheel(self);
         if (!collide.entity || collide.shapeKey == kNoShape)
             break;
-        for (auto* contact = static_cast<const VehicleSpringContact*>(range->begin); contact < range->end; ++contact)
+        for (auto* part = static_cast<const BrokenOffPart*>(range->begin); part < range->end; ++part)
         {
-            if (contact->entity == collide.entity && contact->shapeKey == collide.shapeKey)
+            if (part->body == collide.entity && static_cast<uint32_t>(part->shapeKey) == collide.shapeKey)
             {
                 WheelInfo(self).contactBody = nullptr;
                 WheelInfo(self).contactShapeKey = kNoShape;

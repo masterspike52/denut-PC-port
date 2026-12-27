@@ -450,8 +450,9 @@ void DrawToTexture(XuiElementData* element, XuiRenderData* data)
     const Matrix44 whole = element->worldMatrix;
     Matrix44 view;
     ComObject_CallVf24(dc, &view);
-    const Matrix44 inverse = Matrix_Inverse(whole);
-    ComObject_CallVf23(dc, &inverse);
+    const float scale = Layout_PixelsPerUnit();
+    const Matrix44 toTexture = Matrix44_Multiply(Matrix_Inverse(whole), Matrix44_Scaling(scale, scale, 1.0f));
+    ComObject_CallVf23(dc, &toTexture);
     XuiRenderSavedState saved;
     BeginDrawing(element, data, &saved);
     RenderChildren(element, data, kXmRender);

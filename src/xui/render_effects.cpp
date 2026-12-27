@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "xui/render.h"
 #include "xui/render_dc.h"
 
@@ -8,9 +10,9 @@ struct XuiEffectRenderData // 36 bytes on the Xbox
     D3DSurface* target;
     D3DTexture* texture; // 0x04
     void* brush;         // 0x08, of the texture
-    int32_t madeWidth;   // 0x0C, of the target and the texture
+    int32_t madeWidth;   // 0x0C, of the target and the texture, in pixels
     int32_t madeHeight;  // 0x10
-    int32_t width;       // 0x14, the element's
+    int32_t width;       // 0x14, the element's, in its own units
     int32_t height;      // 0x18
     D3DSurface* oldTarget; // 0x1C, while it's drawn into
     D3DSurface* oldDepth;  // 0x20
@@ -53,14 +55,16 @@ int32_t XuiElement_shared_82A58088(void* dc, XuiEffectRenderData* data, int32_t 
 {
     data->width = width;
     data->height = height;
-    if (data->madeWidth >= width && data->madeHeight >= height)
+    const auto pixelWidth = static_cast<int32_t>(std::ceil(static_cast<float>(width) * Layout_PixelsPerUnit()));
+    const auto pixelHeight = static_cast<int32_t>(std::ceil(static_cast<float>(height) * Layout_PixelsPerUnit()));
+    if (data->madeWidth >= pixelWidth && data->madeHeight >= pixelHeight)
         return 0;
     FreeTarget(data);
     int32_t result = kXuiErrorArgument;
     if (dc && width > 0 && height > 0)
     {
-        data->madeWidth = (width + 31) & ~31;
-        data->madeHeight = (height + 31) & ~31;
+        data->madeWidth = (pixelWidth + 31) & ~31;
+        data->madeHeight = (pixelHeight + 31) & ~31;
         const auto madeWidth = static_cast<uint32_t>(data->madeWidth);
         const auto madeHeight = static_cast<uint32_t>(data->madeHeight);
         const D3DSurfaceParameters parameters{0, 0xFFFFFFFF, 0};
@@ -136,8 +140,8 @@ int32_t XuiElement_Render_helper_82A584A8(void* dc, XuiEffectRenderData* data)
     const float centre = Common_util_82A53530(dc);
     const auto width = static_cast<float>(data->width);
     const auto height = static_cast<float>(data->height);
-    const float u = width / static_cast<float>(data->madeWidth);
-    const float v = height / static_cast<float>(data->madeHeight);
+    const float u = width * Layout_PixelsPerUnit() / static_cast<float>(data->madeWidth);
+    const float v = height * Layout_PixelsPerUnit() / static_cast<float>(data->madeHeight);
     const XuiTexturedVertex vertices[4] = {{-centre, height - centre, 0.0f, v},
                                            {-centre, -centre, 0.0f, 0.0f},
                                            {width - centre, height - centre, u, v},

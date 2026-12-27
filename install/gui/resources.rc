@@ -1,0 +1,7 @@
+#include "install/gui/resources.h"
+
+kBackgroundPicture RCDATA "install/gui/pictures/background.png"
+kLogoPicture RCDATA "install/gui/pictures/logo.png"
+kTopGearPicture RCDATA "install/gui/pictures/gear_top.png"
+kMiddleGearPicture RCDATA "install/gui/pictures/gear_middle.png"
+kCornerGearPicture RCDATA "install/gui/pictures/gear_corner.png"

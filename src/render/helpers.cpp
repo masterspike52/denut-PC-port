@@ -1,5 +1,6 @@
 #include "render/helpers.h"
 
+#include "platform/platform.h"
 #include "render/spin.h"
 
 namespace render
@@ -50,6 +51,7 @@ void Helpers::Run(uint32_t parts, const Work& work)
 
 void Helpers::Help(uint32_t worker)
 {
+    platform::SetCurrentThreadPriority(platform::kGamePriority);
     uint64_t seen = 0;
     for (;;)
     {

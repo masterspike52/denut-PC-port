@@ -3,8 +3,11 @@
 #include <algorithm>
 #include <compare>
 #include <cstdint>
-#include <intrin.h>
 #include <vector>
+
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
 
 // Exact integer geometry. Polygons are convex and clockwise, so what is inside lies right of every edge.
 
@@ -58,6 +61,7 @@ int32_t Length(Point v);
 // a * b against c * d, over 128 bits: below 0, 0 or above 0.
 inline int32_t CompareProducts(int64_t a, int64_t b, int64_t c, int64_t d)
 {
+#ifdef _MSC_VER
     int64_t high1;
     int64_t high2;
     const auto low1 = static_cast<uint64_t>(_mul128(a, b, &high1));
@@ -65,6 +69,11 @@ inline int32_t CompareProducts(int64_t a, int64_t b, int64_t c, int64_t d)
     if (high1 != high2)
         return high1 < high2 ? -1 : 1;
     return low1 < low2 ? -1 : low1 > low2 ? 1 : 0;
+#else
+    const __int128 first = static_cast<__int128>(a) * b;
+    const __int128 second = static_cast<__int128>(c) * d;
+    return first < second ? -1 : first > second ? 1 : 0;
+#endif
 }
 
 // A place along a segment as a fraction; the denominator is above 0.

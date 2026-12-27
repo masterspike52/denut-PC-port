@@ -12,6 +12,8 @@ pixel screen_fog_pixel.hlsl Fog 42b01d74
 pixel screen_fog_pixel.hlsl AnimatedFog 42cb8fc4
 pixel screen_fog_pixel.hlsl FogDesaturated 42691a86
 pixel screen_fog_pixel.hlsl FogDesaturatedUnmarked 428c0145
+pixel screen_fog_pixel.hlsl FogDesaturatedOfSamples -
+pixel screen_fog_pixel.hlsl FogDesaturatedUnmarkedOfSamples -
 pixel screen_fog_pixel.hlsl FogInWater 42599865
 pixel screen_fog_pixel.hlsl FogAtWaterSurface 42942323
 pixel screen_occlusion_pixel.hlsl ViewDepths 429f1f67

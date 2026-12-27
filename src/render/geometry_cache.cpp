@@ -12,7 +12,7 @@ namespace render
 namespace
 {
 constexpr uint64_t kSweepFrames = 60;
-constexpr uint64_t kUnusedFrames = 600;
+constexpr uint64_t kUnusedFrames = 18000; // most go before, with the memory they're copies of
 constexpr uint32_t kWord = 4;
 constexpr uint32_t kCompareBytes = 256;
 constexpr size_t kMostReads = 3;
@@ -145,7 +145,12 @@ BufferId GeometryCache::StaticBufferOf(const Memory& memory)
                 m_backend.WriteBuffer(buffer, 0, memory.data, memory.size);
         });
     if (buffer != BufferId::None)
-        m_buffers.Add(memory.revision, {buffer, m_frame});
+    {
+        const uint32_t address = IsInLowHeap(memory.data) ? AddressOf(memory.data) : 0;
+        m_buffers.Add(memory.revision, {buffer, m_frame, address});
+        if (address)
+            m_places.emplace(address, memory.revision);
+    }
     return buffer;
 }
 
@@ -482,6 +487,13 @@ void GeometryCache::Forget(uint32_t address, uint32_t size)
         Drop(found->second);
         found = m_exports.erase(found);
     }
+    auto place = m_places.lower_bound(address);
+    while (place != m_places.end() && place->first - address < size)
+    {
+        if (StaticBuffer* const buffer = m_buffers.Find(place->second))
+            buffer->isFreed = true;
+        place = m_places.erase(place);
+    }
 }
 
 void GeometryCache::EndSharing()
@@ -501,9 +513,18 @@ void GeometryCache::EndFrame(bool ages)
     m_buffers.All().EraseIf(
         [&](const auto& entry)
         {
-            if (m_frame - entry.second.frame < kUnusedFrames)
+            const StaticBuffer& buffer = entry.second;
+            if (!buffer.isFreed && m_frame - buffer.frame < kUnusedFrames)
                 return false;
-            m_backend.DestroyBuffer(entry.second.buffer);
+            if (!buffer.isFreed)
+            {
+                const auto [from, to] = m_places.equal_range(buffer.address);
+                const auto place =
+                    std::find_if(from, to, [&](const auto& other) { return other.second == entry.first; });
+                if (place != to)
+                    m_places.erase(place);
+            }
+            m_backend.DestroyBuffer(buffer.buffer);
             ++m_drops;
             return true;
         });

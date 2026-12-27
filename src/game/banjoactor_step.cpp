@@ -756,7 +756,7 @@ void banjoactor_util(Entity* entity, GameWorld* world)
     constexpr uint32_t kHotWater = 1; // LevelWaterHit::waterKind
     constexpr uint8_t kHotSurface = 12;
     constexpr float kFarOver = 1000.0f;
-    constexpr float kFacesUp = 0.89999998f;
+    constexpr float kFacesDown = 0.89999998f;
     EntityAC8* const body = entity->body;
     CastHit& water = body->contacts[2];
     water.isHit = 0;
@@ -807,7 +807,7 @@ void banjoactor_util(Entity* entity, GameWorld* world)
         {
             if (it->entity != entity)
                 continue;
-            if (box->facing.y > kFacesUp)
+            if (-box->facing.y > kFacesDown)
                 point.y = box->position.y;
             break;
         }

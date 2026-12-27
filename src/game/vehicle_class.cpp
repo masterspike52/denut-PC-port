@@ -485,6 +485,7 @@ int32_t UsesStr_weldarsbreath_825DBA20(Object* object, const ObjCreateParams* cr
     vehicle->buoyancyListener = nullptr;
     vehicle->isBodyKeyframed = 0;
     vehicle->wasBodyKeyframed = 0;
+    vehicle->keyframedTimeLeft = 0.0f;
     vehicle->unk157C = 0;
     InlineArray_Init(&vehicle->attachedList, sizeof(Entity*), 0, 0);
     InlineArray_Init(&vehicle->connectedVehicles, sizeof(Entity*), 0, 0);
@@ -717,8 +718,8 @@ void Vehicle_GetClass_callback(Object* object, void* message)
         {
             const auto* const range = static_cast<const WorldMessageRange*>(message);
             vehicle->vehicleParts.springs->ClearMatchingContacts(
-                static_cast<const VehicleSpringContact*>(range->begin),
-                static_cast<const VehicleSpringContact*>(range->end));
+                static_cast<const BrokenOffPart*>(range->begin),
+                static_cast<const BrokenOffPart*>(range->end));
         }
         break;
     case kObjMsgAvatarFindCollisionId:

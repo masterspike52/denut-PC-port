@@ -2,18 +2,14 @@
 
 #include <algorithm>
 #include <charconv>
-#include <cstring>
 #include <fstream>
 
 #include "assets/record_types.h"
-#include "platform/low_heap.h"
 
 namespace assets
 {
 namespace
 {
-constexpr size_t kRecordAlignment = 16;
-
 bool ReadWhole(const std::filesystem::path& path, std::vector<uint8_t>* out)
 {
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
@@ -25,28 +21,24 @@ bool ReadWhole(const std::filesystem::path& path, std::vector<uint8_t>* out)
     return stream.good() || out->empty();
 }
 
-bool LoadRecord(const InstalledFile& file, LoadedAsset* out)
+bool BuildRecord(const InstalledFile& file, BuiltAsset* out)
 {
-    RecordBlob blob;
-    if (!ReadRecord(file, &blob, &out->size))
-        return false;
-    out->address = PlaceRecord(blob, kRecordAlignment);
-    return out->address != nullptr;
+    return ReadRecord(file, &out->blob, &out->size);
 }
 
 constexpr Loader kLoaders[] = {
-    {"bundle", LoadBundle},
-    {"ddstexture", LoadDdsTexture},
-    {"font", LoadFont},
-    {"havok", LoadHavok},
-    {"loctext", LoadLocText},
-    {"model", LoadModel},
-    {"pixelshader", LoadShader},
-    {"streambundle", LoadStreamBundle},
-    {"texture", LoadTexture},
-    {"vertexshader", LoadShader},
+    {"bundle", BuildBundle},
+    {"ddstexture", BuildDdsTexture},
+    {"font", BuildFont},
+    {"havok", BuildHavok},
+    {"loctext", BuildLocText},
+    {"model", BuildModel},
+    {"pixelshader", BuildShader},
+    {"streambundle", BuildStreamBundle},
+    {"texture", BuildTexture},
+    {"vertexshader", BuildShader},
 };
-constexpr Loader kRecordLoader = {"", LoadRecord};
+constexpr Loader kRecordLoader = {"", BuildRecord};
 } // namespace
 
 bool InstalledFile::Read(std::vector<uint8_t>* out) const
@@ -90,22 +82,6 @@ bool ReadRecord(const InstalledFile& file, RecordBlob* blob, uint32_t* size)
     FindRecordType(file.Row().type)->visit(codec, 0);
     *size = codec.Size();
     return codec.Ok();
-}
-
-void* PlaceRecord(const RecordBlob& blob, size_t alignment)
-{
-    auto* const block = static_cast<uint8_t*>(platform::low_heap::Alloc(std::max<size_t>(blob.bytes.size(), 1), alignment));
-    if (!block)
-        return nullptr;
-    std::memcpy(block, blob.bytes.data(), blob.bytes.size());
-    for (const uint32_t slot : blob.pointers)
-    {
-        uint32_t value;
-        std::memcpy(&value, block + slot, sizeof(value));
-        value += static_cast<uint32_t>(reinterpret_cast<uintptr_t>(block));
-        std::memcpy(block + slot, &value, sizeof(value));
-    }
-    return block;
 }
 
 bool ReadAid(const Json& value, uint32_t* out)

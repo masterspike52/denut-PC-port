@@ -101,7 +101,8 @@ public:
     uint8_t* outlineMemory;          // 0x134, the physical memory outlineTexture and blocksOutlineTexture share
     D3DTexture outlineTexture;       // 0x138, the outline at 352x352
     D3DTexture blocksOutlineTexture; // 0x16C, and at 512x512, for outlinedBlocks's
-    D3DTexture* silhouetteTexture;   // 0x1A0, the silhouette, 512x512
+    D3DTexture* silhouetteTexture;   // 0x1A0, the silhouette, 512x512 on the Xbox, here larger with the picture
+    D3DTexture* blocksSilhouetteTexture; // outlinedBlocks's, still 512x512; the Xbox uses silhouetteTexture for both
     D3DVertexBuffer* boneBuffers[2]; // 0x1A4, per viewport slot, for models drawn through one bone
     uint32_t boneBufferSize;   // 0x1B0, their size
     void* radialTexture;       // 0x1B4, "selectradial"
@@ -116,19 +117,19 @@ public:
     int32_t shownFits;         // 0x1F0, set, it's shown blue, else red
     D3DSurface* shownTarget;   // 0x1F4, the 288x288 target it's drawn into
     D3DSurface* shownDepth;    // 0x1F8, and its depth
-    Values slotValues[2];      // 0x200, per viewport slot
+    Values slotValues[2]{};    // 0x200, per viewport slot
 };
 
-// vf2 for outlinedBlocks's: a silhouette and an outline per colour, combined into silhouetteTexture and
-// blocksOutlineTexture.
+// vf2 for outlinedBlocks's: a silhouette and an outline per colour, combined into blocksSilhouetteTexture
+// and blocksOutlineTexture.
 void SelectEffect_vf2_helper(SelectEffect* effect, const RenderFrameMessage* message, int32_t slot); // 0x8249C350
 // Makes the silhouette's outline in dest, 512 or 352 square, the latter from four box blurs in the large buffer at the
 // offset; with tint it's coloured.
 void SelectEffect_shared(D3DDevice* device, D3DTexture* source, D3DTexture* dest, uint32_t offset, bool big,
                           bool tint, bool narrow, const Vec4& colour); // 0x8249CDA0
-// Turns the depth drawn into the source to a silhouette in dest.
-void SelectEffect_shared_8249D3C8(D3DDevice* device, D3DTexture* source, D3DTexture* dest); // 0x8249D3C8
-// Adds another silhouette to silhouetteTexture and its outline to the effect's.
+// Turns the depth drawn into the source to a silhouette in dest, of the same size; a soft one has smooth edges.
+void SelectEffect_shared_8249D3C8(D3DDevice* device, D3DTexture* source, D3DTexture* dest, bool isSoft); // 0x8249D3C8
+// Adds another silhouette and its outline to the effect's, the blocks' ones when big.
 void SelectEffect_shared_8249D658(SelectEffect* effect, D3DDevice* device, D3DTexture* source, D3DTexture* outline,
                                    bool big, const Vec4& colour); // 0x8249D658
 // Draws shownVehicle's models tinted into a texture, then that over the frame.

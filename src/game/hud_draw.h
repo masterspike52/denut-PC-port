@@ -25,11 +25,12 @@ void AssetStreamerHook_helper_82512C88(GameWorld* world, HudIndicators* indicato
 
 // The viewport's badges that are on screen: a health gauge when sized, else the health bar texture.
 void AssetStreamerHook_helper_822677A8(ObjectHealthBadges* badges, int32_t viewport, float time); // 0x822677A8
-// A health bar centred on the point: the texture's frame 0 down to the health, frame 1 under it.
+// A health bar centred on the point, in layout units: the texture's frame 0 down to the health, frame 1 under it.
 void AssetStreamerHook_util_82556A50(float x, float y, float scale, int32_t alpha, float health,
                                      const TextureRecord* texture); // 0x82556A50
 
-// The badge's round gauge in a size by size viewport: under, the liquid at the health, over, and a pulse of over.
+// The badge's round gauge in a size by size viewport, in layout units: under, the liquid at the health, over, and a
+// pulse of over.
 void BanjoHealthIndicator_util_825570B8(int32_t x, int32_t y, int32_t size, uint8_t alpha, float health,
                                         const TextureRecord* under, const TextureRecord* over,
                                         const TextureRecord* liquid, const TextureRecord* liquid2,
@@ -53,7 +54,7 @@ struct StatusDial;
 void StatusDial_UpdateNeedle_helper_82200770(const StatusDial* dial, ColorVertex** vertices, int32_t* triangles,
                                              uint32_t color, float from, float to); // 0x82200770
 
-// The texture scaled about (x, y), in a viewport of its own; the full screen viewport goes back after.
+// The texture scaled about (x, y) of the layout, in a viewport of its own; the full screen viewport goes back after.
 void Render_DrawTextureScaledAt(float x, float y, float scale, const TextureRecord* texture); // 0x822EC770
 // Binds the texture to the sampler, the frame of a kind 4 one.
 void Game_util_82266CC0(const TextureRecord* texture, uint32_t sampler, uint32_t frame); // 0x82266CC0

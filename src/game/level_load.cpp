@@ -214,7 +214,7 @@ void Level_Create(AssetId* id, WorldSlot* slot)
         Display_CreateRenderTargets(&g_displaySettings);
         if (g_app)
             GameApp_Start(g_app);
-        Display_ComputeSafeAreas(&g_displaySettings);
+        Display_ComputeSafeAreas();
         g_displayModePending = 0;
         CameraSystem_Init();
     }

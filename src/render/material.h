@@ -230,6 +230,7 @@ uint64_t HashOf(const MaterialStructure& structure);
 // models, the bytecode.
 constexpr uint32_t kMaterialShadersMagic = 0x3254414D; // "MAT2"
 constexpr uint16_t kMaterialShadersResource = 999;     // before those of cmake/shaders.cmake
+constexpr uint16_t kMaterialVulkanShadersResource = 998;
 
 struct MaterialShadersHeader
 {

@@ -13,12 +13,31 @@ struct RenderCommandBuffer;
 // Most only leave a job for the draw thread, but those that return something wait for it.
 namespace render
 {
-// Opens the window and picks Direct3D 12 or 11. The process ends with a message when neither works.
+struct Program;
+
+void SetWantedWindowSize(uint32_t width, uint32_t height); // of the inside of the window that Start opens
+
+enum class BackendKind : uint32_t // as the graphics options keep it
+{
+    D3D12,
+    Vulkan,
+};
+void SetWantedBackend(BackendKind kind); // for Start, which takes the other when this one doesn't work
+BackendKind StartedBackend(); // or the wanted one while there's none yet
+bool HasBackendFailed(BackendKind kind);
+
+// Reads what the wanted backend needs of the exe, code and shaders, so that nothing waits for the disk over and over.
+void ReadAhead();
+// Opens the window and starts the backend. The process ends with a message when neither works.
 void Start();
 
-// These three and DrawParts do their work at once, so they're for the draw thread's jobs only.
+// These and DrawParts do their work at once, so they're for the draw thread's jobs only.
 void Clear(const ClearCommand& command);
 void Resolve(const ResolveCommand& command);
+void Occlude(const ScenePassCommand& command);
+void BeginReflections(const TargetStates& targets); // the draws from here up to Reflect are what can mirror the scene
+void Reflect(const ScenePassCommand& command);
+void SmoothEdges(const SmoothEdgesCommand& command);
 void Draw(const DrawCommand& command, const RunState& run);
 
 // A draw whose pipeline other threads are still making is left out instead of waited for.
@@ -50,6 +69,19 @@ bool ShowsPicturesBetween(); // whether the GPU's side does that at all
 // Shows the texture for that many sixtieths of a second at least, or for as long as it takes with 0. Returns once the
 // swap before this one is done.
 void Swap(const D3DTexture& frontBuffer, uint32_t interval);
+
+// Has the texture shown at that time by platform::QueryCounter, for that many of the display's blanks, whatever is drawn
+// or waited for until then. There can be PicturesAhead of these; each shows in order, and before what Swap gets later.
+uint32_t PicturesAhead(); // 0 when the GPU's side can't
+void SwapAhead(const D3DTexture& frontBuffer, uint32_t blanks, int64_t showAt);
+void SkipPicturesAfter(int64_t time); // leaves out those of them that would be shown later, until the next SwapAhead
+
+// A material's own shader will be drawn with soon, so it's made before those nothing asked for. Any thread can call it.
+void HurryPixelShader(const Program& program);
+void PrepareBuffer(const D3DVertexBuffer& buffer); // these two give the GPU its copy ahead of the first draw
+void PrepareBuffer(const D3DIndexBuffer& buffer);
+void DropContents(const void* memory, uint32_t size); // what the GPU drew there isn't needed any more
+void SetLoads(bool loads); // whether a loading screen shows, while which making shaders can have all the processors
 
 // The Klungo games move by the frame, so they ask for this each frame; the next ones are shown at 30 a second.
 void HoldFrameRate();

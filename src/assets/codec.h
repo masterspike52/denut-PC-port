@@ -27,11 +27,30 @@ public:
     virtual bool Pointer(uint32_t region, uint32_t offset, Target* out) const = 0;
 };
 
+// A shader reference of a record, whose program is only looked up once the record is placed.
+struct ShaderSlot
+{
+    enum class Found : uint32_t
+    {
+        ByName,
+        ByMaterial, // the render::MaterialData after the reference
+        ByVertexAsset,
+        ByPixelAsset,
+    };
+
+    uint32_t at = 0; // where its render::ShaderReference is
+    Found found = Found::ByName;
+    uint32_t asset = 0;
+    std::string name;
+};
+
 // A record built from its JSON. The words at the pointer offsets hold offsets into bytes until it has an address.
 struct RecordBlob
 {
     std::vector<uint8_t> bytes;
     std::vector<uint32_t> pointers;
+    std::vector<uint32_t> revisions; // the words that get a number of their own each time it's placed
+    std::vector<ShaderSlot> shaders;
 };
 
 // Visits an asset's fields once per direction: the installer reads the Xbox's bytes into JSON, and the game writes

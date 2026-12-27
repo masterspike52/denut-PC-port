@@ -213,7 +213,7 @@ void MakeTextureHeader(uint32_t type, uint32_t width, uint32_t height, uint32_t 
     texture->levels = static_cast<uint8_t>(levels);
     const uint32_t components = TextureComponents(format);
     for (uint32_t i = 0; i < kComponents; ++i)
-        texture->components[i] = static_cast<uint8_t>((components >> (3 * i)) & 7);
+        texture->components[i] = static_cast<uint8_t>(UnpackComponent(components, i));
     texture->size = size;
     texture->mipSize = sizeOfMips;
     texture->d3dFormat = format;

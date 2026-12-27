@@ -8,16 +8,10 @@
 #include <span>
 #include <string>
 
-// The little of a graphics API that the renderer needs, with a Direct3D 11 and a Direct3D 12 version. Calls come from
-// one thread at a time and take effect in order. Numbers for formats and states are the ones both Direct3Ds share.
+// The little of a graphics API that the renderer needs, with a Direct3D 12 and a Vulkan version. Calls come from one
+// thread at a time and take effect in order. Numbers for formats and states are Direct3D's.
 namespace render
 {
-enum class BackendKind
-{
-    D3D11,
-    D3D12,
-};
-
 using Format = uint32_t; // a DXGI_FORMAT
 constexpr Format kDepthFormat = 20; // D32_FLOAT_S8X24_UINT, the only depth format; shaders read its depth as red
 
@@ -78,8 +72,10 @@ struct TextureDesc
     uint32_t height;
     uint32_t depth;   // a volume's depth or an array's slices; 6 for a cube, else 1
     uint32_t levels;
-    uint32_t samples; // 1, 2 or 4; more than 1 only for flat targets
+    uint32_t samples; // 1, 2, 4 or 8; more than 1 only for flat targets
     bool target;      // drawn to: as depth and stencil with kDepthFormat, else as colour
+
+    bool operator==(const TextureDesc&) const = default;
 };
 
 // How a shader declares a texture; the texture's kind must fit it.
@@ -102,6 +98,14 @@ enum class Stage : uint8_t
     Pixel,
 };
 constexpr uint32_t kStageCount = 3;
+
+// What a backend's shaders are compiled to.
+enum class ShaderCode : uint8_t
+{
+    Dxbc, // Shader Model 5 bytecode
+    Spirv,
+};
+constexpr uint32_t kShaderCodeCount = 2;
 
 constexpr uint32_t kMaxTargets = 4;
 constexpr uint32_t kMaxVertexBuffers = 16;
@@ -128,6 +132,7 @@ struct TextureBinding
     uint8_t slot;
     uint8_t firstLevel; // the most detailed one the shader sees
     TextureId texture;  // None reads as zeros
+    uint32_t components = 0; // PackComponents' value, what the shader gets as its red to alpha, or 0 for them as they are
 };
 
 struct SamplerState
@@ -252,6 +257,7 @@ struct ModelDesc
     BufferSlice indices;  // of triangles
     uint32_t indexSize;
     ShaderId pixel[2]; // without and with the alpha test, or None when it draws no colours
+    bool hasGeneral;   // the pixel shader its draws come with draws the same, for until the pipeline with its own is made
     std::span<const std::byte> vertexConstants; // b2, as the pixel shader's, which are empty when draws bring their own
     std::span<const std::byte> pixelConstants;
     std::span<const TextureBinding> textures; // the pixel shader's, but not the shared ones
@@ -269,7 +275,7 @@ struct ModelDraw
     BufferSlice place;  // the vertex shader's b3
     BufferSlice bones;  // its buffer at kModelBoneSlot; None reads as zeros
     BufferSlice pixelDraw;      // the pixel shader's b1
-    BufferSlice pixelConstants; // its b2, when the model has none
+    BufferSlice pixelConstants; // its b2, when the model has none or modelsShare is set
 };
 
 struct DrawCall
@@ -297,12 +303,14 @@ struct DrawCall
     uint32_t first; // index or vertex; SV_VertexID starts at 0 whatever it and baseVertex are
     int32_t baseVertex;
     bool waits; // for its pipeline to be made, instead of being left out until then
+    bool together; // left out until the pipelines of all the draws that have this set are made
     ShaderId generalPixel; // draws the same as the pipeline's pixel shader, for until that pipeline is made, or None
 
     // When there are any, it's these that are drawn, in order. Of the above they use the targets, the states, b0 and b1,
     // the pipeline's vertex shader, its pixel shader until their own is ready, and the shared textures and samplers.
     std::span<const ModelDraw> models;
-    bool modelsTest; // with the alpha test
+    bool modelsTest;  // with the alpha test
+    bool modelsShare; // the pipeline's pixel shader, instead of having their own, and their b2 comes with the draw
 };
 
 enum class UploadKind
@@ -341,6 +349,13 @@ struct DrawTargets
 using TakeCall = std::function<bool(const DrawCall& draw)>;
 using PartCalls = std::function<void(uint32_t part, const TakeCall& take)>;
 
+// How long the graphics card worked, in milliseconds.
+struct CardTimes
+{
+    double all;
+    double draws; // of that, which is when shaders run
+};
+
 // Draws that a DrawList took down.
 class DrawPart
 {
@@ -366,13 +381,22 @@ public:
     virtual void DestroyTexture(TextureId texture) = 0;
     virtual BufferId CreateBuffer(uint32_t size) = 0; // for vertices, indices, reading and writing as raw memory
     virtual void DestroyBuffer(BufferId buffer) = 0;
-    virtual ShaderId CreateShader(Stage stage, std::span<const uint8_t> bytecode) = 0; // Shader Model 5 bytecode
+    virtual ShaderCode TakesCode() const { return ShaderCode::Dxbc; } // the kind all its bytecode has to be
+    virtual ShaderId CreateShader(Stage stage, std::span<const uint8_t> bytecode) = 0;
     virtual void DestroyShader(ShaderId shader) = 0;
     // Kept for good; shader is one whose inputs it feeds. Nothing is drawn with one that lacks any of them.
     virtual LayoutId CreateLayout(std::span<const LayoutElement> elements, ShaderId shader) = 0;
     // The driver takes long over a pixel shader it hasn't had yet, so this gives it them in the background: the first ones
     // at full speed. The bytecode, for a vertex shader that feeds it, has to stay where it is.
     virtual void WarmPixelShaders(ShaderId, std::span<const std::span<const uint8_t>>, uint32_t /*firstCount*/) {}
+    // Has it go before those that aren't on their way yet, as it'll be drawn with soon, or only after the other hurried
+    // ones when it may not be. Any thread can call it.
+    virtual void HurryPixelShader(std::span<const uint8_t> /*bytecode*/, bool /*isSure*/) {}
+    // Has a pipeline without targets made in the background, ahead of those shaders. The driver keeps what it made of the
+    // vertex shader for other states too.
+    virtual void WarmPipeline(const PipelineState& /*state*/) {}
+    // While a loading screen shows, making them can have all the processors. Any thread can call this too.
+    virtual void SetLoads(bool /*loads*/) {}
 
     // Without it there are no models and none can be drawn. What a model's made from has to stay while it's drawn.
     virtual bool KeepsModels() const { return false; }
@@ -410,6 +434,8 @@ public:
     // The whole of a target, whatever the viewport and scissor are.
     virtual void ClearColor(TextureId target, const float (&color)[4]) = 0;
     virtual void ClearDepth(TextureId target, bool clearDepth, bool clearStencil, float depth, uint8_t stencil) = 0;
+    // What the target has won't be read anymore: what's drawn next covers all that will be.
+    virtual void Discard(TextureId target) = 0;
 
     // Draws that all have these targets, part after part. Only a part on its own may have some that write memory.
     virtual void DrawParts(const DrawTargets& /*targets*/, uint32_t count, const PartCalls& calls)
@@ -439,10 +465,15 @@ public:
     virtual bool ShowsPicturesBetween() const { return false; } // or a frame is shown once and BeginPicture does nothing
     virtual void BeginPicture(int64_t /*time*/) {}
     virtual uint64_t PicturesShown() const { return 0; } // so far, or 0 when each Present shows one
+    // Since the last call, for what's finished. It's only measured while the frame rate shows, and 0 when it isn't.
+    virtual CardTimes TakeCardTimes() { return {}; }
 
     // The window's next image, a target in kBackBufferFormat that's good until Present, which also submits.
     virtual TextureId BackBuffer() = 0;
-    virtual void Present(uint32_t syncInterval) = 0;
+    // With showAt, a time by platform::QueryCounter, the image is kept and only shown then, whatever the caller does in
+    // the meantime. Those without one come after all that are kept.
+    virtual void Present(uint32_t syncInterval, int64_t showAt) = 0;
+    virtual bool ShowsLater() const { return false; } // or showAt does nothing
     virtual void BackBufferSize(uint32_t* width, uint32_t* height) = 0;
     virtual void Resize(uint32_t width, uint32_t height) = 0; // of the window, not between BackBuffer and Present
 };
@@ -450,6 +481,6 @@ public:
 constexpr Format kBackBufferFormat = 87; // B8G8R8A8_UNORM
 
 // Null, with the reason in why, when the machine can't run it. window is a HWND.
-std::unique_ptr<Backend> CreateD3D11Backend(void* window, uint32_t width, uint32_t height, std::string* why);
 std::unique_ptr<Backend> CreateD3D12Backend(void* window, uint32_t width, uint32_t height, std::string* why);
+std::unique_ptr<Backend> CreateVulkanBackend(void* window, uint32_t width, uint32_t height, std::string* why);
 } // namespace render

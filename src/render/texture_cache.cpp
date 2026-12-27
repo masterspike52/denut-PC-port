@@ -149,6 +149,124 @@ TextureCache::MemoryImage* TextureCache::FindMemoryImage(const D3DTexture& textu
     return &m_images.Add(key, std::move(image));
 }
 
+bool TextureCache::IsLent(MemoryImage& image)
+{
+    return std::atomic_ref(image.loan.surface).load(std::memory_order_acquire) != TextureId::None;
+}
+
+void TextureCache::DropLoan(MemoryImage& image)
+{
+    if (!IsLent(image))
+        return;
+    std::atomic_ref(image.loan.surface).store(TextureId::None, std::memory_order_release);
+    std::erase(m_lent, &image);
+}
+
+TextureId TextureCache::Own(MemoryImage& image)
+{
+    const Loan loan = image.loan;
+    if (loan.surface == TextureId::None)
+        return image.texture;
+    DropLoan(image);
+    if (loan.kind == LoanKind::Same)
+        m_backend.CopyTexture(image.texture, 0, 0, 0, 0, loan.surface, 0, 0,
+                              {0, 0, static_cast<int32_t>(image.desc.width), static_cast<int32_t>(image.desc.height)});
+    else
+        m_ender->MakeCopy(loan, image.texture, image.desc);
+    return image.texture;
+}
+
+// Whether nothing else has been put in its memory since.
+bool TextureCache::IsCurrent(const MemoryImage& image) const
+{
+    TextureLevel layout = {};
+    if (!GetTextureLevel(image.header, 0, 0, &layout))
+        return false;
+    const auto region = m_regions.find(AddressOf(layout.data));
+    return region != m_regions.end() && region->second.stamp == image.stamps.front();
+}
+
+bool TextureCache::Lend(const D3DTexture& texture, const Loan& loan, const TextureDesc& surface)
+{
+    MemoryImage* const image = texture.d3dFormat ? FindMemoryImage(texture, false) : nullptr;
+    if (!image || image->isKept)
+        return false;
+    const TextureDesc& desc = image->desc;
+    const bool isColour = loan.kind == LoanKind::Same || loan.kind == LoanKind::Average;
+    if (desc.kind != TextureKind::Flat || !desc.target || desc.levels != 1 || desc.width != surface.width ||
+        desc.height != surface.height || (isColour && desc.format != surface.format))
+        return false;
+    DropLoan(*image);
+    image->loan = loan;
+    image->isRare = loan.isRare;
+    if (loan.isRare)
+        image->unread = std::min(image->unread + 1, kUnreadBefore);
+    m_lent.push_back(image);
+    return true;
+}
+
+void TextureCache::NoteRead(MemoryImage& image)
+{
+    if (image.isRare)
+        std::atomic_ref(image.unread).store(0, std::memory_order_relaxed);
+}
+
+Loan TextureCache::LoanOf(const D3DTexture& texture)
+{
+    MemoryImage* const image = texture.d3dFormat ? FindMemoryImage(texture, false) : nullptr;
+    if (!image || !IsLent(*image))
+        return {};
+    const std::lock_guard lock(m_sharing.mutex);
+    return !image->loan.isLate && IsCurrent(*image) ? image->loan : Loan{};
+}
+
+void TextureCache::Relend(const D3DTexture& texture, TextureId surface)
+{
+    const Loan lent = LoanOf(texture);
+    if (lent.surface != TextureId::None && lent.kind == LoanKind::Depth)
+    {
+        Loan& loan = FindMemoryImage(texture, false)->loan;
+        loan.surface = surface;
+        loan.samples = 1;
+    }
+}
+
+void TextureCache::Settle(TextureId surface, bool isGone)
+{
+    for (size_t i = m_lent.size(); i-- > 0;)
+    {
+        MemoryImage& image = *m_lent[i];
+        Loan& loan = image.loan;
+        if (loan.surface != surface)
+            continue;
+        loan.isLate |= loan.isRare && image.unread == kUnreadBefore;
+        if (loan.isBrief || (loan.isLate && isGone) || !IsCurrent(image))
+            DropLoan(image);
+        else if (!loan.isLate)
+            Own(image);
+    }
+}
+
+TextureId TextureCache::Trade(TextureId surface, const TextureDesc& desc)
+{
+    const auto found = std::find_if(m_lent.begin(), m_lent.end(),
+                                    [&](const MemoryImage* image)
+                                    {
+                                        const Loan& loan = image->loan;
+                                        return loan.surface == surface && loan.kind == LoanKind::Same && !loan.isLate &&
+                                               image->desc == desc && IsCurrent(*image);
+                                    });
+    if (found == m_lent.end())
+    {
+        Settle(surface, true);
+        return surface;
+    }
+    MemoryImage& image = **found;
+    DropLoan(image);
+    Settle(surface, true);
+    return std::exchange(image.texture, surface);
+}
+
 // Blocks past the level's own, which rounding its first level up makes, repeat the last ones.
 void TextureCache::Upload(const D3DTexture& texture, const TextureDesc& desc, TextureId id, uint32_t slice,
                           uint32_t level, uint32_t idLevel)
@@ -195,13 +313,15 @@ void TextureCache::Update(MemoryImage& image, uint32_t slice, uint32_t level)
     if (stamp == region.stamp)
         return;
     stamp = region.stamp;
+    DropLoan(image);
+    image.isRare = false;
 
     const uint32_t width = LevelEdge(image.desc.width, level);
     const uint32_t height = LevelEdge(image.desc.height, level);
     bool sameLayout = region.inMemory || region.sources.empty();
     for (const Source& source : region.sources)
     {
-        const MemoryImage* const found = m_images.Find(source.key);
+        MemoryImage* const found = m_images.Find(source.key);
         if (!found)
             continue;
         const TextureDesc& from = found->desc;
@@ -213,7 +333,8 @@ void TextureCache::Update(MemoryImage& image, uint32_t slice, uint32_t level)
         if ((from.kind == TextureKind::Line) != (image.desc.kind == TextureKind::Line))
             continue;
         const Rect whole{0, 0, static_cast<int32_t>(width), static_cast<int32_t>(height)};
-        m_backend.CopyTexture(image.texture, slice, level, 0, 0, found->texture, source.slice, source.level, whole);
+        NoteRead(*found);
+        m_backend.CopyTexture(image.texture, slice, level, 0, 0, Own(*found), source.slice, source.level, whole);
         return;
     }
     // Scratch memory that something else was drawn to since: this image isn't read before it's drawn anew.
@@ -245,7 +366,7 @@ TextureCache::Image TextureCache::MakeAssetImage(const D3DTexture& texture, bool
     return image;
 }
 
-TextureCache::Image TextureCache::Find(const D3DTexture& texture, ViewKind view)
+TextureCache::Image TextureCache::Find(const D3DTexture& texture, ViewKind view, bool isKept)
 {
     const bool line = view == ViewKind::Line;
     if (!CanShow(KindOf(texture, line), view))
@@ -283,6 +404,18 @@ TextureCache::Image TextureCache::Find(const D3DTexture& texture, ViewKind view)
         }
         checked.store(m_changes, std::memory_order_release);
     }
+    NoteRead(*image);
+    if (isKept || IsLent(*image))
+    {
+        const std::lock_guard lock(m_sharing.mutex);
+        image->isKept |= isKept;
+        // A single sample is as good as the texture; the rest is only copied now that it's read.
+        const Loan& loan = image->loan;
+        const bool isInPlace = loan.kind == LoanKind::Same || (loan.kind == LoanKind::Depth && loan.samples == 1);
+        if (!image->isKept && isInPlace && !loan.isLate && IsLent(*image))
+            return {loan.surface, 0, 1};
+        Own(*image);
+    }
     return {image->texture, 0, image->desc.levels};
 }
 
@@ -292,7 +425,12 @@ bool TextureCache::FindPlace(const D3DTexture& texture, uint32_t slice, uint32_t
     if (!image || level >= image->desc.levels || slice >= image->desc.depth)
         return false;
     if (keep)
+    {
         Update(*image, image->desc.kind == TextureKind::Volume ? 0 : slice, level);
+        Own(*image);
+    }
+    DropLoan(*image);
+    image->isRare = false;
     *place = {image->texture, slice, level, image->desc};
     return true;
 }
@@ -332,7 +470,7 @@ void TextureCache::Drawn(std::span<const D3DTexture> textures, uint32_t slice, u
         Fetch(region, true);
     if (region.reads.size() < kMostReads)
     {
-        const ReadId read = m_backend.BeginReadTexture(m_images.Find(region.sources.front().key)->texture);
+        const ReadId read = m_backend.BeginReadTexture(Own(*m_images.Find(region.sources.front().key)));
         if (read != ReadId::None)
             region.reads.push_back(read);
     }
@@ -360,7 +498,7 @@ void TextureCache::Fetch(Region& region, bool recent)
     if (region.inMemory || region.sources.empty())
         return;
     const Source& source = region.sources.front();
-    const MemoryImage* const found = m_images.Find(source.key);
+    MemoryImage* const found = m_images.Find(source.key);
     TextureLevel layout = {};
     if (!found || !GetTextureLevel(found->header, source.slice, source.level, &layout))
         return;
@@ -380,7 +518,7 @@ void TextureCache::Fetch(Region& region, bool recent)
     }
     DropReads(region);
     region.inMemory =
-        m_backend.ReadTexture(found->texture, source.slice, source.level, layout.data, layout.rowPitch);
+        m_backend.ReadTexture(Own(*found), source.slice, source.level, layout.data, layout.rowPitch);
 }
 
 void TextureCache::ReadBack(const D3DTexture& texture, uint32_t slice, uint32_t level, bool recent)
@@ -434,10 +572,11 @@ void TextureCache::EndFrame(bool ages)
             needed.insert(source.key);
     }
     std::erase_if(m_images.All(),
-                  [&](const auto& entry)
+                  [&](auto& entry)
                   {
                       if (m_frame - entry.second.frame < kMemoryFrames || needed.contains(entry.first))
                           return false;
+                      DropLoan(entry.second);
                       m_backend.DestroyTexture(entry.second.texture);
                       ++m_drops;
                       return true;

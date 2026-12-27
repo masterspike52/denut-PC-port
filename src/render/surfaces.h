@@ -27,17 +27,33 @@ struct BoundTargets
     bool isTiled; // they hold the whole screen, which the game renders a tile at a time
 };
 
+// The frame rate, and the milliseconds that a frame takes the processor and a picture the graphics card.
+struct FrameTimes
+{
+    int32_t rate = 0;
+    double processor = 0.0;
+    double card = 0.0; // 0 while it isn't known, as with the next
+    double shaders = 0.0; // what the draws are of that
+};
+
 // The Xbox's EDRAM: a texture of its own for each surface that's drawn to, and what the game does with whole ones.
-class Surfaces
+class Surfaces : LoanEnder
 {
 public:
     Surfaces(Backend& backend, CopyAllowance& allowance, ShaderObjects& shaders, TextureCache& textures)
         : m_backend(backend), m_allowance(allowance), m_shaders(shaders), m_textures(textures)
     {
+        textures.SetLoanEnder(this);
     }
 
     // False when there's nothing to draw to. writes says which colours and the depth, in bit 4, the draw will change.
     bool Bind(const TargetStates& targets, uint32_t writes, BoundTargets* bound);
+    // Whether any of the textures was one of the colours themselves, which the backend doesn't read in place as it does a
+    // depth that isn't written. If so, they have to be found again.
+    bool SettleReads(const BoundTargets& bound, std::span<const TextureBinding> textures);
+    void DepthDrawn(const D3DTexture& texture, const BoundTargets& bound); // the whole of what the texture has
+    // Before several threads draw to what Bind gave, and may each find that a texture has yet to be copied.
+    void PrepareToShare(const BoundTargets& bound);
 
     // The game renders the screen a tile at a time into surfaces of a tile's size, which hold the whole of it here.
     void SetFrameSize(const TargetStates& targets, uint32_t width, uint32_t height);
@@ -45,10 +61,10 @@ public:
     void Clear(const ClearCommand& clear);
     void Resolve(const ResolveCommand& resolve);
 
-    // Shows a texture in the window, with its shape kept, and the frame rate over it unless that's negative.
+    // Shows a texture in the window, with its shape kept, and the times over it unless they're null.
     // ramp has 256 entries of a value for red, green and blue.
     void Show(TextureId texture, uint32_t width, uint32_t height, const uint16_t (&ramp)[256][4], uint32_t rampVersion,
-              int32_t frameRate);
+              const FrameTimes* times);
 
     void EndFrame(bool ages); // what isn't used gets older only when ages is set
 
@@ -70,6 +86,12 @@ private:
         uint32_t width = 0; // at least the key's
         uint32_t height = 0;
         bool tiled = false;
+        uint64_t frame = 0;
+    };
+
+    struct ScratchTexture
+    {
+        TextureId texture = TextureId::None;
         uint64_t frame = 0;
     };
 
@@ -97,8 +119,11 @@ private:
     void ClearColor(const SurfaceInfo& info, const float (&color)[4], std::span<const Rect> rects);
     void ClearDepth(const SurfaceInfo& info, bool depth, bool stencil, float z, uint8_t value,
                     std::span<const Rect> rects);
-    void DrawInto(const TextureCache::Place& place, const Rect& rect, std::string_view pixelShader, int32_t offsetX,
-                  int32_t offsetY, TextureId source, bool multisample, bool floatDepth);
+    void MakeCopy(const Loan& loan, TextureId to, const TextureDesc& desc) override;
+    TextureId Trade(const Key& key, const Surface& surface); // see TextureCache's
+    // The offset is from the place's pixels to the source's.
+    void DrawInto(const TextureCache::Place& place, const Rect& rect, const Loan& source, int32_t offsetX,
+                  int32_t offsetY);
     void ResolveColor(const ResolveCommand& resolve, const SurfaceInfo& info, const Rect& source);
     void ResolveDepth(const ResolveCommand& resolve, const SurfaceInfo& info, const Rect& source);
     TextureId Scratch(Format format, uint32_t width, uint32_t height);
@@ -110,7 +135,7 @@ private:
     std::map<Key, Surface> m_surfaces;
     std::map<uint32_t, LastUse> m_lastUses; // of colours, by the tile they start at
     LastBind m_lastBind{};
-    std::map<std::pair<Format, uint64_t>, TextureId> m_scratch;
+    std::map<std::pair<Format, uint64_t>, ScratchTexture> m_scratch;
     TextureId m_ramp = TextureId::None;
     uint32_t m_rampVersion = 0;
     uint64_t m_frame = 0;

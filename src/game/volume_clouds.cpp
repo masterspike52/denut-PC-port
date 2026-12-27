@@ -481,6 +481,15 @@ void VolumeClouds_Render(D3DDevice* device, VolumeClouds* clouds, const Matrix44
     D3DDevice_Resolve(device, 0, nullptr, clouds->shadowTexture, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
 
     ParticleEmitterObject_util(device, 0x2AAAAAAA, 0);
+    if (clouds->blendSurface != g_tileColourTarget) // the picture has another size since VolumeClouds_Init
+    {
+        clouds->blendSurface = g_tileColourTarget;
+        clouds->blendDepthSurface = g_tileDepthTarget;
+        clouds->unk100 = g_screenColourTarget;
+        clouds->unk104 = g_screenDepthTarget;
+        clouds->viewport = {0, 0, g_displaySettings.width, g_displaySettings.height, clouds->viewport.minZ,
+                            clouds->viewport.maxZ};
+    }
     D3DDevice_SetRenderTarget(device, 0, clouds->blendSurface);
     D3DDevice_SetDepthStencilSurface(device, clouds->blendDepthSurface);
     D3DDevice_SetViewport(device, &clouds->viewport);

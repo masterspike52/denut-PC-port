@@ -2,16 +2,21 @@
 
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "assets/loader.h"
+#include "assets/placement.h"
 #include "core/io/io_command.h"
 
 namespace assets
 {
+struct ContentRow;
+struct PackEntry;
+
 // One asset being loaded from the content folder by a worker thread.
 class ContentLoad
 {
@@ -31,15 +36,20 @@ public:
     const std::string container;
 
 private:
-    friend void RunLoad(ContentLoad& load);
+    friend class ContentWorker;
+    friend std::shared_ptr<ContentLoad> Content_Load(uint32_t id, std::string container);
 
+    const ContentRow* row = nullptr;   // null when it isn't installed
+    const PackEntry* packed = nullptr; // null when the pack doesn't have it
     std::atomic<uint32_t> status;
     LoadedAsset asset;
     bool taken = false;
 };
 
-// Reads the content folder's index, before any other call.
+// Reads the content folder's index and the pack's, before any other call.
 bool Content_Open();
+// Then reads what the title and the town need, and all other assets after that, before anything asks for them.
+void Content_ReadAhead(std::initializer_list<uint32_t> movies); // those first
 bool Content_Has(uint32_t id);
 bool Content_IsType(uint32_t id, std::string_view type); // the game's name for the asset type
 // Starts a load, and wakes the I/O thread when it ends. The container is the bundle or language asking.
@@ -48,4 +58,13 @@ void Content_Free(void* address);
 // For assets the game reads itself, like movies and wave banks: the installed file, and its "GAME:\" path.
 bool Content_ReadFile(uint32_t id, std::vector<uint8_t>* out);
 std::string Content_GamePath(uint32_t id); // empty when it isn't installed
+
+struct PackedPlace
+{
+    std::filesystem::path file;
+    uint64_t at;
+    uint32_t bytes;
+};
+// Where the pack has such an asset, or the part of it that it keeps under another container's name.
+bool Content_FindPacked(uint32_t id, std::string_view part, PackedPlace* out);
 } // namespace assets

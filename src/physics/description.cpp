@@ -688,10 +688,14 @@ private:
     {
         // The arrays hold void*, which has to come from this base.
         const auto bodies = Objects<RigidBody>(from, "bodies");
-        const auto constraints = Objects<physics::ConstraintInstance>(from, "constraints");
+        // Mr Patch's ragdolls list their chains here too, after the pairs.
+        const auto constraints = Objects<HavokReferencedObject>(from, "constraints");
+        for (const HavokReferencedObject* const constraint : constraints)
+            m_ok &= dynamic_cast<const physics::ConstraintInstance*>(constraint) ||
+                    dynamic_cast<const HavokConstraintChainInstance*>(constraint);
         auto* const system = New<OwnedSystem>();
         Fill(&system->bodies, std::vector<HavokReferencedObject*>(bodies.begin(), bodies.end()));
-        Fill(&system->constraints, std::vector<HavokReferencedObject*>(constraints.begin(), constraints.end()));
+        Fill(&system->constraints, constraints);
         system->name = Text(from, "name");
         system->isActive = Flag(from, "active");
         return system;

@@ -2,11 +2,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include "core/math.h"
 
 struct D3DDevice;
 struct D3DTexture;
+class OcclusionView;
+struct OccluderDraw;
 
 // 96 bytes. DrawSettings_Init's defaults; 0x28 and 0x2C are left as they are.
 struct DrawSettings
@@ -32,6 +35,7 @@ struct DrawSettings
     float unk54;    // 0x54, 1 - unk28
     float unk58;
     float unk5C;    // 0x5C, unk2C
+    float passPart; // the port's: how far the draw is from the pass before to this one, 1 unless one is drawn in parts
 };
 
 // 43152 bytes on the Xbox, 16-byte aligned; offsets in comments are the Xbox's.
@@ -106,6 +110,8 @@ struct DrawContext
     uint32_t drawCallCount;      // 0xA880, the draw calls
     uint32_t filtersAnisotropic; // 0xA884, samplers 0 to 15 filter with 4 when set, else 1
     uint8_t unkA888[0xA890 - 0xA888];
+    const OcclusionView* occlusion;       // port only: what models may be hidden by, or null
+    std::vector<OccluderDraw>* occluders; // port only: where solid models are noted as what hides others, or null
 };
 
 // A texture asset (TextureAsset in game/asset_handlers.h), or "texture": the record Render_CreateDefaultTexture makes

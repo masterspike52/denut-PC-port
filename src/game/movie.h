@@ -15,11 +15,7 @@ struct Movie
     int32_t shouldStop;   // 0x0C, stops playback when set
     float length;         // 0x10, Movie_Start sets it
     uint8_t unk14[4];
-    void* player;           // 0x18, the XMV player
-    int32_t displayX;       // 0x1C, to displayHeight: 0, 0, the display's width and height, handed to Movie_shared
-    int32_t displayY;       // 0x20
-    uint32_t displayWidth;  // 0x24
-    uint32_t displayHeight; // 0x28
+    void* player; // 0x18, the XMV player
     MovieCallback callback1; // 0x2C, with callback1Context its context
     void* callback1Context;  // 0x30
     MovieCallback callback2; // 0x34, with callback2Context its context

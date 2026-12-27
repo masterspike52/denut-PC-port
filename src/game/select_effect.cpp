@@ -166,6 +166,19 @@ void RestoreTargets(D3DDevice* device, const SavedTargets& saved)
     D3DResource_Release(saved.depth);
 }
 
+// The Xbox's 512 for its 720 lines, and as much more as the picture has, in whole 32s.
+uint32_t SilhouetteSize()
+{
+    return (kBigSize * g_displaySettings.height / kLayoutHeight + 31) & ~31u;
+}
+
+uint32_t WidthOf(D3DTexture* texture)
+{
+    D3DSurfaceDesc desc;
+    D3DTexture_GetLevelDesc(texture, 0, &desc);
+    return desc.width;
+}
+
 void SetSquareViewport(D3DDevice* device, uint32_t size)
 {
     const D3DViewport viewport{0, 0, size, size, 0.0f, 1.0f};
@@ -309,7 +322,9 @@ SelectEffect::SelectEffect(GameWorld* world)
     XGSetTextureHeader(kSmallSize, kSmallSize, 1, 0, kFormatA8R8G8B8, 0, 0, kNoMipOffset, 0, &outlineTexture, nullptr,
                        nullptr);
     XGOffsetResourceAddress(&outlineTexture, outlineMemory);
-    silhouetteTexture = D3DDevice_CreateTexture(kBigSize, kBigSize, 1, 1, 0, kFormat28000102, 0, 3);
+    const uint32_t silhouetteSize = SilhouetteSize();
+    silhouetteTexture = D3DDevice_CreateTexture(silhouetteSize, silhouetteSize, 1, 1, 0, kFormat28000102, 0, 3);
+    blocksSilhouetteTexture = D3DDevice_CreateTexture(kBigSize, kBigSize, 1, 1, 0, kFormat28000102, 0, 3);
 
     AssetId id = 0;
     NamedAssets_Find("selectradial", &id);
@@ -341,6 +356,8 @@ SelectEffect::~SelectEffect()
     Render_ResetDeviceState();
     if (silhouetteTexture)
         Resource_UnbindAndRelease(&silhouetteTexture);
+    if (blocksSilhouetteTexture)
+        Resource_UnbindAndRelease(&blocksSilhouetteTexture);
     if (outlineMemory)
         platform::PhysicalFree(outlineMemory);
     for (D3DVertexBuffer*& buffer : boneBuffers)
@@ -506,11 +523,17 @@ void SelectEffect::vf2(const RenderFrameMessage* message, int32_t slot)
     }
 
     const uint32_t flags = (values.unkF170 == 0 ? 1u : 0u) | 4u;
+    const uint32_t size = SilhouetteSize();
+    if (WidthOf(silhouetteTexture) != size)
+    {
+        Resource_UnbindAndRelease(&silhouetteTexture);
+        silhouetteTexture = D3DDevice_CreateTexture(size, size, 1, 1, 0, kFormat28000102, 0, 3);
+    }
     uint32_t baseSize = 0;
     D3DTexture silhouette;
     D3DTexture depth;
-    PostProcess_LargeBufferTexture(&silhouette, kBigSize, kBigSize, kFormat28000102, 0, &baseSize);
-    PostProcess_LargeBufferTexture(&depth, kBigSize, kBigSize, kFormat1A220197, baseSize, nullptr);
+    PostProcess_LargeBufferTexture(&silhouette, size, size, kFormat28000102, 0, &baseSize);
+    PostProcess_LargeBufferTexture(&depth, size, size, kFormat1A220197, baseSize, nullptr);
     const bool both = values.modelCount > 0 && values.secondModelCount > 0;
     SelectEffect_util_824A1230(values.radius, 2.5f, message->drawContext, values.screenFrame, values.middle);
     if (values.modelCount)
@@ -520,7 +543,7 @@ void SelectEffect::vf2(const RenderFrameMessage* message, int32_t slot)
         SelectEffect_util(values.secondModels, values.secondModelCount, values.screenFrame, message, &depth, flags, 0, boneBuffers[slot],
                            boneBufferSize);
     SetBit29C0(device, true);
-    SelectEffect_shared_8249D3C8(device, &depth, silhouetteTexture);
+    SelectEffect_shared_8249D3C8(device, &depth, silhouetteTexture, true);
     SelectEffect_shared(device, silhouetteTexture, &outlineTexture, baseSize, false, true, both, values.outlineColour);
     if (both)
     {
@@ -528,7 +551,7 @@ void SelectEffect::vf2(const RenderFrameMessage* message, int32_t slot)
         PostProcess_LargeBufferTexture(&outline, kSmallSize, kSmallSize, kFormat28000102, 2 * baseSize, nullptr);
         SelectEffect_util(values.secondModels, values.secondModelCount, values.screenFrame, message, &depth, flags, 0, boneBuffers[slot],
                            boneBufferSize);
-        SelectEffect_shared_8249D3C8(device, &depth, &silhouette);
+        SelectEffect_shared_8249D3C8(device, &depth, &silhouette, true);
         SelectEffect_shared(device, &silhouette, &outline, 3 * baseSize, false, false, true, values.outlineColour);
         SelectEffect_shared_8249D658(this, device, &silhouette, &outline, false, values.outlineColour);
     }
@@ -554,10 +577,10 @@ void SelectEffect_vf2_helper(SelectEffect* effect, const RenderFrameMessage* mes
     for (int32_t i = 0; i < kSelectGroups && values.groupCounts[i] > 0; ++i)
     {
         const bool first = i == 0;
-        D3DTexture* const target = first ? effect->silhouetteTexture : &silhouette;
+        D3DTexture* const target = first ? effect->blocksSilhouetteTexture : &silhouette;
         SelectEffect_util(&values.models[values.groupStarts[i]], values.groupCounts[i], values.screenFrame, message, &depth,
                            (values.unkF170 == 0 ? 1u : 0u) | 4u, 0, effect->boneBuffers[slot], effect->boneBufferSize);
-        SelectEffect_shared_8249D3C8(device, &depth, target);
+        SelectEffect_shared_8249D3C8(device, &depth, target, false);
         Vec4 colour = UnpackColour(values.groupColours[i]);
         if (values.groupFlashes[i])
         {
@@ -642,15 +665,16 @@ void SelectEffect_shared(D3DDevice* device, D3DTexture* source, D3DTexture* dest
 }
 
 // 0x8249D3C8
-void SelectEffect_shared_8249D3C8(D3DDevice* device, D3DTexture* source, D3DTexture* dest)
+void SelectEffect_shared_8249D3C8(D3DDevice* device, D3DTexture* source, D3DTexture* dest, bool isSoft)
 {
     const SavedTargets saved = SaveTargets(device);
     D3DDevice_SetRenderTarget(device, 0, g_postColourTarget);
     D3DDevice_SetDepthStencilSurface(device, nullptr);
-    SetSquareViewport(device, kBigSize);
+    SetSquareViewport(device, WidthOf(dest));
     SetPassState(device);
     SetClamp2D(device, 0, 2);
     SetTexture(device, 0, source);
+    SetPixelConstant0(device, Vec4{isSoft ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f});
     SetShaders(device, g_positionTextureDecl, g_untransformedVertexShader, g_depthToSilhouettePixelShader);
     SelectEffect_DrawFullscreenTriangle(device);
     ResolveTo(device, 0x100, dest);
@@ -668,11 +692,12 @@ void SelectEffect_shared_8249D658(SelectEffect* effect, D3DDevice* device, D3DTe
     D3DDevice_SetDepthStencilSurface(device, nullptr);
     SetPassState(device);
     SetShaders(device, g_positionTextureDecl, g_untransformedVertexShader, g_addTwoTexturesPixelShader);
-    SetSquareViewport(device, kBigSize);
+    D3DTexture* const silhouette = big ? effect->blocksSilhouetteTexture : effect->silhouetteTexture;
+    SetSquareViewport(device, WidthOf(silhouette));
     SetTexture(device, 0, source);
-    SetTexture(device, 1, effect->silhouetteTexture);
+    SetTexture(device, 1, silhouette);
     SelectEffect_DrawFullscreenTriangle(device);
-    ResolveTo(device, 0x100, effect->silhouetteTexture);
+    ResolveTo(device, 0x100, silhouette);
 
     SetSquareViewport(device, big ? kBigSize : kSmallSize);
     SetTexture(device, 0, outline);
@@ -738,7 +763,7 @@ void SelectEffect::vf4(const RenderFrameMessage* message, int32_t slot)
         device->fetchConstants[sampler][3] = (device->fetchConstants[sampler][3] & ~kFetch3Mask) | kFetch3Value;
         device->dirtyFetchConstants |= SamplerBit(sampler);
     }
-    SetTexture(device, 0, silhouetteTexture);
+    SetTexture(device, 0, values.outlinesBlocks ? blocksSilhouetteTexture : silhouetteTexture);
     SetTexture(device, 1, &depth);
     SetTexture(device, 2, values.outlinesBlocks ? &blocksOutlineTexture : &outlineTexture);
     TextureResource_BindToSampler(static_cast<const TextureAsset*>(radialTexture), 3, device);

@@ -14,6 +14,7 @@
 #include "render/model_vertex.h"
 #include "render/shader_library.h"
 #include "render/sharing.h"
+#include "render/shine.h"
 #include "render/texture_cache.h"
 
 // Parts of models that the graphics card keeps with all they're drawn with, so that a draw only says which it is and
@@ -50,9 +51,11 @@ struct KeptModel
     D3DIndexBuffer indices;
     const Program* pixel;   // null when it draws no colours
     bool readsShadows;
+    bool isShiny;           // WorkOutShine's; false when each draw brings its own material
     bool hasLive;           // textures that the GPU can draw to
     uint32_t materialBytes; // 0 when each draw brings its own
     MaterialConstants material;
+    ShineMaterial shine;
     uint32_t readCount;
     TextureFetch textures[kMaterialReads];
     SamplerFetch samplers[kMaterialReads];
@@ -62,8 +65,10 @@ struct KeptModel
     uint32_t turn = 0;
     bool isListed = false;
     BufferId madeBuffers[2] = {};
+    uint32_t madeAnisotropy = 0; // g_leastAnisotropy
     TextureId madeTextures[kMaterialReads] = {};
-    uint32_t components[kMaterialReads] = {}; // for PixelDrawConstants
+    uint32_t stacks[kMaterialReads] = {}; // for PixelDrawConstants, and whether there are any
+    bool hasStacks = false;
 };
 
 struct KeptDraw
@@ -75,6 +80,7 @@ struct KeptDraw
     const StreamState* bones;          // or null
     const MaterialConstants* material; // when the model has none
     uint32_t materialBytes;
+    const MaterialData* materialFrom;
 };
 
 // The texture that a material's n-th read has.
@@ -92,9 +98,10 @@ constexpr uint64_t kKeptFrames = 300;
 // Deletes models that no command recorded in the last kKeptFrames draws. In renderer.cpp.
 void DropModels(std::vector<KeptModel*> models);
 
-// Adds what a stage's textures and samplers are for a draw, and what the textures' components are by their places.
+// Adds what a stage's textures and samplers are for a draw, and by the textures' places the StackBits of stacks.
+// isKept is TextureCache::Find's.
 void AddTextures(TextureCache& cache, std::span<const TextureFetch> textures, std::span<const SamplerFetch> samplers,
-                 Stage stage, std::span<uint32_t> components, std::vector<TextureBinding>* textureBindings,
+                 Stage stage, bool isKept, std::span<uint32_t> stacks, std::vector<TextureBinding>* textureBindings,
                  std::vector<SamplerBinding>* samplerBindings);
 
 // The backend's models for them, made when they're first drawn. Several threads can ask for them at once while the caches
@@ -112,6 +119,7 @@ public:
     ModelId Get(KeptModel& model); // None when it can't be made
     void Drop(std::span<KeptModel* const> models);
     void EndFrame(bool ages); // what isn't used gets older only when ages is set
+    void DropUnused();        // all that weren't drawn for some seconds, such as those of the world before
 
 private:
     uint32_t StampFor(const KeptModel& model) const;
@@ -127,7 +135,10 @@ private:
     TextureCache& m_textures;
     GeometryCache& m_geometry;
     std::vector<KeptModel*> m_all; // that have one of the backend's
+    size_t m_swept = 0;            // where in them EndFrame goes on
     uint32_t m_turns = 0;
+    uint32_t m_anisotropy = 0;     // g_leastAnisotropy as of this frame, and how often it has changed
+    uint32_t m_samplerChanges = 0;
     uint64_t m_age = 1;
 };
 } // namespace render

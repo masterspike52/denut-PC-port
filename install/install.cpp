@@ -17,10 +17,13 @@
 
 #include "assets/content_index.h"
 #include "assets/json.h"
+#include "assets/pack.h"
 #include "core/asset_id.h"
 #include "install/asset_names.h"
 #include "install/converter.h"
+#include "install/extract.h"
 #include "install/live_package.h"
+#include "install/pack_writer.h"
 #include "install/source_file.h"
 
 namespace install
@@ -31,10 +34,10 @@ namespace fs = std::filesystem;
 
 constexpr uint32_t kBundleVersion = 1; // of the bundles' own json
 
-constexpr uint32_t kTitleId = 0x4D5307ED;
-constexpr uint32_t kMarketplaceContent = 2;
 constexpr size_t kMaxPackageName = 40;   // the game keeps 41 characters and a null
 constexpr uint32_t kAchievementCount = 60;
+constexpr unsigned kMaxDefaultJobs = 4;
+constexpr uint64_t kContentBytes = uint64_t{6} << 30; // what the converted files and the pack take, with some to spare
 
 struct InputFile
 {
@@ -202,10 +205,14 @@ bool WritePackage(LivePackage& package, const std::string& name, const fs::path&
 class Installer
 {
 public:
-    explicit Installer(const Options& options_) : options(options_), fingerprint(ConverterFingerprint()) {}
-
-    int Run()
+    Installer(const Options& options_, Monitor& monitor_)
+        : options(options_), monitor(monitor_), fingerprint(ConverterFingerprint())
     {
+    }
+
+    bool Run(std::string* why)
+    {
+        monitor.Begin(Step::Convert, 0);
         FindFiles(options.game, "assets", &files);
         ReadNames(options.game, &names);
         if (fs::is_directory(options.update))
@@ -215,8 +222,13 @@ public:
         }
         if (fs::is_directory(options.dlc))
             FindPackages();
+        uint64_t total = 0;
         for (const InputFile& file : files)
+        {
             stamps[file.name] = file.stamp;
+            total += file.size;
+        }
+        monitor.Begin(Step::Convert, total);
         std::stable_sort(files.begin(), files.end(),
                          [](const InputFile& a, const InputFile& b) { return a.size > b.size; });
 
@@ -228,8 +240,8 @@ public:
         }
         if (!WriteIndex())
         {
-            std::fprintf(stderr, "can't write %s\n", options.out.string().c_str());
-            return 1;
+            *why = std::format("can't write {}", options.out.string());
+            return false;
         }
         CopyPlainFiles(options.game, options.out);
         CopyPlainFiles(options.update, options.out / "update");
@@ -243,15 +255,16 @@ public:
             worker.join();
         NameFiles(); // models name textures that may have been written before them
         journal.close();
-        WritePackages();
+        if (!monitor.IsStopping())
+            WritePackages();
 
         const bool wrote = WriteIndex();
         if (!wrote)
-            std::fprintf(stderr, "can't write the index\n");
+            *why = "can't write the index";
         std::printf("%u assets converted, %u failed\n", converted.load(), failed.load());
         for (const auto& [type, count] : unconverted)
             std::printf("%u %s assets left out: nothing converts them yet\n", count, type.c_str());
-        return wrote && !failed ? 0 : 1;
+        return wrote && !monitor.IsStopping();
     }
 
 private:
@@ -264,11 +277,9 @@ private:
                 continue;
             auto package = std::make_shared<LivePackage>();
             std::string why;
-            if (!package->Open(entry.path(), &why) || package->TitleId() != kTitleId ||
-                package->ContentType() != kMarketplaceContent)
+            if (!OpenDlc(entry.path(), package.get(), &why))
             {
-                std::fprintf(stderr, "%s left out: %s\n", entry.path().string().c_str(),
-                             why.empty() ? "not this game's downloaded content" : why.c_str());
+                std::fprintf(stderr, "%s left out: %s\n", entry.path().string().c_str(), why.c_str());
                 continue;
             }
             const std::string name = PackageName(entry.path());
@@ -361,7 +372,7 @@ private:
             if (WritePackage(*package, name, options.out, &why))
                 continue;
             ++failed;
-            std::fprintf(stderr, "dlc/%s: %s\n", name.c_str(), why.c_str());
+            monitor.Report(std::format("dlc/{}: {}", name, why));
         }
     }
 
@@ -381,17 +392,19 @@ private:
 
     void Work()
     {
-        for (size_t i = next++; i < files.size(); i = next++)
+        for (size_t i = next++; i < files.size() && !monitor.IsStopping(); i = next++)
         {
+            uint64_t counted = 0; // of the file's bytes, in the monitor
             // An exception here is a bad allocation or a full disk's stream; the file is tried again next time.
             try
             {
-                Convert(files[i]);
+                Convert(files[i], &counted);
             }
             catch (const std::exception& problem)
             {
                 Fail(files[i], files[i].id, problem.what());
             }
+            monitor.Add(files[i].size - counted);
         }
     }
 
@@ -422,7 +435,7 @@ private:
     // A bundle's row is written once all its assets are, and holds the converters' fingerprint as well.
     std::string BundleStamp(const InputFile& file) const { return std::format("{}-{:08x}", file.stamp, fingerprint); }
 
-    void Convert(const InputFile& file)
+    void Convert(const InputFile& file, uint64_t* counted)
     {
         const uint32_t type = AssetId_GetType(file.id);
         if (type == AssetType_Bundle || type == AssetType_StreamBundle)
@@ -440,6 +453,7 @@ private:
 
         SourceFile source;
         std::string why;
+        monitor.SetFile(file.name);
         if (!OpenSource(file, &source, &why))
         {
             Fail(file, file.id, why);
@@ -447,8 +461,15 @@ private:
         }
 
         bool complete = options.only.empty();
+        const uint64_t share = file.size / std::max<size_t>(1, source.Entries().size());
         for (const SourceFile::Entry& entry : source.Entries())
+        {
+            if (monitor.IsStopping())
+                return;
             complete &= ConvertAsset(file, source, entry);
+            monitor.Add(share);
+            *counted += share;
+        }
         if (source.IsBundle() && complete && !WriteBundle(file, source))
             Fail(file, file.id, "can't be written");
     }
@@ -568,12 +589,11 @@ private:
     void Fail(const InputFile& file, uint32_t id, std::string_view why)
     {
         ++failed;
-        std::lock_guard guard(lock);
-        std::fprintf(stderr, "%s: %s %08x: %.*s\n", file.name.c_str(), TypeName(id).c_str(), id,
-                     static_cast<int>(why.size()), why.data());
+        monitor.Report(std::format("{}: {} {:08x}: {}", file.name, TypeName(id), id, why));
     }
 
     const Options& options;
+    Monitor& monitor;
     const uint32_t fingerprint;
     AssetNames names;
     std::vector<InputFile> files;
@@ -591,16 +611,55 @@ private:
 };
 } // namespace
 
+unsigned DefaultJobs()
+{
+    return std::clamp(std::thread::hardware_concurrency(), 1u, kMaxDefaultJobs);
+}
+
+bool Extract(const Options& options, Monitor& monitor, std::string* why)
+{
+    std::error_code error;
+    const uint64_t roomToLeave = fs::exists(options.out / assets::kIndexFile, error) ? 0 : kContentBytes;
+    if (!options.disc.empty() && !ExtractDisc(options.disc, options.game, roomToLeave, monitor, why))
+        return false;
+    if (!options.titleUpdate.empty() && !ExtractTitleUpdate(options.titleUpdate, options.update, monitor, why))
+        return false;
+    return std::all_of(options.packages.begin(), options.packages.end(),
+                       [&](const fs::path& package) { return AddDlc(package, options.dlc, monitor, why); });
+}
+
+bool Convert(const Options& options, Monitor& monitor, std::string* why)
+{
+    return Installer(options, monitor).Run(why);
+}
+
+bool Pack(const Options& options, Monitor& monitor, std::string* why)
+{
+    if (options.pack)
+        return WritePack(options.out, options.redo, options.jobs, monitor, why);
+    std::error_code error;
+    fs::remove(options.out / assets::kPackFile, error);
+    if (error)
+        *why = "can't remove the old pack while denut is running";
+    return !error;
+}
+
 int Install(const Options& options)
 {
+    Monitor monitor;
+    std::string why;
     try
     {
-        return Installer(options).Run();
+        const bool isReady =
+            options.onlyPack || (Extract(options, monitor, &why) && Convert(options, monitor, &why));
+        if (isReady && Pack(options, monitor, &why))
+            return monitor.Problems() ? 1 : 0;
     }
     catch (const std::exception& problem)
     {
-        std::fprintf(stderr, "%s\n", problem.what());
-        return 1;
+        why = problem.what();
     }
+    std::fprintf(stderr, "%s\n", why.c_str());
+    return 1;
 }
 } // namespace install

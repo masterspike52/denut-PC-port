@@ -436,11 +436,30 @@ uint32_t OpenAlbum(PhotoMode* mode, void (*onClosed)(PhotoMode*), bool pick)
     return App_OpenScene(g_app, kAlbumScene, &params, static_cast<uint32_t>(g_session.players[0]->padIndex), 0,
                          0, 0, 0, 0);
 }
+
+constexpr float kPolaroidWidth = 0.68f * kMenuCanvasWidth;
+constexpr float kPhotoWidth = 0.87987357f; // of the polaroid
+
+// Puts the quads and the photo in the middle, whatever shape the picture has by now.
+void PlaceAcross(PhotoMode* mode)
+{
+    if (!mode->viewfinderQuad || !mode->polaroidQuad)
+        return;
+    const float width = Layout_Width();
+    mode->viewfinderQuad->x = width * 0.5f;
+    mode->polaroidQuad->x = width * 0.5f;
+    const float right = kPolaroidWidth * kPhotoWidth / width;
+    g_photoQuad[0].x = -right;
+    g_photoQuad[1].x = right;
+    g_photoQuad[2].x = right;
+    g_photoQuad[3].x = -right;
+}
 } // namespace
 
 // 0x82269D20. States 8 and 9 hold their message 3 seconds; after the step the flash fades.
 void UsesStr_ReplayPhotoHideShow(PhotoMode* mode)
 {
+    PlaceAcross(mode);
     if (mode->state == 8)
     {
         if (Time_SinceStartup() - mode->saveStartTime > kMessageTime)
@@ -965,23 +984,19 @@ void WorldHook7_helper_82268538(PhotoMode* mode)
 // 0x825157A0. The quads aren't checked for a texture.
 void PhotoMode_Init(PhotoMode* mode, GameWorld* world)
 {
-    constexpr float kPolaroidWidth = 0.68f;        // of the screen
-    constexpr float kPolaroidRaise = 50.0f;        // above the centre
-    constexpr float kPhotoWidth = 0.87987357f;     // of the polaroid
-    constexpr float kPhotoTop = 0.081447966f;      // of its height, below its top
+    constexpr float kPolaroidRaise = 50.0f;    // above the centre
+    constexpr float kPhotoTop = 0.081447966f; // of its height, below its top
     mode->world = world;
     mode->isShutDown = 0;
     mode->onExit = nullptr;
     mode->photoBuffer = nullptr;
     mode->thumbnailBuffer = nullptr;
     mode->enterTime = Time_SinceStartup();
-    const int32_t width = static_cast<int32_t>(g_displaySettings.width);
-    const int32_t height = static_cast<int32_t>(g_displaySettings.height);
+    const int32_t height = kLayoutHeight;
 
     AssetId id;
     NamedAssets_Find("photo_viewfinder", &id);
     Group823AE9F8(&mode->viewfinderQuad, &id, 0xFFFFFFFF);
-    mode->viewfinderQuad->x = static_cast<float>(width / 2);
     mode->viewfinderQuad->y = static_cast<float>(height / 2);
 
     NamedAssets_Find("photo_polaroid", &id);
@@ -990,25 +1005,21 @@ void PhotoMode_Init(PhotoMode* mode, GameWorld* world)
     const float textureWidth = static_cast<float>(GetU16_24(polaroid->texture));
     const float textureHeight = static_cast<float>(GetU16_26(polaroid->texture));
     const float scale = polaroid->scaleX;
-    const float fit = static_cast<float>(width) * kPolaroidWidth / (scale * textureWidth);
+    const float fit = kPolaroidWidth / (scale * textureWidth);
     const float shownWidth = scale * textureWidth * fit;
     const float shownHeight = scale * textureHeight * fit;
     const float y = static_cast<float>(height / 2) - kPolaroidRaise;
-    polaroid->x = static_cast<float>(width / 2);
     polaroid->y = y;
     polaroid->scaleX = shownWidth / (scale * textureWidth);
     polaroid->scaleY = shownHeight / (scale * textureHeight);
     const float halfHeight = static_cast<float>(height) * 0.5f;
-    const float right = shownWidth * kPhotoWidth / static_cast<float>(width);
     const float top = (halfHeight - (shownHeight * kPhotoTop - (shownHeight * 0.5f - y))) / halfHeight;
-    g_photoQuad[1].x = right;
-    g_photoQuad[2].x = right;
-    g_photoQuad[0].x = -right;
-    g_photoQuad[3].x = -right;
     g_photoQuad[0].y = top;
     g_photoQuad[1].y = top;
-    g_photoQuad[2].y = top - right * 2.0f;
-    g_photoQuad[3].y = top - right * 2.0f;
+    const float photoHeight = kPolaroidWidth * kPhotoWidth * 2.0f / static_cast<float>(kMenuCanvasWidth);
+    g_photoQuad[2].y = top - photoHeight;
+    g_photoQuad[3].y = top - photoHeight;
+    PlaceAcross(mode);
 
     if (g_session.hasFirstPlayer)
     {

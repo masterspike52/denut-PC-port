@@ -407,15 +407,14 @@ void UpdateSceneObjects(GameWorld* world)
     if (actors.end != actors.data)
     {
         GameWorld* actorWorld = world->objectsWorld;
-        auto** end = reinterpret_cast<WorldUpdatedObject**>(actors.end);
-        for (auto** it = reinterpret_cast<WorldUpdatedObject**>(actors.data); it < end; ++it)
+        auto** end = InlineArray_End<WorldEntityObject*>(actors);
+        for (auto** it = InlineArray_Begin<WorldEntityObject*>(actors); it < end; ++it)
         {
-            WorldUpdatedObject* actor = *it;
-            if (actor->skipsUpdate)
+            WorldEntityObject* actor = *it;
+            if (actor->removalLink.prev)
                 continue;
-            actor->stepTime = actor->timeScale * WorldFrameTime(actorWorld);
-            // The Xbox doesn't set f1 for this call; the port passes stepTime.
-            actor->vf5(actorWorld, actor->stepTime);
+            actor->frameTime = actor->timeScale * WorldFrameTime(actorWorld);
+            actor->vf5(actorWorld);
         }
         actors.count = 0;
         actors.end = actors.data;
@@ -2784,7 +2783,7 @@ void WorldHook4_util_82393AF0(GameWorld* world, int32_t intro, int32_t skip)
             bool idle;
             {
                 std::lock_guard guard(g_fileManager->lock);
-                idle = g_fileManager->active.empty();
+                idle = !FileManager_IsBusy(g_fileManager);
             }
             if (idle && g_fileManager->requests->IsEmpty())
                 break;
@@ -4145,7 +4144,8 @@ void World_StepState_helper_823848A0(GameWorld* world)
         SceneListObject::FromLink40(link)->vf3(&message);
 }
 
-// 0x82394308. Hands objMsgId_Scene_Begin to the 0x888 actors without skipsUpdate; the Xbox passes world + 0x7F8.
+// 0x82394308. Hands objMsgId_Scene_Begin to the 0x888 actors that aren't leaving; the Xbox passes world + 0x7F8.
+// One that hears it after its objMsgId_Scene_End would stay a user of its streamed textures once it's gone.
 void World_StepState_helper_82394308(GameWorld* world)
 {
     InlineArray& actors = world->updatedObjects;
@@ -4153,10 +4153,9 @@ void World_StepState_helper_82394308(GameWorld* world)
         return;
     WorldMessage message;
     WorldMessage_Init(&message, kObjMsgSceneBegin);
-    for (auto** it = reinterpret_cast<WorldUpdatedObject**>(actors.data);
-         it < reinterpret_cast<WorldUpdatedObject**>(actors.end); ++it)
+    for (auto** it = InlineArray_Begin<WorldEntityObject*>(actors); it < InlineArray_End<WorldEntityObject*>(actors); ++it)
     {
-        if (!(*it)->skipsUpdate)
+        if (!(*it)->removalLink.prev)
             (*it)->vf3(&message);
     }
     if (actors.count > 5)
@@ -4171,8 +4170,7 @@ void World_StepState_helper_82394398(GameWorld* world)
         return;
     WorldMessage message;
     WorldMessage_Init(&message, kObjMsgScenePrepare);
-    for (auto** it = reinterpret_cast<WorldUpdatedObject**>(actors.data);
-         it < reinterpret_cast<WorldUpdatedObject**>(actors.end); ++it)
+    for (auto** it = InlineArray_Begin<WorldEntityObject*>(actors); it < InlineArray_End<WorldEntityObject*>(actors); ++it)
         (*it)->vf3(&message);
 }
 
@@ -5176,7 +5174,8 @@ void WorldHook4_helper_82503978(WorldLevel* level)
         level->hasTransitionHold = 1;
         return;
     }
-    if (level->leaveDelay > 0.0f)
+    // The Xbox waits all of it, behind a wall that has long covered the screen; the machines of a network game agree on it.
+    if (level->leaveDelay > 0.0f && (g_isOnline || !Game_IsLoading()))
     {
         const WorldClock& clock = level->world->clock;
         level->leaveDelay -= clock.stopTime <= 0.0f ? clock.timeScale * g_frameTime : 0.0f;
@@ -7012,10 +7011,10 @@ Vec4 FloorPlane(const Vec4* position)
 } // namespace
 
 // 0x825110E8. With a box the Xbox writes the height unchecked.
-void WorldHook1_callback(void* unk, const EnclosedAreaBody* body, const Vec4* position, float* height,
+void WorldHook1_callback(void* unk, void* body, const Vec4* position, float* height,
                          float* rate, Vec4* plane, Vec4* velocity)
 {
-    const Entity* const entity = body->entity;
+    const auto* const entity = static_cast<const Entity*>(HavokEntity_UserData(body));
     if (const EnclosedAreaBox* const box = entity->areaBox)
     {
         if (velocity)
@@ -7036,7 +7035,7 @@ void WorldHook1_callback(void* unk, const EnclosedAreaBody* body, const Vec4* po
 }
 
 // 0x82511238
-void WorldHook1_callback_82511238(void* unk, const EnclosedAreaBody* body, const Vec4* position,
+void WorldHook1_callback_82511238(void* unk, void* body, const Vec4* position,
                                   float* height, float* rate, Vec4* plane, Vec4* velocity)
 {
     if (rate)
@@ -7046,14 +7045,14 @@ void WorldHook1_callback_82511238(void* unk, const EnclosedAreaBody* body, const
 }
 
 // 0x82511270. Only answers when asked for the height.
-void WorldHook1_callback_82511270(void* unk, const EnclosedAreaBody* body, const Vec4* position,
+void WorldHook1_callback_82511270(void* unk, void* body, const Vec4* position,
                                   float* height, float* rate, Vec4* plane, Vec4* velocity)
 {
     if (!height)
         return;
     if (velocity)
         *velocity = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
-    const Entity* const entity = body->entity;
+    const auto* const entity = static_cast<const Entity*>(HavokEntity_UserData(body));
     const EnclosedAreaBox* const box = entity->areaBox;
     *height = box ? GroupBoxHeight(box, entity) : kNoSurface;
     if (rate)
@@ -7620,9 +7619,50 @@ void WorldHook3(void* world)
 namespace
 {
 constexpr uint32_t kTiledA8R8G8B8 = 0x28280186; // g_photoTexture's format, tiled
+
+// Fills the texture with the middle of a picture that's at least as large, each of its pixels the mean of those it
+// covers. Both have four bytes to a pixel.
+void ShrinkPicture(uint8_t* dest, const XGTextureDesc& destDesc, const uint8_t* source, const XGTextureDesc& sourceDesc)
+{
+    const float ratio = std::min(static_cast<float>(sourceDesc.width) / static_cast<float>(destDesc.width),
+                                 static_cast<float>(sourceDesc.height) / static_cast<float>(destDesc.height));
+    const float left = (static_cast<float>(sourceDesc.width) - static_cast<float>(destDesc.width) * ratio) * 0.5f;
+    const float top = (static_cast<float>(sourceDesc.height) - static_cast<float>(destDesc.height) * ratio) * 0.5f;
+    const auto cover = [ratio](float start, uint32_t at, uint32_t size, uint32_t* first, uint32_t* last) {
+        const float from = start + static_cast<float>(at) * ratio;
+        *first = std::min(static_cast<uint32_t>(from), size - 1);
+        *last = std::clamp(static_cast<uint32_t>(std::ceil(from + ratio)), *first + 1, size);
+    };
+    for (uint32_t y = 0; y < destDesc.height; ++y)
+    {
+        uint32_t firstRow = 0;
+        uint32_t lastRow = 0;
+        cover(top, y, sourceDesc.height, &firstRow, &lastRow);
+        uint8_t* out = dest + size_t{destDesc.rowPitch} * y;
+        for (uint32_t x = 0; x < destDesc.width; ++x, out += 4)
+        {
+            uint32_t firstColumn = 0;
+            uint32_t lastColumn = 0;
+            cover(left, x, sourceDesc.width, &firstColumn, &lastColumn);
+            uint32_t sums[4] = {};
+            for (uint32_t row = firstRow; row < lastRow; ++row)
+            {
+                const uint8_t* texel = source + size_t{sourceDesc.rowPitch} * row + size_t{firstColumn} * 4;
+                for (uint32_t column = firstColumn; column < lastColumn; ++column, texel += 4)
+                {
+                    for (int32_t channel = 0; channel < 4; ++channel)
+                        sums[channel] += texel[channel];
+                }
+            }
+            const uint32_t count = (lastRow - firstRow) * (lastColumn - firstColumn);
+            for (int32_t channel = 0; channel < 4; ++channel)
+                out[channel] = static_cast<uint8_t>((sums[channel] + count / 2) / count);
+        }
+    }
+}
 }
 
-// 0x825160B0. Copies the front buffer into the texture; false when there is none.
+// 0x825160B0. Copies the front buffer into the texture, shrunk if it's larger; false when there is none.
 bool WorldHook8_util(D3DTexture* texture)
 {
     D3DDevice_BlockUntilIdle(g_device);
@@ -7647,10 +7687,19 @@ bool WorldHook8_util(D3DTexture* texture)
     World_util_8263E420(texture, 0, 0, 0, &dest, &destLayout[0], &destLayout[1], &destLayout[2]);
     XGTextureDesc destDesc;
     D3DTexture_WriteLevel(texture, 0, &destDesc);
-    const D3DRect rect{0, 0, static_cast<int32_t>(frontDesc.width), static_cast<int32_t>(frontDesc.height)};
-    TextureResource_util_827E5428(dest, destDesc.rowPitch, nullptr, source,
-                                  frontDesc.rowPitch / frontDesc.bytesPerBlock, frontDesc.heightInBlocks, &rect,
-                                  frontDesc.bytesPerBlock);
+    if (destDesc.width == frontDesc.width && destDesc.height == frontDesc.height)
+    {
+        const D3DRect rect{0, 0, static_cast<int32_t>(frontDesc.width), static_cast<int32_t>(frontDesc.height)};
+        TextureResource_util_827E5428(dest, destDesc.rowPitch, nullptr, source,
+                                      frontDesc.rowPitch / frontDesc.bytesPerBlock, frontDesc.heightInBlocks, &rect,
+                                      frontDesc.bytesPerBlock);
+    }
+    else
+    {
+        XGTextureDesc copyDesc;
+        D3DTexture_WriteLevel(&copy, 0, &copyDesc);
+        ShrinkPicture(static_cast<uint8_t*>(dest), destDesc, static_cast<const uint8_t*>(source), copyDesc);
+    }
     D3DResource_Unlock(texture, texture->baseAddressWord & ~0xFFFu, texture->mipAddressWord & ~0xFFFu);
     D3DResource_Unlock(&copy, copy.baseAddressWord & ~0xFFFu, copy.mipAddressWord & ~0xFFFu);
     return true;

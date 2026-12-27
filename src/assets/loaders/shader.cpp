@@ -1,5 +1,6 @@
 #include <cstddef>
 #include <cstring>
+#include <utility>
 
 #include "assets/gpu_data.h"
 #include "assets/loader.h"
@@ -9,24 +10,22 @@
 
 namespace assets
 {
-namespace
+uint32_t AddShaderReference(ShaderSlot slot, std::span<const uint8_t> data, RecordBlob* blob)
 {
-constexpr size_t kAlignment = alignof(render::ShaderReference);
-}
-
-uint32_t AddShaderReference(const render::Program& program, std::span<const uint8_t> data, RecordBlob* blob)
-{
-    const render::ShaderReference reference{&program, static_cast<uint32_t>(data.size())};
+    constexpr size_t kAlignment = alignof(render::ShaderReference);
+    const render::ShaderReference reference{nullptr, static_cast<uint32_t>(data.size())};
     const size_t at = (blob->bytes.size() + kAlignment - 1) & ~(kAlignment - 1);
     blob->bytes.resize(at + sizeof(reference));
     std::memcpy(blob->bytes.data() + at, &reference, sizeof(reference));
     blob->bytes.insert(blob->bytes.end(), data.begin(), data.end());
+    slot.at = static_cast<uint32_t>(at);
+    blob->shaders.push_back(std::move(slot));
     return static_cast<uint32_t>(at);
 }
 
 // The Xbox's record in PC byte order, then which shader of ours it is. Where the microcode was stays zero, as nothing on
 // PC reads it.
-bool LoadShader(const InstalledFile& file, LoadedAsset* out)
+bool BuildShader(const InstalledFile& file, BuiltAsset* out)
 {
     Json document;
     if (!file.ReadJson(&document))
@@ -37,7 +36,7 @@ bool LoadShader(const InstalledFile& file, LoadedAsset* out)
     if (!size || !data || !size->GetUnsigned(&bytes) || bytes < sizeof(D3DShaderCode) || bytes > UINT32_MAX)
         return false;
 
-    RecordBlob blob;
+    RecordBlob& blob = out->blob;
     Codec codec(*data, static_cast<uint32_t>(bytes), &blob);
     VisitShaderRecord(codec, 0);
     if (!codec.Ok())
@@ -46,14 +45,13 @@ bool LoadShader(const InstalledFile& file, LoadedAsset* out)
 
     D3DShaderCode code;
     std::memcpy(&code, blob.bytes.data(), sizeof(code));
-    const render::Program* const program = render::FindAssetProgram(file.Row().id, (code.flags & kShaderIsVertex) != 0);
-    if (!program)
-        return false;
+    ShaderSlot slot;
+    slot.found = code.flags & kShaderIsVertex ? ShaderSlot::Found::ByVertexAsset : ShaderSlot::Found::ByPixelAsset;
+    slot.asset = file.Row().id;
     constexpr uint32_t kSlot = offsetof(D3DShaderCode, shaderAddress);
-    const uint32_t reference = AddShaderReference(*program, {}, &blob);
+    const uint32_t reference = AddShaderReference(std::move(slot), {}, &blob);
     std::memcpy(blob.bytes.data() + kSlot, &reference, sizeof(reference));
     blob.pointers.push_back(kSlot);
-    out->address = PlaceRecord(blob, kAlignment);
-    return out->address != nullptr;
+    return true;
 }
 } // namespace assets

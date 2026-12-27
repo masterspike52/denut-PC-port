@@ -12,6 +12,7 @@
 #include "game/achievements.h"
 #include "game/audio.h"
 #include "game/audio_main.h"
+#include "game/display.h"
 #include "game/engine.h"
 #include "game/game_globals.h"
 #include "game/global_shaders.h"
@@ -290,6 +291,22 @@ void SetScale(KlungosDLCSprite* sprite, float x, float y)
     sprite->transformChanged = 1;
 }
 
+// Has the cabinet cover the picture, so that a wider one loses some of its top and bottom. The Xbox does it once, from
+// the front buffer's size.
+void PlaceCabinet(KlungosDLC* dlc)
+{
+    dlc->displayWidth = static_cast<int32_t>(g_displaySettings.width);
+    dlc->displayHeight = static_cast<int32_t>(g_displaySettings.height);
+    const float stretch = dlc->isWidescreen ? 1.0f : 1.3333334f;
+    const float x = static_cast<float>(dlc->displayWidth) * 0.5f;
+    const float y = static_cast<float>(dlc->displayHeight) * 0.5f;
+    const float scale = Layout_CoveringScale();
+    SetPosition(dlc->cabinet, x, y);
+    SetScale(dlc->cabinet, scale * stretch, scale);
+    SetPosition(dlc->gameSprite, x, y);
+    SetScale(dlc->gameSprite, scale * stretch * 2.0f, scale * 2.0f);
+}
+
 template <typename T>
 void DeleteAll(std::vector<T*>& items)
 {
@@ -449,12 +466,6 @@ KlungosDLCSprite::~KlungosDLCSprite()
 KlungosDLCRenderer::KlungosDLCRenderer(D3DDevice* device)
     : renderDevice(device), vertexShader(nullptr), pixelShader(nullptr), vertexDeclaration(nullptr), savedVertexShader(nullptr), savedPixelShader(nullptr), savedDeclaration(nullptr)
 {
-    D3DTexture* const frontBuffer = device->frontBuffer;
-    if (frontBuffer)
-        D3DResource_AddRef(frontBuffer);
-    D3DSurfaceDesc desc;
-    D3DSurface_GetDesc(reinterpret_cast<D3DSurface*>(frontBuffer), &desc);
-    D3DResource_Release(frontBuffer);
     vertexDeclaration = D3DDevice_CreateVertexDeclaration(kSpriteElements);
     D3DXBuffer* shader = nullptr;
     D3DXBuffer* errors = nullptr;
@@ -470,7 +481,8 @@ KlungosDLCRenderer::KlungosDLCRenderer(D3DDevice* device)
     {
         pixelShader = D3DDevice_CreatePixelShader(shader->GetBufferPointer());
         shader->Release();
-        KlungosDLCRenderer_SetScreenSize(this, static_cast<int32_t>(desc.width), static_cast<int32_t>(desc.height));
+        KlungosDLCRenderer_SetScreenSize(this, static_cast<int32_t>(g_displaySettings.width),
+                                         static_cast<int32_t>(g_displaySettings.height));
     }
 }
 
@@ -1212,29 +1224,15 @@ KlungosDLC::KlungosDLC(D3DTexture* sheet, const AssetId* const* levels, const ui
     jingleEmitter = {nullptr, 0xFFFFFFFF, -1};
     Common_util_821ED008(jingleEmitter.emitter, 1.0f);
 
-    D3DTexture* const frontBuffer = renderDevice->frontBuffer;
-    if (frontBuffer)
-        D3DResource_AddRef(frontBuffer);
-    D3DSurfaceDesc desc;
-    D3DSurface_GetDesc(reinterpret_cast<D3DSurface*>(frontBuffer), &desc);
-    D3DResource_Release(frontBuffer);
-    displayWidth = static_cast<int32_t>(desc.width);
-    displayHeight = static_cast<int32_t>(desc.height);
     isWidescreen = g_isWidescreen != 0;
     Group82700178(renderDevice, kRenderWidth, kRenderHeight, 1, 1, kRenderFormat, 0, &gameTexture);
     gameTarget = D3DDevice_CreateSurface(kRenderWidth, kRenderHeight, kRenderFormat, 0, nullptr);
     renderer = new KlungosDLCRenderer(renderDevice);
-    const float stretch = isWidescreen ? 1.0f : 1.3333334f;
-
     cabinet = new KlungosDLCSprite(spriteSheet, spriteRects[kRectCabinet], nullptr);
-    SetPosition(cabinet, static_cast<float>(displayWidth) * 0.5f, static_cast<float>(displayHeight) * 0.5f);
     menuBackdrop = new KlungosDLCSprite(spriteSheet, spriteRects[kRectMenus], nullptr);
     SetPosition(menuBackdrop, static_cast<float>(screenWidth) * 0.5f, static_cast<float>(screenHeight) * 0.5f);
-    SetScale(cabinet, stretch, 1.0f);
     gameSprite = new KlungosDLCSprite(gameTexture, D3DRect{0, 0, screenWidth, screenHeight}, nullptr);
-    SetPosition(gameSprite, static_cast<float>(displayWidth) * 0.5f, static_cast<float>(displayHeight) * 0.5f);
-    const float scale = static_cast<float>(displayHeight) * 0.0013888889f;
-    SetScale(gameSprite, scale * stretch * 2.0f, scale * 2.0f);
+    PlaceCabinet(this);
 
     const D3DXVector2 corner = {0.0f, 0.0f};
     for (int32_t i = 0; i < 3; ++i)
@@ -1412,6 +1410,7 @@ void KlungosDLC::vf1()
     }
     D3DDevice_Resolve(renderDevice, 0, nullptr, gameTexture, nullptr, 0, 0, nullptr, 0.0f, 0, nullptr);
     D3DDevice_SetRenderTarget(renderDevice, 0, savedTarget);
+    PlaceCabinet(this);
     KlungosDLCRenderer_SetScreenSize(renderer, displayWidth, displayHeight);
     KlungosDLCRenderer_SetRenderState(renderer);
     D3DDevice_SetStateBit31(renderDevice, 0);

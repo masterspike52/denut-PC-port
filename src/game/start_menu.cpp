@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <iterator>
+#include <utility>
 
 #include "core/array.h"
 #include "core/frame_timer.h"
@@ -406,8 +407,9 @@ void StartMenu_SetState(StartMenu* menu, int32_t state)
 {
     if (menu->isClosing)
         return;
+    const bool leavesGraphics = menu->showsGraphics && menu->currentState == kStateGameInformation;
     if (menu->hasChangedState)
-        Audio_PlayCueFromTable(g_frontendSounds, state == kStateRoot);
+        Audio_PlayCueFromTable(g_frontendSounds, state == kStateRoot || leavesGraphics);
     else
         menu->hasChangedState = 1;
 
@@ -421,6 +423,12 @@ void StartMenu_SetState(StartMenu* menu, int32_t state)
         g_isOnlineAwaitingSignIn = 0;
         break;
     case kStateGameInformation:
+        if (leavesGraphics)
+        {
+            GameInformation_LeaveGraphics(static_cast<GameInformation*>(menu->gameInformation));
+            menu->showsGraphics = 0;
+            menu->startsOnGraphics = state == kStateDisplay;
+        }
         CloseSettingsScene(menu->gameInformation);
         menu->gameInformation = nullptr;
         HideFooter(menu);
@@ -500,6 +508,8 @@ void StartMenu_SetState(StartMenu* menu, int32_t state)
     if (!camera)
         return;
     menu->isPagePending = 1;
+    if (menu->showsGraphics || menu->startsOnGraphics)
+        return; // the camera stays where the display settings have it
     CutscenePlayer* const player = camera->world->cutscenePlayer;
     if (state >= 0)
     {
@@ -792,7 +802,14 @@ void StartMenu::vf6(float frameTime)
     case kStateMultiPlayer: StartMenu_UpdateMultiPlayer(this); break;
     case kStateGameInformation:
         if (isPagePending)
+        {
             StartMenu_OpenGameInformation(this);
+        }
+        else if (showsGraphics && static_cast<GameInformation*>(gameInformation)->wantsBack)
+        {
+            StartMenu_SetState(this, kStateDisplay);
+            StartMenu_OpenDisplaySettings(this);
+        }
         break;
     case kStatePhotos:
         if (isPagePending)
@@ -804,7 +821,15 @@ void StartMenu::vf6(float frameTime)
         break;
     case kStateDisplay:
         if (isPagePending)
+        {
             StartMenu_OpenDisplaySettings(this);
+        }
+        else if (std::exchange(wantsGraphics, 0) && !isClosing)
+        {
+            showsGraphics = 1;
+            StartMenu_SetState(this, kStateGameInformation);
+            StartMenu_OpenGameInformation(this);
+        }
         break;
     case kStateAudio:
         if (isPagePending)
@@ -852,7 +877,10 @@ int32_t StartMenu::vf13(void* source, int32_t, uint8_t user)
     case kStateGameInformation:
         if (source != backButton)
             return 0;
-        StartMenu_SetState(this, kStateRoot);
+        if (currentState == kStateGameInformation && showsGraphics)
+            static_cast<GameInformation*>(gameInformation)->wantsBack = 1;
+        else
+            StartMenu_SetState(this, kStateRoot);
         return 1;
     case kStateDisplay: return StartMenu_HandleDisplaySettingsPress(this, source);
     case kStateAudio: return StartMenu_HandleAudioSettingsPress(this, source);
@@ -1096,6 +1124,11 @@ void StartMenu_ShowControlSettings(StartMenu* menu)
 // 0x825A0F98. As the audio page's, for the display page's sliders; leaving marks the settings changed.
 int32_t StartMenu_HandleDisplaySettingsPress(StartMenu* menu, void* source)
 {
+    if (DisplaySettings_IsGraphicsPress(menu->displaySettings, source, menu->aButton))
+    {
+        menu->wantsGraphics = 1;
+        return 1;
+    }
     if (source == menu->aButton)
     {
         DisplaySettingsScene* const display = menu->displaySettings;
@@ -1138,7 +1171,7 @@ void StartMenu_OpenDisplaySettings(StartMenu* menu)
 {
     if (!Class82158240_util(menu->houseInterior))
         return;
-    const SettingsParams params{menu->buttonBarScene, "back", 0};
+    const SettingsParams params{menu->buttonBarScene, "back", 0, std::exchange(menu->startsOnGraphics, 0)};
     UIScene_LoadChildScene(menu, u"displaySettings", kDisplaySettingsScene, &menu->displaySettingsScene, menu->userIndex, menu->ownerWorld,
                            0, 0, &params, 0);
     menu->displaySettings = static_cast<DisplaySettingsScene*>(
@@ -1152,7 +1185,8 @@ void StartMenu_OpenGameInformation(StartMenu* menu)
 {
     if (!Class82158240_util(menu->houseInterior))
         return;
-    const GameInformationParams params{menu->buttonBarScene, "back", menu->toolBarListControl, menu->toolBarBackdrop, menu->titleText, 1};
+    const GameInformationParams params{menu->buttonBarScene, "back", menu->toolBarListControl, menu->toolBarBackdrop, menu->titleText, 1,
+                                       menu->showsGraphics};
     UIScene_LoadChildScene(menu, u"gameInformation", kGameInformationScene, &menu->gameInformationScene, menu->userIndex, menu->ownerWorld,
                            0, 0, &params, 0);
     menu->gameInformation = static_cast<GameInformation*>(

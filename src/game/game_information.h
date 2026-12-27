@@ -22,6 +22,7 @@ struct GameInformationParams
     void* boardHiddenElement;  // 0x0C, an element hidden while a leaderboard shows
     void* titleText;           // 0x10, the title text element; its text is kept and put back on the menu
     int32_t offersCredits;     // 0x14, set to offer the credits
+    int32_t showsGraphics = 0; // not the Xbox's: set to list the graphics options instead of the menu
 };
 
 // The GameInformation scene (scene 27, vtable 0x8214D060), 848 bytes on the Xbox: a menu of the game's stats,
@@ -72,6 +73,11 @@ struct GameInformation : UIScene
     uint32_t pageBeforeBox = 0;    // 0x144, the page to go back to once the box closes
     char16_t openingTitle[256] = {}; // 0x148, the title's text as it was opened
     uint8_t unk348[8];
+
+    // Not the Xbox's.
+    int32_t showsGraphics = 0;    // the params'
+    int32_t wantsBack = 0;        // set once back is pressed on the graphics options; the scene it's in leaves them
+    uint32_t lastSelectFrame = 0; // when an option was last picked, as a press can come from the list and the A button
 };
 
 // The "GameInformationMenuList" list (vtable 0x8214D0C0), 32 bytes on the Xbox: g_infoMenuEntries's entries.
@@ -83,6 +89,7 @@ struct GameInformationMenuList : XuiClassList
     int32_t vf12() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0; // 0x1C, the item count
+    int32_t showsGraphics = 0; // not the Xbox's: set while its items are the graphics options
 };
 
 // The "GameStatsList" list (vtable 0x8214D330), 36 bytes on the Xbox: a page of the game's stats.
@@ -155,6 +162,10 @@ int32_t GameInformation_OnGameStatsPress(GameInformation* scene, void* source); 
 // Notify 4 from a list of the page: a sound as its current item moves; data is the move's.
 int32_t UsesStr_detailedstatistics_82562AA8(GameInformation* scene, void* source, const int32_t* data,
                                             int32_t* handled); // 0x82562AA8
+// Port-only. A press while it lists the graphics options: A and right take the next value, left the one before.
+int32_t GameInformation_OnGraphicsPress(GameInformation* scene, void* source);
+// Port-only. Gives the scene it's in its toolbar and title back, before the graphics options close.
+void GameInformation_LeaveGraphics(GameInformation* scene);
 void GameInformation_RegisterClasses(); // 0x82562DD0
 
 int32_t GameStatsList_CreateInstance(void* object, void** instance);                 // 0x82562F00

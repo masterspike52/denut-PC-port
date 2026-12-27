@@ -1,4 +1,5 @@
 #include "composite.hlsli"
+#include "samples.hlsli"
 
 // The tracks that wheels leave: the frame's ground again, seen through a height map that is followed into the ground.
 
@@ -11,6 +12,8 @@ SamplerState heightMapSampler : register(s2);
 SamplerState sceneSampler_linear : register(s3);
 SamplerState heightMapSampler_linear_t2 : register(s4);
 SamplerState sceneDepthSampler_point : register(s5);
+Texture2DMS<float4> sampledScene : register(t3); // these for what's read before it's copied to the textures
+Texture2DMS<uint2> sampledStencil : register(t5);
 
 static float3 eye = c[199].xyz;
 static float4 toScreenX = c[200];
@@ -82,19 +85,24 @@ float2 OnScreen(Ground ground, float2 place)
     return (seen * float2(0.5, -0.5) + 0.5) * viewportShare.xy + viewportShare.zw;
 }
 
-// Whether the stencil has the bit 2 or the bit 64, from its byte as a fraction.
-bool IsMarked(float2 place)
+// Whether the stencil has the bit 2 or the bit 64, which a colour has as a fraction.
+bool IsMarked(float2 place, float2 texelsAway, bool ofSamples)
 {
-    const float stencil = Arranged(sceneDepth.Sample(sceneDepthSampler_point, place), 5).z;
+    if (ofSamples)
+        return (StencilAt(sampledStencil, place, texelsAway) & 66) != 0;
+    const float2 texel = place + (texelsAway + 0.5) / SizeOf(sceneDepth);
+    const float stencil = Arranged(sceneDepth.Sample(sceneDepthSampler_point, texel), 5).z;
     return any(frac(stencil * float2(2.0, 64.0)) > 0.5);
 }
 
-float3 SceneAt(float2 place)
+float3 SceneAt(float2 place, bool ofSamples)
 {
+    if (ofSamples)
+        return SmoothAverageAt(sampledScene, place).xyz;
     return Arranged(scene.Sample(sceneSampler_linear, place + 0.5 / SizeOf(scene)), 3).xyz;
 }
 
-float4 WheelTrack(PixelInput input) : SV_Target0
+float4 Track(PixelInput input, bool ofSamples)
 {
     static const float3 kLight = float3(2.0, 2.0, 1.0) / 3.0;
     const float2 start = float2(input.tangent0.w, input.binormal0.w);
@@ -114,11 +122,10 @@ float4 WheelTrack(PixelInput input) : SV_Target0
 
     // Of the followed place and the piece's own the frame is read where the stencil says that it's ground.
     const float2 followed = OnScreen(ground, place);
-    const float2 depthTexel = 1.0 / SizeOf(sceneDepth);
-    const bool useOwn = !IsMarked(followed + float2(0.5, -1.5) * depthTexel);
-    const bool useFollowed = IsMarked(followed + float2(0.5, -0.5) * depthTexel);
-    const float3 own = SceneAt(OnScreen(ground, start));
-    const float3 moved = SceneAt(followed);
+    const bool useOwn = !IsMarked(followed, float2(0.0, -2.0), ofSamples);
+    const bool useFollowed = IsMarked(followed, float2(0.0, -1.0), ofSamples);
+    const float3 own = SceneAt(OnScreen(ground, start), ofSamples);
+    const float3 moved = SceneAt(followed, ofSamples);
     float3 colour = (useOwn ? own : 0.0) + (useFollowed ? moved : 0.0);
     if (useOwn && useFollowed)
         colour *= 0.5;
@@ -128,4 +135,14 @@ float4 WheelTrack(PixelInput input) : SV_Target0
     const float3 facing = bump.x * ground.along + bump.y * ground.across + bump.z * normal;
     const float lit = saturate(saturate(track.x * 0.5 + 0.5) + saturate(dot(facing, kLight)));
     return Tested(float4(colour * lerp(1.0, lit, opacity), track.z));
+}
+
+float4 WheelTrack(PixelInput input) : SV_Target0
+{
+    return Track(input, false);
+}
+
+float4 WheelTrackOfSamples(PixelInput input) : SV_Target0
+{
+    return Track(input, true);
 }

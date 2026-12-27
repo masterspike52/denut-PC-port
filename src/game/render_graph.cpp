@@ -12,6 +12,7 @@
 #include "game/asset_handlers.h"
 #include "game/model_instance.h"
 #include "libraries/d3d.h"
+#include "render/renderer.h"
 
 namespace
 {
@@ -99,14 +100,17 @@ void RenderResources_Init(RenderResources* resources)
     for (int32_t i = 0; i < resources->vertexBufferCount; ++i)
     {
         const RenderResourcesVertexBuffer& buffer = vertexBuffers[i];
-        Common_util_827E2BD8(buffer.length, 0, 0, buffer.baseOffset,
-                             CaffAt<D3DVertexBuffer>(*CaffAt<const uint32_t>(buffer.bufferSlot)));
+        auto* const header = CaffAt<D3DVertexBuffer>(*CaffAt<const uint32_t>(buffer.bufferSlot));
+        Common_util_827E2BD8(buffer.length, 0, 0, buffer.baseOffset, header);
+        render::PrepareBuffer(*header);
     }
     const auto* indexBuffers = CaffAt<const RenderResourcesIndexBuffer>(resources->indexBuffers);
     for (int32_t i = 0; i < resources->indexBufferCount; ++i)
     {
         const RenderResourcesIndexBuffer& buffer = indexBuffers[i];
-        Common_util_827E2C70(buffer.length, 0, buffer.format, 0, buffer.baseOffset, CaffAt<D3DIndexBuffer>(buffer.buffer));
+        auto* const header = CaffAt<D3DIndexBuffer>(buffer.buffer);
+        Common_util_827E2C70(buffer.length, 0, buffer.format, 0, buffer.baseOffset, header);
+        render::PrepareBuffer(*header);
     }
 }
 

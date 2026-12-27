@@ -1102,7 +1102,9 @@ void Vehicle_GetClass_callback_helper_8224E5A8(Entity* vehicle)
 {
     constexpr size_t kSpecospyParams = 0xB0;
     void* const body = vehicle->rigidBody;
-    if (vehicle->isBodyKeyframed != vehicle->wasBodyKeyframed)
+    if (vehicle->keyframedTimeLeft > 0.0f)
+        vehicle->keyframedTimeLeft = vehicle->isBodyKeyframed ? 0.0f : vehicle->keyframedTimeLeft - vehicle->frameTime;
+    if (vehicle->isBodyKeyframed != vehicle->wasBodyKeyframed && !(vehicle->keyframedTimeLeft > 0.0f))
     {
         hkpRigidBody_SetMotionType(static_cast<Entity_758_D4*>(body), vehicle->isBodyKeyframed ? kMotionTypeKeyframed : 1, 1,
                                    0);

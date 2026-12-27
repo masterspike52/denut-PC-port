@@ -2,36 +2,13 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
-#include <string>
-#include <vector>
+
+#include "assets/wave_bank_layout.h"
 
 namespace assets
 {
-// The one file an installed wave bank stands for: a header, a row for each wave, then the waves' own files.
-// The game reads it whole or lets XACT stream from it, as it did the Xbox's wave banks.
-constexpr uint32_t kWaveBankMagic = 0x4B4E4257; // "WBNK"
-constexpr uint32_t kWaveBankAlignment = 2048;   // of each wave's file
-
-struct WaveBankHeader
-{
-    uint32_t magic;
-    uint32_t size; // of the header and the rows
-    uint32_t waveCount;
-    uint32_t streamed;
-    char name[64]; // what the sound banks call it
-};
-struct WaveBankRow
-{
-    uint32_t offset;
-    uint32_t size; // 0 when the wave isn't installed
-    uint32_t rate;
-    uint32_t samples;
-    uint32_t loopStart;
-    uint32_t loopSamples; // 0 loops the whole wave
-    uint32_t channels;
-};
-
 class WaveBankFile
 {
 public:
@@ -40,9 +17,10 @@ public:
     WaveBankFile(const WaveBankFile&) = delete;
     WaveBankFile& operator=(const WaveBankFile&) = delete;
 
-    bool Open(uint32_t id); // reads the bank's JSON and lists its folder, but none of the waves
-    uint32_t Size() const { return size; }
-    bool Read(uint32_t offset, uint32_t count, uint8_t* out) const;
+    bool Open(uint32_t id); // from the pack or the bank's own files, but reads none of the waves
+    uint32_t Size() const { return layout.size; }
+    bool IsStreamed() const { return layout.isStreamed; }
+    bool Read(uint32_t offset, uint32_t count, uint8_t* out); // only on the wave banks' thread
 
     // Reads on the wave banks' thread, which then calls done; the range must be inside the file.
     using ReadDone = std::function<void(bool succeeded)>;
@@ -50,16 +28,11 @@ public:
     void CancelReads(); // calls done with false for what's left, once nothing is being read
 
 private:
-    struct Part
-    {
-        std::string file;
-        uint32_t offset;
-        uint32_t size;
-    };
+    bool OpenPacked(uint32_t id);
 
     std::filesystem::path folder;
-    std::vector<uint8_t> head;
-    std::vector<Part> parts; // by offset
-    uint32_t size = 0;
+    WaveBankLayout layout;
+    std::ifstream pack;
+    uint64_t restAt = 0; // in the pack, of what comes after the head, or 0 when that's in the waves' own files
 };
 } // namespace assets

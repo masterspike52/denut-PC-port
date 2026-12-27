@@ -146,7 +146,7 @@ struct TargetStates
 struct TextureFetch
 {
     TextureUse use;
-    uint8_t place;      // of what its components are, in the draw constants' textureComponents
+    uint8_t place;      // of its StackBits, in the draw constants' stacks
     D3DTexture texture; // without a width when none is bound
 };
 
@@ -180,6 +180,7 @@ struct DrawState
     D3DRect scissor;
     uint32_t tileMasks[2]; // two bits for each screen tile to draw in, or 0 for all; both have to let it
     const float (*motion)[4]; // four rows, as D3DDevice_SetMotion gets them, or null for none
+    bool together;            // D3DDevice_SetDrawsTogether's
 };
 
 // What a command buffer leaves open, mostly from the device that runs it. Other draws have it filled in with their own.
@@ -225,6 +226,7 @@ struct ClearCommand
     TargetStates targets;
     std::span<const D3DRect> rects; // the whole surfaces when empty
     uint32_t flags;                 // D3DCLEAR
+    bool discards;                  // what they have won't be read anymore, and nothing is cleared
     float color[4];
     float depth;
     uint32_t stencil;
@@ -244,5 +246,21 @@ struct ResolveCommand
     float clearColor[4];
     float clearDepth;
     uint32_t clearStencil;
+};
+
+// Darkens the corners of what the targets have so far, or mirrors it in its shiny surfaces.
+struct ScenePassCommand
+{
+    TargetStates targets;
+    float viewport[4]; // x, y, width, height
+    float projection[4]; // the depth's scale and offset, and one over the scales of x and y
+    uint32_t samples; // around each texel, or on the way of its ray
+    bool isHalfSize; // it's worked out in half the size
+};
+
+struct SmoothEdgesCommand
+{
+    TargetStates targets;
+    bool isThorough; // SMAA instead of FXAA
 };
 } // namespace render

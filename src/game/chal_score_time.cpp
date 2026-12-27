@@ -8,6 +8,7 @@
 #include "core/io/file_streamer.h"
 #include "core/memory.h"
 #include "core/string_util.h"
+#include "game/display.h"
 #include "game/draw_context.h"
 #include "game/entity_math.h"
 #include "game/hud_draw.h"
@@ -280,7 +281,7 @@ int32_t ChalScoreTime_c_DrawHealthIcon(ChalScoreTime* scene, int32_t* handled)
         XuiElement_GetAbsolutePosition(element, position);
         XuiSend_XM_GET_BOUNDS(element, &width, &height);
         const float y = height * kHalf + position[1];
-        const float x = width * kHalf + position[0];
+        const float x = width * kHalf + position[0] + Layout_MenuCanvasLeft();
         const float scale = width / static_cast<float>(GetU16_24(scene->healthIcon));
         float opacity = 0.0f;
         if (BanjoHealthIndicator_util(element, &opacity) >= 0 && opacity > 0.0f)

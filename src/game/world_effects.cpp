@@ -782,6 +782,8 @@ void ScreenBlurEffect::vf4(const RenderFrameMessage* message, int32_t slot)
     SetSamplerClamp1(device, 0, kSampler0);
     D3DDevice_SetVertexShader(device, g_textureVertexShader);
     D3DDevice_SetPixelShader(device, g_gaussianBlurPixelShader);
+    // Port only: the small copies are drawn on the screen itself, so they'd be seen without the last draw over them.
+    D3DDevice_SetDrawsTogether(device, true);
     const uint32_t halfWidth = screen.width >> 1;
     const uint32_t halfHeight = screen.height >> 1;
     const int32_t quarterWidth = static_cast<int32_t>(halfWidth) / 2;
@@ -833,6 +835,7 @@ void ScreenBlurEffect::vf4(const RenderFrameMessage* message, int32_t slot)
     device->pixelConstant1[3] = 0.0f;
     device->dirtyPixelConstants |= kPixelConstants0To3;
     Render_DrawFullscreenTriangleUnitUV(g_displaySettings.width, g_displaySettings.height, device);
+    D3DDevice_SetDrawsTogether(device, false);
 }
 
 namespace
@@ -2779,7 +2782,7 @@ void PollenEffect::vf4(const RenderFrameMessage* message, int32_t slot)
     device->vertexConstant6[0] = scaled.x;
     device->vertexConstant6[1] = scaled.y;
     device->vertexConstant6[2] = scaled.z;
-    device->vertexConstant6[3] = unk5C * kUnkScale;
+    device->vertexConstant6[3] = unk5C * kUnkScale * Layout_PixelsPerUnit();
     device->dirtyVertexConstants |= kVertexConstants4To7;
     device->vertexConstant7[0] = sides.x;
     device->vertexConstant7[1] = sides.y;
@@ -3973,20 +3976,10 @@ void CalloutSpriteEffect_DrawQuadUP(D3DDevice* device, const ParticleVertex* ver
 bool ParticleEmitterObject_vf4_helper_8230D380(D3DDevice* device, uint32_t vertexCount, uint32_t tile,
                                        ParticleVertex** cursor)
 {
-    if (Display_GetTileCount() == 1)
-    {
-        SetPixelConstant5(device, 0.0f, 1.0f, 0.0f, 0.0f);
-    }
-    else
-    {
-        if (tile == 0)
-            SetPixelConstant5(device, 0.0f, 0.0f, static_cast<float>(g_screenTiles[0].y2) / (DisplayHeight() - 1.0f),
-                              0.0f);
-        else
-            SetPixelConstant5(device, 0.0f, static_cast<float>(g_screenTiles[tile].y1) / (DisplayHeight() + 1.0f),
-                              1.0f, 0.0f);
+    // The Xbox gives the tile's first and last row, which end the displacement there; the port has the whole picture.
+    SetPixelConstant5(device, 0.0f, 0.0f, 1.0f, 0.0f);
+    if (Display_GetTileCount() != 1)
         PredicateTiles(device, 3u << (tile * 2));
-    }
     *cursor = static_cast<ParticleVertex*>(
         D3DDevice_BeginVertices(device, kQuadList, vertexCount, sizeof(ParticleVertex)));
     if (*cursor)
@@ -4572,6 +4565,8 @@ HologramEffect::~HologramEffect()
         D3DResource_Release(depthTarget);
         depthTarget = nullptr;
     }
+    if (pictureTexture)
+        Resource_UnbindAndRelease(&pictureTexture);
     WorldObjectHolder* const objects = world->objectHolder;
     if (shownTexture)
         Common_util_8238B0E8(objects, shownTexture);
@@ -4683,55 +4678,48 @@ void HologramEffect_vf4_helper(ModelInstance* model, const RenderFrameMessage* m
     message->drawContext->usesOwnLights = 0;
 }
 
-// 0x82309968. Draws the slot's model, or its texture and digits, into the 128x128 target and resolves it; then the
-// ray and the picture rise over its point, sized by distance and faded in and out with distance and toward the
-// screen's centre. The Xbox's colour clear hands the old viewport's y as the stencil value (0 here).
-void HologramEffect::vf4(const RenderFrameMessage* message, int32_t slot)
+namespace
 {
-    constexpr uint32_t kTriangleList = 4;
-    constexpr uint32_t kQuadList = 13;
-    constexpr uint64_t kSampler0 = 1ull << 31;
-    constexpr uint64_t kSampler1 = 1ull << 30;
-    constexpr uint64_t kSampler2 = 1ull << 29;
-    constexpr uint64_t kPixelConstants0To3 = 1ull << 63;
-    constexpr uint64_t kPixelConstants4To7 = 1ull << 62;
-    constexpr uint64_t kColourWriteDirty = 1ull << 37;
-    constexpr float kTint = 0.3f;              // flt_821003F8
-    constexpr float kAlphaRef = 1.0f / 255.0f; // flt_82109874
-    Values& values = slotValues[slot];
-    if (!values.isShown)
-        return;
+bool IsReplaying()
+{
+    const LevelScript* const script = Level_CurrentScript();
+    return script && script->isReplay;
+}
 
+float HologramFade(const HologramEffect& hologram, float distance)
+{
+    const float fade = Math_Remap(distance, hologram.nearDistance, hologram.nearDistance * 1.5f, 0.0f, 1.0f);
+    const float range = hologram.fadeOutRange;
+    return range > 0.0f ? fade * Math_Remap(distance, range * 0.8f, range, 1.0f, 0.0f) : fade;
+}
+} // namespace
+
+// The first part of 0x82309968: the slot's model, or its texture and digits, drawn into a texture. The Xbox did it with
+// the rest, all holograms sharing one texture, but here it would then be done again for each picture between updates.
+void HologramEffect::vf2(const RenderFrameMessage* message, int32_t slot)
+{
+    constexpr uint64_t kColourWriteDirty = 1ull << 37;
+    constexpr float kTint = 0.3f; // flt_821003F8
+    Values& values = slotValues[slot];
+    isPictureDrawn[slot] = false;
+    if (!values.isShown || (!shownTexture && !firstModel && !secondModel && !thirdModel && values.modelCount <= 0))
+        return;
     DrawContext* const context = message->drawContext;
     D3DDevice* const device = context->device;
-    const float distance = Length3(Sub(values.position, context->eye));
-    float fade = Math_Remap(distance, nearDistance, nearDistance * 1.5f, 0.0f, 1.0f);
-    if (fadeOutRange > 0.0f)
-        fade *= Math_Remap(distance, fadeOutRange * 0.8f, fadeOutRange, 1.0f, 0.0f);
-    const Vec4 toTarget = Sub(context->fadePoint, context->eye);
-    const float targetDistance = Length3(toTarget);
-    const Vec4 toPoint = Normalise3(Sub(values.position, context->eye));
-    const Vec4 toTargetUnit = Normalise3(toTarget);
-    const float facing = toPoint.x * toTargetUnit.x + toPoint.y * toTargetUnit.y + toPoint.z * toTargetUnit.z;
-    const float behind = Math_Remap(distance, targetDistance, targetDistance + 3.0f, 1.0f, 0.0f);
-    const float inLine = Math_Remap(facing, 0.953f, 0.984f, 0.0f, 1.0f);
-    const float nearTarget = Math_Remap(Length3(Sub(values.position, context->fadePoint)), 5.0f, 10.0f, 0.0f, 1.0f);
-    float alpha = (1.0f - behind * inLine) * (nearTarget * fade);
-    const LevelScript* const script = Level_CurrentScript();
-    if (script && script->isReplay)
-        alpha = 1.0f;
-    if (!shownTexture && !firstModel && !secondModel && !thirdModel && values.modelCount <= 0)
-        return;
-    if (alpha <= 0.0f)
+    if (!IsReplaying() && HologramFade(*this, Length3(Sub(values.position, context->eye))) <= 0.0f)
         return;
 
-    D3DTexture picture;
-    bool resolved = false;
+    const bool isTextures = shownTexture && values.modelCount <= 0;
+    const auto* const record = reinterpret_cast<const TextureRecord*>(shownTexture);
+    const uint32_t width = isTextures ? GetU16_24(record) : kHologramSize;
+    const uint32_t height = isTextures ? GetU16_26(record) : kHologramSize;
+    if (!pictureTexture)
+        pictureTexture = D3DDevice_CreateTexture(width, height, 1, 1, 0, kHologramColourFormat, 0, 3);
+    if (!pictureTexture)
+        return;
+
     if (values.modelCount > 0)
     {
-        D3DTexture header;
-        picture = *PostProcess_LargeBufferTexture(&header, kHologramSize, kHologramSize, kHologramColourFormat, 0,
-                                                  nullptr);
         const Matrix44 savedView = context->view;
         Common_util_82200498(context, &values.modelView);
         const Matrix44 savedProjection = context->projection;
@@ -4761,7 +4749,7 @@ void HologramEffect::vf4(const RenderFrameMessage* message, int32_t slot)
         device->colourWriteMasks = (device->colourWriteMasks & ~0xFu) | (device->renderTarget ? 15u : 0u);
         device->dirtyStates |= kColourWriteDirty;
         Common_util_824A0910(&values.modelEntry, values.modelCount, message, values.modelView, 0, nullptr, 0, 1);
-        D3DDevice_Resolve(device, 0, nullptr, &picture, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
+        D3DDevice_Resolve(device, 0, nullptr, pictureTexture, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
         D3DDevice_SetRenderTarget(device, 0, target);
         D3DResource_Release(target);
         D3DDevice_SetDepthStencilSurface(device, depth);
@@ -4782,11 +4770,6 @@ void HologramEffect::vf4(const RenderFrameMessage* message, int32_t slot)
         if (depth)
             D3DResource_AddRef(depth);
         D3DDevice_SetDepthStencilSurface(device, depthTarget);
-        const auto* const record = reinterpret_cast<const TextureRecord*>(shownTexture);
-        const uint32_t width = shownTexture ? GetU16_24(record) : kHologramSize;
-        const uint32_t height = shownTexture ? GetU16_26(record) : kHologramSize;
-        D3DTexture header;
-        picture = *PostProcess_LargeBufferTexture(&header, width, height, kHologramColourFormat, 0, nullptr);
         const D3DViewport viewport{0, 0, width, height, 1.0f, 0.0f};
         D3DDevice_SetViewport(device, &viewport);
         if (shownTexture)
@@ -4847,14 +4830,48 @@ void HologramEffect::vf4(const RenderFrameMessage* message, int32_t slot)
             Common_util_82200498(context, &savedView);
             Common_util_82239C18(context, &savedProjection);
         }
-        D3DDevice_Resolve(device, 0, nullptr, &picture, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
+        D3DDevice_Resolve(device, 0, nullptr, pictureTexture, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
         D3DDevice_SetRenderTarget(device, 0, target);
         D3DResource_Release(target);
         D3DDevice_SetDepthStencilSurface(device, depth);
         D3DResource_Release(depth);
         D3DDevice_SetViewport(device, &saved);
-        resolved = true;
     }
+    isPictureDrawn[slot] = true;
+}
+
+// The rest of 0x82309968: the ray and the picture rise over its point, sized by distance and faded in and out with
+// distance and toward the screen's centre.
+void HologramEffect::vf4(const RenderFrameMessage* message, int32_t slot)
+{
+    constexpr uint32_t kTriangleList = 4;
+    constexpr uint32_t kQuadList = 13;
+    constexpr uint64_t kSampler0 = 1ull << 31;
+    constexpr uint64_t kSampler1 = 1ull << 30;
+    constexpr uint64_t kSampler2 = 1ull << 29;
+    constexpr uint64_t kPixelConstants0To3 = 1ull << 63;
+    constexpr uint64_t kPixelConstants4To7 = 1ull << 62;
+    constexpr float kTint = 0.3f;              // flt_821003F8
+    constexpr float kAlphaRef = 1.0f / 255.0f; // flt_82109874
+    const Values& values = slotValues[slot];
+    if (!isPictureDrawn[slot])
+        return;
+
+    DrawContext* const context = message->drawContext;
+    D3DDevice* const device = context->device;
+    const float distance = Length3(Sub(values.position, context->eye));
+    const Vec4 toTarget = Sub(context->fadePoint, context->eye);
+    const float targetDistance = Length3(toTarget);
+    const Vec4 toPoint = Normalise3(Sub(values.position, context->eye));
+    const Vec4 toTargetUnit = Normalise3(toTarget);
+    const float facing = toPoint.x * toTargetUnit.x + toPoint.y * toTargetUnit.y + toPoint.z * toTargetUnit.z;
+    const float behind = Math_Remap(distance, targetDistance, targetDistance + 3.0f, 1.0f, 0.0f);
+    const float inLine = Math_Remap(facing, 0.953f, 0.984f, 0.0f, 1.0f);
+    const float nearTarget = Math_Remap(Length3(Sub(values.position, context->fadePoint)), 5.0f, 10.0f, 0.0f, 1.0f);
+    const float alpha =
+        IsReplaying() ? 1.0f : (1.0f - behind * inLine) * (nearTarget * HologramFade(*this, distance));
+    if (alpha <= 0.0f)
+        return;
 
     device->alphaTest |= 8;
     device->dirtyStates |= 0x40200;
@@ -4940,10 +4957,7 @@ void HologramEffect::vf4(const RenderFrameMessage* message, int32_t slot)
     SetSamplerClamp1(device, 0, kSampler0);
     Vec4 centre = base;
     centre.y = size * 1.6f + centre.y;
-    if (shownTexture && !resolved)
-        TextureResource_BindToSampler(shownTexture, 0, device);
-    else
-        D3DDevice_SetTexture(device, 0, &picture, kSampler0);
+    D3DDevice_SetTexture(device, 0, pictureTexture, kSampler0);
     TextureResource_BindToSampler(linesTexture, 1, device);
     TextureResource_BindToSampler(maskTexture, 2, device);
     if (auto* const quad =

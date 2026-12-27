@@ -15,6 +15,9 @@
 #include <utility>
 #include <vector>
 
+#include "platform/platform.h"
+#include "render/work_clock.h"
+
 namespace render
 {
 namespace
@@ -361,11 +364,18 @@ public:
     void DestroyTexture(TextureId texture) override;
     BufferId CreateBuffer(uint32_t size) override;
     void DestroyBuffer(BufferId buffer) override;
+    ShaderCode TakesCode() const override { return m_backend->TakesCode(); }
     ShaderId CreateShader(Stage stage, std::span<const uint8_t> bytecode) override;
     void DestroyShader(ShaderId shader) override;
     LayoutId CreateLayout(std::span<const LayoutElement> elements, ShaderId shader) override;
     void WarmPixelShaders(ShaderId vertex, std::span<const std::span<const uint8_t>> pixels,
                           uint32_t firstCount) override;
+    void HurryPixelShader(std::span<const uint8_t> bytecode, bool isSure) override
+    {
+        m_backend->HurryPixelShader(bytecode, isSure);
+    }
+    void WarmPipeline(const PipelineState& state) override;
+    void SetLoads(bool loads) override { m_backend->SetLoads(loads); }
     bool KeepsModels() const override { return m_keepsModels; }
     ModelId CreateModel(const ModelDesc& desc) override;
     void DestroyModel(ModelId model) override;
@@ -387,6 +397,7 @@ public:
     void ResolveTexture(TextureId dest, TextureId source) override;
     void ClearColor(TextureId target, const float (&color)[4]) override;
     void ClearDepth(TextureId target, bool clearDepth, bool clearStencil, float depth, uint8_t stencil) override;
+    void Discard(TextureId target) override;
 
     void Draw(const DrawCall& draw) override { AddDraw(draw); }
     uint32_t TakeDrawsLeftOut() override;
@@ -403,7 +414,9 @@ public:
     bool ShowsPicturesBetween() const override { return m_backend->ShowsPicturesBetween(); }
     void BeginPicture(int64_t time) override;
     uint64_t PicturesShown() const override { return m_backend->PicturesShown(); }
-    void Present(uint32_t syncInterval) override;
+    CardTimes TakeCardTimes() override { return m_backend->TakeCardTimes(); }
+    void Present(uint32_t syncInterval, int64_t showAt) override;
+    bool ShowsLater() const override { return m_backend->ShowsLater(); }
     void BackBufferSize(uint32_t* width, uint32_t* height) override;
     void Resize(uint32_t width, uint32_t height) override;
 
@@ -424,6 +437,12 @@ private:
     void EndBatch() override { Publish(); }
     void Publish();
     void Drain();
+    template <typename Condition>
+    void WaitForPlayed(std::unique_lock<std::mutex>& lock, const Condition& condition)
+    {
+        const Waiting waiting;
+        m_played.wait(lock, condition);
+    }
     ReadId AddRead(uint32_t rowBytes, uint32_t rows, Read** read);
     bool NextMapped(MappedSpace& space);
     void AddFull(const MappedBuffer& full);
@@ -439,6 +458,7 @@ private:
     void PlayDraw(DrawCall& draw, std::byte* lists);
     void PlayParts(std::span<const Batch> parts);
     bool MakeReal(DrawCall& draw, std::byte* lists) const; // false when there's nothing to draw it with
+    bool MakeReal(PipelineState* pipeline) const;
     TextureId RealTexture(TextureId texture) const;
     BufferSlice RealSlice(const BufferSlice& slice) const;
     void StartRead(Read* read, ReadId real);
@@ -589,7 +609,7 @@ void ThreadedBackend::Play(std::unique_ptr<DrawPart> part)
     {
         {
             std::unique_lock lock(m_mutex);
-            m_played.wait(lock, [&] { return m_queuedBytes < kMostQueued; });
+            WaitForPlayed(lock, [&] { return m_queuedBytes < kMostQueued; });
             for (Batch& batch : draws.batches)
             {
                 m_queuedBytes += batch.used;
@@ -608,7 +628,7 @@ void ThreadedBackend::Publish()
         return;
     {
         std::unique_lock lock(m_mutex);
-        m_played.wait(lock, [&] { return m_queuedBytes < kMostQueued; });
+        WaitForPlayed(lock, [&] { return m_queuedBytes < kMostQueued; });
         m_queuedBytes += m_batch.used;
         m_queue.push_back(std::exchange(m_batch, {}));
         if (!m_free.empty())
@@ -625,17 +645,22 @@ void ThreadedBackend::Drain()
 {
     Publish();
     std::unique_lock lock(m_mutex);
-    m_played.wait(lock, [&] { return m_queue.empty() && !m_isPlaying; });
+    WaitForPlayed(lock, [&] { return m_queue.empty() && !m_isPlaying; });
 }
 
 // Parts with the same targets that have queued up are drawn together, so the further behind it is the faster it gets.
 void ThreadedBackend::Work()
 {
+    platform::SetCurrentThreadPriority(platform::kGamePriority);
+    CountWork(FrameThread::Backend);
     std::vector<Batch> batches;
     std::unique_lock lock(m_mutex);
     for (;;)
     {
-        m_queued.wait(lock, [&] { return m_ends || !m_queue.empty(); });
+        {
+            const Waiting waiting;
+            m_queued.wait(lock, [&] { return m_ends || !m_queue.empty(); });
+        }
         if (m_queue.empty())
             return;
         do
@@ -772,6 +797,17 @@ void ThreadedBackend::WarmPixelShaders(ShaderId vertex, std::span<const std::spa
         },
         pixels.size_bytes());
     std::memcpy(copy, pixels.data(), pixels.size_bytes());
+}
+
+void ThreadedBackend::WarmPipeline(const PipelineState& state)
+{
+    Add(
+        [state](ThreadedBackend& self, std::byte*)
+        {
+            PipelineState real = state;
+            if (self.MakeReal(&real))
+                self.m_backend->WarmPipeline(real);
+        });
 }
 
 // What the desc points at follows it in the order it has there.
@@ -1095,6 +1131,11 @@ void ThreadedBackend::ClearDepth(TextureId target, bool clearDepth, bool clearSt
         { self.m_backend->ClearDepth(self.RealTexture(target), clearDepth, clearStencil, depth, stencil); });
 }
 
+void ThreadedBackend::Discard(TextureId target)
+{
+    Add([target](ThreadedBackend& self, std::byte*) { self.m_backend->Discard(self.RealTexture(target)); });
+}
+
 TextureId ThreadedBackend::RealTexture(TextureId texture) const
 {
     return texture == kWindowImage ? m_backend->BackBuffer() : m_madeTextures.Find(texture);
@@ -1144,6 +1185,24 @@ void ThreadedBackend::PlayParts(std::span<const Batch> parts)
                          });
 }
 
+// A stage or a layout that couldn't be made isn't the same as one the draw does without.
+bool ThreadedBackend::MakeReal(PipelineState* pipeline) const
+{
+    bool isWhole = true;
+    for (ShaderId* const shader : {&pipeline->vertex, &pipeline->geometry, &pipeline->pixel})
+    {
+        const ShaderId real = m_madeShaders.Find(*shader);
+        isWhole &= (real == ShaderId::None) == (*shader == ShaderId::None);
+        *shader = real;
+    }
+    if (pipeline->layout != LayoutId::None)
+    {
+        pipeline->layout = m_madeLayouts[static_cast<size_t>(pipeline->layout) - 1];
+        isWhole &= pipeline->layout != LayoutId::None;
+    }
+    return isWhole;
+}
+
 // Puts what the handles stand for in their place. The lists come one after the other, as CopyLists put them.
 bool ThreadedBackend::MakeReal(DrawCall& draw, std::byte* lists) const
 {
@@ -1171,21 +1230,7 @@ bool ThreadedBackend::MakeReal(DrawCall& draw, std::byte* lists) const
             *slice = RealSlice(*slice);
     }
 
-    // A stage or a layout that couldn't be made isn't the same as one the draw does without.
-    PipelineState& pipeline = draw.pipeline;
-    bool isWhole = true;
-    for (ShaderId* const shader : {&pipeline.vertex, &pipeline.geometry, &pipeline.pixel})
-    {
-        const ShaderId real = m_madeShaders.Find(*shader);
-        isWhole &= (real == ShaderId::None) == (*shader == ShaderId::None);
-        *shader = real;
-    }
-    if (pipeline.layout != LayoutId::None)
-    {
-        pipeline.layout = m_madeLayouts[static_cast<size_t>(pipeline.layout) - 1];
-        isWhole &= pipeline.layout != LayoutId::None;
-    }
-    if (!isWhole)
+    if (!MakeReal(&draw.pipeline))
         return false;
     draw.generalPixel = m_madeShaders.Find(draw.generalPixel);
 
@@ -1240,12 +1285,12 @@ void ThreadedBackend::BeginPicture(int64_t time)
     Add([time](ThreadedBackend& self, std::byte*) { self.m_backend->BeginPicture(time); });
 }
 
-void ThreadedBackend::Present(uint32_t syncInterval)
+void ThreadedBackend::Present(uint32_t syncInterval, int64_t showAt)
 {
     Add(
-        [syncInterval](ThreadedBackend& self, std::byte*)
+        [syncInterval, showAt](ThreadedBackend& self, std::byte*)
         {
-            self.m_backend->Present(syncInterval);
+            self.m_backend->Present(syncInterval, showAt);
             self.EndUploads();
             {
                 const std::lock_guard lock(self.m_mutex);
@@ -1257,7 +1302,7 @@ void ThreadedBackend::Present(uint32_t syncInterval)
     ++m_presentsAsked;
     Publish();
     std::unique_lock lock(m_mutex);
-    m_played.wait(lock, [&] { return m_presentsAsked - m_presents <= kMostPresentsAhead; });
+    WaitForPlayed(lock, [&] { return m_presentsAsked - m_presents <= kMostPresentsAhead; });
 }
 
 void ThreadedBackend::BackBufferSize(uint32_t* width, uint32_t* height)

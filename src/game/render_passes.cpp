@@ -15,9 +15,11 @@
 #include "game/entity_math.h"
 #include "game/fx_systems.h"
 #include "game/global_shaders.h"
+#include "game/graphics_quality.h"
 #include "game/level_shapes.h"
 #include "game/model_instance.h"
 #include "game/multiplayer.h"
+#include "game/occlusion.h"
 #include "game/picture_motion.h"
 #include "game/post_process.h"
 #include "game/volume_clouds.h"
@@ -1031,7 +1033,7 @@ void BloomObjectGroupPass::Run()
     // The Xbox falls back to g_fullScreenCopy for a null viewport, which this one never is.
     if (g_drawsBloom)
         DataRef_helper_822EAA00(&message, ScreenCorruptionEffect_util(&frame.viewport), buffer->bloomSettings[0], buffer->bloomSettings[1],
-                                buffer->bloomSettings[2], buffer->bloomSettings[3], buffer->bloomSettings[4], buffer->bloomTint);
+                                buffer->bloomSettings[2] * g_graphicsQuality.bloom, buffer->bloomSettings[3], buffer->bloomSettings[4], buffer->bloomTint);
     Group8238AE50(world->objectHolder, 3, &message, buffer->drawListIndex, &frame.viewport);
     Group823A8910(commands, device);
 }
@@ -1141,7 +1143,7 @@ float Distance3(const Vec4& a, const Vec4& b)
 float PatchFarLimit(const ScatterPatch& patch)
 {
     if (patch.levelCount >= 2)
-        return patch.levelDistances[patch.levelCount - 2];
+        return patch.levelDistances[patch.levelCount - 2] * g_graphicsQuality.grassDistance;
     return patch.levelCount == 1 ? std::bit_cast<float>(patch.itemCount) : patch.unkA8;
 }
 
@@ -1226,6 +1228,7 @@ void DataRef_helper_8238D650(ScatterPatch* patch, int32_t viewport, const Vec4& 
     view.isFar = 0;
     Vec4 from = eye;
     from.y -= (patch->highCorner.y - patch->lowCorner.y) * 0.5f;
+    const float stretch = g_graphicsQuality.grassDistance; // port only
     for (int32_t i = 0; i < patch->itemCount; ++i)
     {
         ScatterItem& item = patch->items[i];
@@ -1234,7 +1237,7 @@ void DataRef_helper_8238D650(ScatterPatch* patch, int32_t viewport, const Vec4& 
         if (flags & 0x80000000u)
         {
             const float itemDistance = Distance3(from, item.transform.r[3]);
-            for (int32_t j = 0; j < patch->levelCount && !(patch->levelDistances[j] > itemDistance); ++j)
+            for (int32_t j = 0; j < patch->levelCount && !(patch->levelDistances[j] * stretch > itemDistance); ++j)
                 level = j;
             const int32_t lowest = static_cast<int32_t>(flags << 2) >> 24;
             if ((flags & 0x40000000u) && level < lowest)
@@ -1398,6 +1401,8 @@ void ViewItemsPass::Run()
     DrawContext* const context = this->context;
     D3DDevice* const device = context->device;
     const bool split = buffer->cameraCount == 1 && buffer->workerStats[worker].splitsView;
+    Occlusion* const occlusion = buffer->world->renderer->occlusion[viewport];
+    OccluderDraws* const occluders = occlusion->BeginSlice(viewSlice);
     if (!split && viewSlice != 2)
     {
         const uint64_t tags[5] = {};
@@ -1435,6 +1440,8 @@ void ViewItemsPass::Run()
                               viewSlice == 0   ? PictureProjection::FirstBiased
                               : viewSlice == 1 ? PictureProjection::SecondBiased
                                                : PictureProjection::Whole);
+    const OcclusionView occlusionView(*occlusion, frame.projection, projection);
+    context->occlusion = &occlusionView;
     for (int32_t i = 0; i < items->itemCounts[viewport]; ++i)
     {
         const RendererDrawItem& item = items->items[viewport][i];
@@ -1448,11 +1455,15 @@ void ViewItemsPass::Run()
         lastCell = item.gridCell;
         Group822E5020_8237D080(this, entry);
         motions.Set(entry);
+        const bool isLevels = (entry->flags[viewport] & 0x4000) != 0;
+        context->occluders = isLevels && !(entry->color[3] < 1.0f) && motions.IsStill() ? occluders : nullptr;
         if (!(entry->flags[viewport] & 0x20) || !(entry->color[3] < 1.0f))
             Group821DFFF0_8237D1B8(entry, &message);
         Group822E5020_8237D268(this, entry);
         first = false;
     }
+    context->occluders = nullptr;
+    context->occlusion = nullptr;
     Group822E5020_8249FF38(device, 32, worker);
     Group823A8910(commands, device);
 }
@@ -1697,6 +1708,8 @@ void ShadowMapPass::Run()
         size = this->cascade ? 0x300 : 0x400;
     else if (targets->startedCount == 2)
         size = 0x200;
+    if (size != 0xFFFFFFFF)
+        size *= g_shadowScale;
     const D3DViewport port{0, 0, size, size, 0.0f, 1.0f};
     D3DDevice_SetViewport(device, &port);
     D3DDevice_SetPixelShader(device, nullptr);
@@ -1757,7 +1770,7 @@ void SkyModelsPass::Run()
 // 512-square depth map, copied through g_shadowTileCopyTarget into its place in g_farShadowMap. Else an empty buffer.
 void ShadowTilePass::Run()
 {
-    constexpr uint32_t kTileSize = 512;
+    const uint32_t tileSize = 512 * g_shadowScale;
     const int32_t viewport = this->viewport;
     const RendererFrameBuffer* const buffer = this->buffer;
     DrawContext* const context = this->context;
@@ -1782,7 +1795,7 @@ void ShadowTilePass::Run()
     device->dirtyStates |= 0x800;
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x30u;
     device->dirtyStates |= 0x20800;
-    const D3DViewport port{0, 0, kTileSize, kTileSize, 0.0f, 1.0f};
+    const D3DViewport port{0, 0, tileSize, tileSize, 0.0f, 1.0f};
     Common_util_82373EB8(&port, context, 1);
     D3DDevice_SetViewport(device, &port);
     D3DDevice_Clear(device, 0, nullptr, 0x10, 0, 1.0f, 0, false);
@@ -1804,9 +1817,10 @@ void ShadowTilePass::Run()
     D3DDevice_SetSamplerMagFilter(device, 0, 0);
     D3DDevice_SetStateBit31(device, 0);
     D3DDevice_SetRenderTarget(device, 0, g_shadowTileCopyTarget);
-    Render_DrawFullscreenTriangleUnitUV(kTileSize, kTileSize, device);
-    const D3DRect source{0, 0, static_cast<int32_t>(kTileSize), static_cast<int32_t>(kTileSize)};
-    const int32_t point[2] = {tile.mapX, tile.mapY}; // D3DPOINT
+    Render_DrawFullscreenTriangleUnitUV(tileSize, tileSize, device);
+    const D3DRect source{0, 0, static_cast<int32_t>(tileSize), static_cast<int32_t>(tileSize)};
+    const auto scale = static_cast<int32_t>(g_shadowScale);
+    const int32_t point[2] = {tile.mapX * scale, tile.mapY * scale}; // D3DPOINT
     D3DDevice_Resolve(device, 0, &source, g_farShadowMap, point, 0, 0, nullptr, 0.0f, 0, nullptr);
     Group823A8910(commands, device);
 }
@@ -1842,6 +1856,8 @@ void BackToFrontItemsPass::Run()
     const int32_t last = items->itemCounts[viewport] - 1;
     int32_t lastCell = 0;
     EntryMotionSetter motions(device, buffer, items->drawList, viewport);
+    const OcclusionView occlusionView(*buffer->world->renderer->occlusion[viewport], projection, projection);
+    context->occlusion = &occlusionView;
     for (int32_t i = last; i >= 0; --i)
     {
         const RendererDrawItem& item = items->items[viewport][i];
@@ -1860,6 +1876,7 @@ void BackToFrontItemsPass::Run()
         Group821DFFF0_8237D1B8(entry, &message);
         Group822E5020_8237D268(this, entry);
     }
+    context->occlusion = nullptr;
     Group822E5020_824A00C8(device, 64, worker);
     Group823A8910(commands, device);
 }
@@ -1980,6 +1997,7 @@ void DrawItemSortPass::Run()
     Array28_RadixSortU16Key(items->items[viewport], items->sortBuffers[viewport], items->itemCounts[viewport]);
     DataRef_helper_82378018(shadowBalls, items, buffer, viewport);
     PictureMotion_NoteEntries(buffer, items->drawList, viewport);
+    buffer->world->renderer->occlusion[viewport]->BeginFrame(buffer, viewport, spatial->levelModel);
 }
 } // namespace
 

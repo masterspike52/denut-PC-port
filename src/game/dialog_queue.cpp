@@ -387,8 +387,8 @@ void Dialog_Init(RingQueueHolder* holder, Dialog* dialog, const AssetId* id, Sce
         dialog->holdsWorld = 1;
     std::memset(&dialog->otherBoxMotion, 0, sizeof(dialog->otherBoxMotion));
     std::memset(&dialog->topRightBoxMotion, 0, sizeof(dialog->topRightBoxMotion));
-    InlineArray_Init(&dialog->hiddenEntities, 4, 0, 0);
-    InlineArray_Init(&dialog->hiddenBodyEntities, 4, 0, 0);
+    InlineArray_Init(&dialog->hiddenEntities, sizeof(Entity*), 0, 0);
+    InlineArray_Init(&dialog->hiddenBodyEntities, sizeof(Entity*), 0, 0);
     dialog->delayedAnimTimer = 0.0f;
     dialog->talkAnimsStarted = 0;
     dialog->talkAnimSet = 0;

@@ -43,7 +43,9 @@ void FixedBuffer_Init(ChunkedArena* arena, int32_t size)
 // 0x822EDB80. Links a new chunk with room for size bytes after the newest one and makes it the newest.
 ArenaChunk* ChunkedArena_AddChunk(ChunkedArena* arena, int32_t size)
 {
-    const uint32_t bytes = static_cast<uint32_t>(sizeof(ArenaChunk) + size);
+    // The storage stays 16-byte aligned for blocks with vectors in them, as the Xbox's 32-byte header kept it.
+    constexpr uint32_t kHeaderSize = (sizeof(ArenaChunk) + 15) & ~15u;
+    const uint32_t bytes = kHeaderSize + static_cast<uint32_t>(size);
     auto* const chunk = static_cast<ArenaChunk*>(arena->zeroesChunks ? Mem_AllocZeroed(bytes) : Mem_Alloc(bytes));
     chunk->previous = nullptr;
     chunk->next = nullptr;
@@ -55,7 +57,7 @@ ArenaChunk* ChunkedArena_AddChunk(ChunkedArena* arena, int32_t size)
     if (after)
         after->previous = chunk;
     chunk->size = size;
-    chunk->start = reinterpret_cast<uint8_t*>(chunk + 1);
+    chunk->start = reinterpret_cast<uint8_t*>(chunk) + kHeaderSize;
     chunk->cur = chunk->start;
     arena->newestChunk = chunk;
     return chunk;

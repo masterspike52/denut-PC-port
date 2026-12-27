@@ -282,7 +282,10 @@ float4 WaterWithRippleFrames(PixelInput input) : SV_Target0
     const float2 straight = OnScreen(world);
     const float hiding = abs(Behind(straight, depth)) * kPerDistance;
     float2 seen = straight + waves.both.xz * 0.12 * bending * saturate(hiding);
-    seen.y = Switch(128) ? TurnedBack(seen.y, 0.0, kUpperPart) : TurnedBack(seen.y, kUpperPart, 1.0);
+    if (screenPart.w != 0.0)
+        seen.y = TurnedBack(seen.y, 0.0, 1.0);
+    else
+        seen.y = Switch(128) ? TurnedBack(seen.y, 0.0, kUpperPart) : TurnedBack(seen.y, kUpperPart, 1.0);
     const float3 mirroredColour = Arranged(mirrored.Sample(mirrorSampler_linear_miplinear, seen), 6).xyz;
     float behind = Behind(seen, depth) * kPerDistance;
     if (behind - hiding - leastBehind < 0.0)

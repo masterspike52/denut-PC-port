@@ -450,7 +450,9 @@ void Cue::BeginTransition(uint16_t to)
     transitionDef = &def->transitions[row * count + column];
 
     std::vector<SoundDef>& sounds = bank->data.sounds;
-    if (to != kNone && Sound::Create(this, &sounds[table->entries[to].sound], 0, &next) < 0)
+    const bool goesOn = sound && sound->IsActive() && transitionDef->destination == kSameTimeOffset;
+    const uint32_t expected = goesOn ? static_cast<uint32_t>(sound->Position()) : 0;
+    if (to != kNone && Sound::Create(this, &sounds[table->entries[to].sound], 0, &next, expected) < 0)
     {
         chosen = false; // its wave bank may not be there yet
         return;
@@ -471,6 +473,9 @@ void Cue::UpdateTransition()
         const bool playing = sound && sound->IsActive();
         if (!ready(next) || !ready(between) || (transitionDef->source == TransitionSource::EndOfSound && playing))
             return;
+        const bool goesOn = playing && next && transitionDef->destination == kSameTimeOffset;
+        if (goesOn && !next->HasDataAt(static_cast<uint32_t>(sound->Position())))
+            return;
 
         const bool fadesOld = FadesOldSound(transitionDef->mode);
         const uint16_t cut = playing && (next || between) ? kCutMilliseconds : uint16_t{0};
@@ -478,7 +483,7 @@ void Cue::UpdateTransition()
         const FadeCurve curve = fadesOld ? transitionDef->curve : FadeCurve::Sine;
         if (playing)
         {
-            if (next && transitionDef->destination == kSameTimeOffset)
+            if (goesOn)
                 next->SetOffset(static_cast<uint32_t>(sound->Position()));
             sound->fader.Start(Fader::Mode::Out, milliseconds, curve);
             old.push_back(std::move(sound));

@@ -277,12 +277,14 @@ public:
     }
 
     // 0x82A548A8
-    int32_t Wrap(D3DTexture* texture)
+    int32_t Wrap(D3DTexture* texture, uint32_t width, uint32_t height)
     {
         m_texture = WrapTexture(texture);
         if (!m_texture)
             return kXuiErrorMemory;
-        if (texture)
+        m_width = width;
+        m_height = height;
+        if (texture && !width)
         {
             D3DSurfaceDesc desc;
             D3DTexture_GetLevelDesc(texture, 0, &desc);
@@ -473,13 +475,13 @@ int32_t XuiTexture_Create(const char16_t* path, void** brush)
 }
 
 // 0x82A54BF8
-int32_t XuiTexture_CreateFromD3DTexture(D3DTexture* texture, void** brush)
+int32_t XuiTexture_CreateFromD3DTexture(D3DTexture* texture, void** brush, uint32_t width, uint32_t height)
 {
     *brush = nullptr;
     if (!SharedContext())
         return kXuiErrorUnexpected;
     auto made = std::make_unique<TextureBrush>();
-    const int32_t result = made->Wrap(texture);
+    const int32_t result = made->Wrap(texture, width, height);
     return Finish(std::move(made), result, brush);
 }
 

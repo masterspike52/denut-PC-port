@@ -87,7 +87,7 @@ void Store(RecordBlob* blob, size_t at, const T& value)
     std::memcpy(blob->bytes.data() + at, &value, sizeof(value));
 }
 
-// PlaceRecord makes an address of an offset that isn't 0.
+// Placing the record makes an address of an offset that isn't 0.
 void StorePointer(RecordBlob* blob, uint32_t slot, uint32_t offset)
 {
     Store(blob, slot, offset);
@@ -141,7 +141,6 @@ bool AddTexture(const InstalledFile& file, std::string_view extension, D3DTextur
     texture.depth = static_cast<uint16_t>(slices);
     texture.kind = kind;
     texture.levels = static_cast<uint8_t>(slots.levels);
-    texture.revision = NextRevision();
     SetComponents(&texture);
     const size_t baseBytes = first ? 0 : LevelBytes(texture, 0);
     size_t mipBytes = 0;
@@ -166,6 +165,7 @@ bool AddTexture(const InstalledFile& file, std::string_view extension, D3DTextur
     const uint32_t base = add(0, baseBytes);
     const uint32_t mips = add(baseBytes, mipBytes);
     Store(blob, slots.header, texture);
+    blob->revisions.push_back(slots.header + static_cast<uint32_t>(offsetof(D3DTexture, revision)));
     // The low halves of its two addresses; the block is below 4 GB, so the high ones stay 0.
     StorePointer(blob, slots.header + static_cast<uint32_t>(offsetof(D3DTexture, data)), base);
     StorePointer(blob, slots.header + static_cast<uint32_t>(offsetof(D3DTexture, mips)), mips);

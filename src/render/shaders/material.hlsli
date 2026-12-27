@@ -65,43 +65,64 @@ cbuffer Material : register(b2)
     MaterialLayer materialLayers[kMaterialLayers];
 };
 
-// tools/materials gives a render::MaterialStructure as MATERIAL, so that what follows from it is worked out in advance.
-#ifdef MATERIAL
+// tools/materials gives a render::MaterialStructure as these four, so that what follows from it is worked out in advance.
+// Vulkan's compiler only does that for an array once it knows how often the loops go that read it.
+#ifdef MATERIAL_HEADER
 #define MATERIAL_LOOP [unroll]
-static const uint materialWords[20 + kMaterialReads * 5 + kMaterialLayers * 3] = {MATERIAL};
+// Do with each number below count. Vulkan's compiler doesn't unroll a loop that has another in it, so they're written out.
+#define DO_ONE(count, Do, i) if (i < count) Do(i);
+#define EACH_PART(count, Do) DO_ONE(count, Do, 0) DO_ONE(count, Do, 1) DO_ONE(count, Do, 2) DO_ONE(count, Do, 3) \
+    DO_ONE(count, Do, 4) DO_ONE(count, Do, 5) DO_ONE(count, Do, 6) DO_ONE(count, Do, 7)
+#define EACH_READ(count, Do) EACH_PART(count, Do) DO_ONE(count, Do, 8) DO_ONE(count, Do, 9)
+static const uint headerWords[12] = {MATERIAL_HEADER};
+static const uint partWords[kMaterialParts] = {MATERIAL_PARTS};
+static const uint readWords[kMaterialReads * 5] = {MATERIAL_READS};
+static const uint layerWords[kMaterialLayers * 3] = {MATERIAL_LAYERS};
 
 uint4 HeaderAt(uint row)
 {
     const uint at = row * 4;
-    return uint4(materialWords[at], materialWords[at + 1], materialWords[at + 2], materialWords[at + 3]);
+    return uint4(headerWords[at], headerWords[at + 1], headerWords[at + 2], headerWords[at + 3]);
+}
+
+uint PartWordAt(uint index)
+{
+    return partWords[index];
 }
 
 uint4 ReadWordsAt(uint index)
 {
-    const uint at = 20 + index * 5;
-    return uint4(materialWords[at], materialWords[at + 1], materialWords[at + 2], materialWords[at + 3]);
+    const uint at = index * 5;
+    return uint4(readWords[at], readWords[at + 1], readWords[at + 2], readWords[at + 3]);
 }
 
 float FacingScaleAt(uint index)
 {
-    return asfloat(materialWords[20 + index * 5 + 4]);
+    return asfloat(readWords[index * 5 + 4]);
 }
 
 MaterialLayer LayerAt(uint index)
 {
-    const uint at = 20 + kMaterialReads * 5 + index * 3;
+    const uint at = index * 3;
     MaterialLayer layer = materialLayers[index];
-    layer.term = materialWords[at];
-    layer.mask = materialWords[at + 1];
-    layer.operation = materialWords[at + 2];
+    layer.term = layerWords[at];
+    layer.mask = layerWords[at + 1];
+    layer.operation = layerWords[at + 2];
     return layer;
 }
 #else
 #define MATERIAL_LOOP [loop]
+#define EACH_PART(count, Do) [loop] for (uint each = 0; each < count; ++each) Do(each);
+#define EACH_READ(count, Do) EACH_PART(count, Do)
 
 uint4 HeaderAt(uint row)
 {
     return materialHeader[row];
+}
+
+uint PartWordAt(uint index)
+{
+    return materialHeader[3 + index / 4][index % 4];
 }
 
 uint4 ReadWordsAt(uint index)
@@ -187,7 +208,7 @@ struct MaterialPart
 
 MaterialPart PartAt(uint index)
 {
-    const uint word = HeaderAt(3 + index / 4)[index % 4];
+    const uint word = PartWordAt(index);
     MaterialPart part;
     part.light = Byte(word, 0);
     part.tint = Byte(word, 1);

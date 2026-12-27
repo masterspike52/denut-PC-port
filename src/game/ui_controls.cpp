@@ -641,9 +641,10 @@ int32_t XuiClass_DynamicTexture_c_CreateTextures(DialogSceneView_A0* texture)
     XuiElementGetBounds(texture->object, &width, &height);
     texture->width = RoundUpTo32(static_cast<uint32_t>(static_cast<int64_t>(width)));
     texture->height = RoundUpTo32(static_cast<uint32_t>(static_cast<int64_t>(height)));
-    texture->rect = {0, 0, static_cast<int32_t>(texture->width), static_cast<int32_t>(texture->height)};
-    texture->surfaceWidth = texture->width;
-    texture->surfaceHeight = texture->height;
+    const float scale = Layout_PixelsPerUnit();
+    texture->surfaceWidth = static_cast<uint32_t>(static_cast<float>(texture->width) * scale);
+    texture->surfaceHeight = static_cast<uint32_t>(static_cast<float>(texture->height) * scale);
+    texture->rect = {0, 0, static_cast<int32_t>(texture->surfaceWidth), static_cast<int32_t>(texture->surfaceHeight)};
     D3DSurfaceParameters parameters{};
     texture->colourSurface =
         D3DDevice_CreateSurface(texture->surfaceWidth, texture->surfaceHeight, kTextureFormat, kMultisample4x, &parameters);
@@ -652,7 +653,7 @@ int32_t XuiClass_DynamicTexture_c_CreateTextures(DialogSceneView_A0* texture)
         D3DDevice_CreateSurface(texture->surfaceWidth, texture->surfaceHeight, kDepthFormat, kMultisample4x, &parameters);
     texture->texture = D3DDevice_CreateTexture(texture->surfaceWidth, texture->surfaceHeight, 1, 1, 0, kTextureFormat, 0, 3);
     Common_util_823B1100(texture);
-    XuiTexture_CreateFromD3DTexture(texture->texture, &texture->brush);
+    XuiTexture_CreateFromD3DTexture(texture->texture, &texture->brush, texture->width, texture->height);
     SendSetBrush(texture->object, texture->brush);
     texture->maskTexture = nullptr;
     return 0;
@@ -664,7 +665,7 @@ void XuiClass_DynamicTexture_c_Render(DialogSceneView_A0* texture)
     if (!texture->draw)
         return;
     D3DDevice* const device = g_device;
-    const D3DViewport viewport{0, 0, texture->width, texture->height, 1.0f, 0.0f};
+    const D3DViewport viewport{0, 0, texture->surfaceWidth, texture->surfaceHeight, 1.0f, 0.0f};
     Render_SaveTargetsAndClear(&texture->rect);
     const uint32_t savedBit2934 = (device->depthStencil >> 2) & 1;
     const uint32_t saved2E6C = device->depthEnabled;

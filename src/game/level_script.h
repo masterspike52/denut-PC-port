@@ -670,7 +670,7 @@ struct LevelScript
     uint8_t staysAfterPlayback; // 0x8FD
     uint8_t isReplay;           // 0x8FE, handles are ignored while set; set while g_isReplayPlaying is at the start
     uint8_t unk8FF;
-    FixedPool recordPool; // 0x900, 16-byte blocks the replay's records come from
+    FixedPool recordPool; // 0x900, the blocks the replay's records come from
     ReplayRecordList* records;           // 0x93C, the replay's records, played from its cursor
     ReplayRecordList* backgroundRecords; // 0x940
     float replayTime; // 0x944, the replay's time

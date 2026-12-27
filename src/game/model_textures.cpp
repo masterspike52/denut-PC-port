@@ -716,7 +716,7 @@ void avatar_HandleMessage_helper_822D9400(Entity* entity)
             // The Xbox gives it a 0x4000-byte stack.
             if (void* const thread = platform::CreateGameThread(avatar_HandleMessage_callback, world, nullptr))
             {
-                platform::SetThreadPriority(thread, 0);
+                platform::SetThreadPriority(thread, platform::kGamePriority);
                 platform::SetThreadProcessor(thread, kProcessor);
                 platform::ResumeGameThread(thread);
                 platform::CloseGameThread(thread);

@@ -255,16 +255,23 @@ bool TryCrash(KlungosArcade_104* player)
     return true;
 }
 
-// The front buffer's description.
-D3DSurfaceDesc FrontBufferDesc(D3DDevice* device)
+// Has the cabinet cover the picture, so that a wider one loses some of its top and bottom. The Xbox does it once, from
+// the front buffer's size.
+void PlaceCabinet(EntitySceneControlBanjoXKlungosArcade* arcade)
 {
-    D3DTexture* const frontBuffer = device->frontBuffer;
-    if (frontBuffer)
-        D3DResource_AddRef(frontBuffer);
-    D3DSurfaceDesc desc;
-    D3DSurface_GetDesc(reinterpret_cast<D3DSurface*>(frontBuffer), &desc);
-    D3DResource_Release(frontBuffer);
-    return desc;
+    arcade->displayWidth = static_cast<int32_t>(g_displaySettings.width);
+    arcade->displayHeight = static_cast<int32_t>(g_displaySettings.height);
+    const float stretch = arcade->isWidescreen ? 1.0f : 1.3333334f;
+    const float x = static_cast<float>(arcade->displayWidth) * 0.5f;
+    const float y = static_cast<float>(arcade->displayHeight) * 0.5f;
+    const float scale = Layout_CoveringScale();
+    SetPosition(arcade->cabinet, x, y);
+    SetScale(arcade->cabinet, scale * stretch, scale);
+    SetPosition(arcade->gameSprite, x, y);
+    SetScale(arcade->gameSprite, scale * stretch * 2.0f, scale * 2.0f);
+    SetPosition(arcade->crashOverlay, x - static_cast<float>(arcade->screenWidth) * scale * stretch,
+                y + static_cast<float>(arcade->screenHeight) * scale);
+    SetScale(arcade->crashOverlay, scale, scale);
 }
 
 template <typename T>
@@ -628,31 +635,18 @@ EntitySceneControlBanjoXKlungosArcade* EntitySceneControlBanjoXKlungosArcade_Con
     arcade->jingleEmitter = {nullptr, 0xFFFFFFFF, -1};
     Common_util_821ED008(arcade->jingleEmitter.emitter, 1.0f);
 
-    const D3DSurfaceDesc desc = FrontBufferDesc(arcade->renderDevice);
     arcade->screenWidth = 320;
     arcade->screenHeight = 240;
-    arcade->displayWidth = static_cast<int32_t>(desc.width);
-    arcade->displayHeight = static_cast<int32_t>(desc.height);
     arcade->isWidescreen = g_isWidescreen != 0;
     Group82700178(arcade->renderDevice, kRenderWidth, kRenderHeight, 1, 1, kRenderFormat, 0, &arcade->gameTexture);
     arcade->gameTarget = D3DDevice_CreateSurface(kRenderWidth, kRenderHeight, kRenderFormat, 0, nullptr);
     arcade->renderer = new KlungosArcade_C8(arcade->renderDevice);
 
-    const float stretch = arcade->isWidescreen ? 1.0f : 1.3333334f;
-    const float width = static_cast<float>(arcade->displayWidth);
-    const float height = static_cast<float>(arcade->displayHeight);
     const D3DRect* const rects = arcade->spriteRects;
     arcade->cabinet = new KlungosArcadeSprite(sheet, rects[kRectCabinet], nullptr);
-    SetPosition(arcade->cabinet, width * 0.5f, height * 0.5f);
-    SetScale(arcade->cabinet, stretch, 1.0f);
     arcade->gameSprite = new KlungosArcadeSprite(arcade->gameTexture, D3DRect{0, 0, arcade->screenWidth, arcade->screenHeight}, nullptr);
-    SetPosition(arcade->gameSprite, width * 0.5f, height * 0.5f);
-    const float scale = height * 0.0013888889f;
-    SetScale(arcade->gameSprite, scale * stretch * 2.0f, scale * 2.0f);
-
     arcade->crashOverlay = new KlungosArcadeSprite(sheet, rects[kRectCrashOverlay], nullptr);
-    SetPosition(arcade->crashOverlay, width * 0.5f - static_cast<float>(arcade->screenWidth) * stretch,
-                height * 0.5f + static_cast<float>(arcade->screenHeight));
+    PlaceCabinet(arcade);
     const D3DRect& overlay = rects[kRectCrashOverlay];
     const D3DXVector2 overlayPivot = {-10.0f, static_cast<float>(overlay.y2 - overlay.y1) + 10.0f};
     KlungosArcadeSprite_SetPivot(arcade->crashOverlay, &overlayPivot);
@@ -752,6 +746,7 @@ void EntitySceneControlBanjoXKlungosArcade_RenderGame(EntitySceneControlBanjoXKl
     }
     D3DDevice_Resolve(arcade->renderDevice, 0, nullptr, arcade->gameTexture, nullptr, 0, 0, nullptr, 0.0f, 0, nullptr);
     D3DDevice_SetRenderTarget(arcade->renderDevice, 0, savedTarget);
+    PlaceCabinet(arcade);
     EntitySceneControlBanjoXKlungosArcade_util_8244CCF8(renderer, arcade->displayWidth, arcade->displayHeight);
     EntitySceneControlBanjoXKlungosArcade_BeginSpriteRender(renderer);
     EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244D5C0(renderer, arcade->gameSprite);
@@ -1132,9 +1127,8 @@ KlungosArcade_C8::KlungosArcade_C8(D3DDevice* device)
     : renderDevice(device), savedBlendEnable(0), savedSrcBlend(0), savedDestBlend(0), savedCullMode(0), savedHalfPixelOffset(0), savedMagFilter(0), savedVertexShader(nullptr), savedPixelShader(nullptr),
       savedDeclaration(nullptr)
 {
-    const D3DSurfaceDesc desc = FrontBufferDesc(device);
-    EntitySceneControlBanjoXKlungosArcade_util_8244CCF8(this, static_cast<int32_t>(desc.width),
-                                                        static_cast<int32_t>(desc.height));
+    EntitySceneControlBanjoXKlungosArcade_util_8244CCF8(this, static_cast<int32_t>(g_displaySettings.width),
+                                                        static_cast<int32_t>(g_displaySettings.height));
 }
 
 // 0x8244CCF8. Pixel centres, then pixels to clip space with y down.
@@ -1193,7 +1187,7 @@ void EntitySceneControlBanjoXKlungosArcade_DrawSpriteTree(KlungosArcade_C8* rend
     if (sprite->texture)
     {
         D3DDevice* const device = renderer->renderDevice;
-        const Matrix44 transform = Multiply(world, renderer->projection);
+        const Matrix44 transform = Matrix44_Transpose(Multiply(world, renderer->projection));
         D3DDevice_SetTexture(device, 0, sprite->texture, 0x80000000);
         D3DDevice_SetVertexShaderConstantF(device, 0, &transform.r[0].x, 4, 1ull << 63);
         std::memcpy(device->pixelConstant0, sprite->colour, sizeof(device->pixelConstant0));

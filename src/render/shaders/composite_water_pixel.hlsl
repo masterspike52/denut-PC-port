@@ -275,9 +275,17 @@ float4 WaterSheet(PixelInput input) : SV_Target0
     const float straight = abs(Distance(DepthAt(screen)) + mirroredByDetail.z) * kMurkPerDistance;
     const float2 aside = screen + Moved(surface, straight);
     float2 moved = aside;
-    moved.y = kIsUpperHalf ? Mirrored(aside.y, 0.0, kHalf) : Mirrored(aside.y, kHalf, 1.0);
-    // It also leaves how far that moved the place in the direction's y, so that the lights are at the horizon.
-    mirroredByDetail.y = kIsUpperHalf ? aside.y - moved.y : moved.y - aside.y;
+    // It also leaves how far that moves the place in the direction's y, so that the lights are at the horizon.
+    if (screenParts.w != 0.0)
+    {
+        moved.y = Mirrored(aside.y, 0.0, 1.0);
+        mirroredByDetail.y = -abs(moved.y - aside.y);
+    }
+    else
+    {
+        moved.y = kIsUpperHalf ? Mirrored(aside.y, 0.0, kHalf) : Mirrored(aside.y, kHalf, 1.0);
+        mirroredByDetail.y = kIsUpperHalf ? aside.y - moved.y : moved.y - aside.y;
+    }
     const float3 lights = LightsIn(mirroredByDetail);
     const float3 reflected = Arranged(reflection.Sample(reflectionSampler_linear_miplinear, moved), 6).xyz;
 

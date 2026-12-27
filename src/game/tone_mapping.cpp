@@ -89,9 +89,15 @@ void ToneMapping_ReducedScreenSize(int32_t shift, int32_t* width, int32_t* heigh
     *height = static_cast<int32_t>(static_cast<float>(static_cast<int32_t>(g_displaySettings.height)) * scale);
 }
 
-// 0x822EB8A0. Makes the two 1/64-screen targets, in EDRAM after two screens' worth of tiles, and resets the state.
-void ToneMapping_Init()
+// The first part of 0x822EB8A0: the two 1/64-screen targets, in EDRAM after two screens' worth of tiles.
+void ToneMapping_CreateTargets()
 {
+    for (int i = 0; g_hasToneTargets && i < 2; ++i)
+    {
+        D3DResource_Release(g_toneTextures[i]);
+        D3DResource_Release(g_toneTargets[i]);
+    }
+    g_hasToneTargets = 1;
     int32_t width = 0;
     int32_t height = 0;
     ToneMapping_ReducedScreenSize(kReducedShift, &width, &height);
@@ -105,7 +111,11 @@ void ToneMapping_Init()
         parameters.base = screenTiles + screenTiles;
         g_toneTargets[i] = D3DDevice_CreateSurface(width / 2, height / 2, kFormatA8R8G8B8, 0, &parameters);
     }
+}
 
+// The rest of 0x822EB8A0.
+void ToneMapping_Init()
+{
     g_adaptsExposure = 0;
     g_secondToneSwitch = 0;
     g_targetLuminance = 0.386f;
@@ -120,7 +130,6 @@ void ToneMapping_Init()
         value = 0.5f;
     g_adaptedLuminance = 1.0f;
     g_toneTargetIndex = 0;
-    g_hasToneTargets = 1;
 }
 
 // 0x822EBC28. Downsamples the resolved screen to an eighth, a 16th and a 32nd of its size, then into this frame's

@@ -1,11 +1,15 @@
 #include "game/settings_menus.h"
 
+#include <iterator>
 #include <memory>
 #include <string>
 
 #include "core/asset_id.h"
+#include "core/caff.h"
+#include "core/io/file_requests.h"
 #include "core/io/file_streamer.h"
 #include "core/memory.h"
+#include "core/string_util.h"
 #include "game/achievements.h"
 #include "game/anim_events.h"
 #include "game/audio.h"
@@ -28,6 +32,7 @@ constexpr int32_t kFakePauseScreenScene = 80;
 constexpr const char* kFakePauseSection = "pause"; // off_82D8C054[0]
 constexpr uint8_t kSharedSlot = 255;
 constexpr int32_t kTextSize = 256;
+constexpr const char16_t* kGraphicsButton = u"graphicsButton";
 
 constexpr uint32_t kMessageNotify = 14;
 constexpr int32_t kNotifyFocusMoved = 4;
@@ -397,6 +402,113 @@ void UsesStr_tick(ControlSettings* list, int32_t index)
     XuiElementSetShow(tick, on);
 }
 
+namespace
+{
+void SetStringProperty(void* object, const char16_t* name, const char16_t* text)
+{
+    uint32_t id = 0;
+    XUIElementPropVal value{};
+    XUIElementPropVal_Init(&value);
+    XUIElementPropVal_SetString(&value, text);
+    XuiObjectGetPropertyId(object, name, &id);
+    XuiObjectSetProperty(object, id, 0, &value);
+    XUIElementPropVal_Clear(&value);
+}
+
+void MoveDown(void* element, float distance)
+{
+    Vec4 position{};
+    XuiElementGetPosition(element, &position);
+    position.y += distance;
+    XuiElement_SetPositionFromHandle(element, &position);
+}
+
+// The display page's icon on the button, where the sliders have theirs; a button has no place for one.
+void AddGraphicsIcon(DisplaySettingsScene* scene, float height)
+{
+    constexpr float kSize = 0.9f; // these are parts of the button's height
+    constexpr float kLeft = 0.05f;
+    constexpr float kRaised = 0.1f;
+    constexpr uint32_t kFitCentred = 0x10;
+    AssetId id = 0;
+    if (!NamedAssets_Find("pausemenudisplaysettings", &id))
+        return;
+    scene->graphicsIcon = Asset_Get(&id, 0);
+    void* image = nullptr;
+    if (!scene->graphicsIcon || XuiCreateObject(u"XuiImage", &image) < 0 || !image)
+        return;
+    XuiElementAddChild(scene->graphicsButton, image);
+    const float side = height * kSize;
+    const Vec4 position{height * kLeft, (height - side) * 0.5f - height * kRaised, 0.0f, 0.0f};
+    XuiElement_SetPositionFromHandle(image, &position);
+    XuiElementSetBounds(image, side, side);
+    uint32_t property = 0;
+    XUIElementPropVal value{};
+    XUIElementPropVal_Init(&value);
+    XUIElementPropVal_SetUint(&value, kFitCentred);
+    XuiObjectGetPropertyId(image, u"SizeMode", &property);
+    XuiObjectSetProperty(image, property, 0, &value);
+    XUIElementPropVal_Clear(&value);
+    char16_t path[64];
+    WString_Printf(path, std::size(path), u"%s%X#", u"dbtexture://", Caff_Address(scene->graphicsIcon));
+    Common_util_82A25808(image, path);
+}
+
+// The button goes under the last option, as big as a slider. All of them move closer together, to take little more
+// room than the options did.
+void AddGraphicsButton(DisplaySettingsScene* scene)
+{
+    void* parent = nullptr;
+    void* button = nullptr;
+    XuiElementGetParent(scene->contrastSlider, &parent);
+    if (!parent || XuiCreateObject(u"XuiButton", &button) < 0 || !button)
+        return;
+    XuiElementAddChild(parent, button);
+    SetStringProperty(button, u"Id", kGraphicsButton);
+    SetStringProperty(button, u"Visual", u"list_pause_menu_item");
+    scene->graphicsButton = button;
+
+    void* const rows[] = {scene->brightnessSlider, scene->contrastSlider, scene->bigFontButton};
+    const int32_t rowCount = scene->hidesBigFont ? 2 : 3;
+    float width = 0.0f;
+    float height = 0.0f;
+    XuiElementGetBounds(scene->contrastSlider, &width, &height);
+    Vec4 first{};
+    Vec4 last{};
+    XuiElementGetPosition(rows[0], &first);
+    XuiElementGetPosition(rows[rowCount - 1], &last);
+    const float top = first.y - height * 0.5f;
+    const float apart = (last.y - first.y + height) / static_cast<float>(rowCount);
+    for (int32_t i = 0; i < rowCount; ++i)
+    {
+        Vec4 position{};
+        XuiElementGetPosition(rows[i], &position);
+        const float down = top + static_cast<float>(i) * apart - position.y;
+        MoveDown(rows[i], down);
+        for (void* const part : {scene->tick, scene->tickBox})
+        {
+            void* partParent = nullptr;
+            XuiElementGetParent(part, &partParent);
+            if (rows[i] == scene->bigFontButton && partParent && partParent != scene->bigFontButton)
+                MoveDown(part, down);
+        }
+    }
+    Vec4 position{};
+    XuiElementGetPosition(scene->contrastSlider, &position);
+    position.y = top + static_cast<float>(rowCount) * apart;
+    XuiElement_SetPositionFromHandle(button, &position);
+    XuiElementSetBounds(button, width, height);
+    XuiControlSetText_Inline(button, u"GRAPHICS");
+    AddGraphicsIcon(scene, height);
+
+    XuiElement_SetNavUpDown(button, scene->hidesBigFont ? u"displayContrastSlider" : u"useBigFontButton", u"");
+    if (scene->hidesBigFont)
+        XuiElement_SetNavUpDown(scene->contrastSlider, u"displayBrightnessSlider", kGraphicsButton);
+    else
+        XuiElement_SetNavUpDown(scene->bigFontButton, u"displayContrastSlider", kGraphicsButton);
+}
+} // namespace
+
 // 0x825607F8
 int32_t DisplaySettings_CreateInstance(void* object, void** instance)
 {
@@ -483,7 +595,9 @@ int32_t DisplaySettingsScene::OnInit(const void* data)
     XuiElementSetShow(contrastSlider, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(brightnessSlider, 0);
     XuiSend_XM_CONTROL_SET_ENABLE(contrastSlider, 0);
-    j_XuiElementSetUserFocus(brightnessSlider, userIndex);
+    AddGraphicsButton(this);
+    const bool startsOnGraphics = params->startsOnGraphics && graphicsButton;
+    j_XuiElementSetUserFocus(startsOnGraphics ? graphicsButton : brightnessSlider, userIndex);
     XuiSend_XM_CONTROL_SET_ENABLE(aButton, 1);
     DisplaySettings_UpdateButtonPrompts(this);
     return 1;
@@ -494,6 +608,24 @@ void DisplaySettingsScene::vf5()
 {
     AudioSettings_util_8254B348(kSliderBrightness);
     AudioSettings_util_8254B348(kSliderContrast);
+    if (graphicsIcon)
+    {
+        Asset_Release(graphicsIcon);
+        graphicsIcon = nullptr;
+    }
+}
+
+void* DisplaySettingsScene::vf16(void* target, void* from)
+{
+    return graphicsButton && target == graphicsButton && from == brightnessSlider ? contrastSlider : target;
+}
+
+bool DisplaySettings_IsGraphicsPress(const DisplaySettingsScene* scene, const void* source, const void* aButton)
+{
+    if (!scene || !scene->graphicsButton || scene->isMovingSlider)
+        return false;
+    return source == scene->graphicsButton ||
+           (source == aButton && XuiElementGetUserFocus(scene->userIndex) == scene->graphicsButton);
 }
 
 // 0x82560D38
@@ -527,7 +659,8 @@ void DisplaySettings_SetSliderEditing(DisplaySettingsScene* scene, int32_t editi
         if (scene->movingSlider == scene->brightnessSlider)
             XuiElement_SetNavUpDown(scene->brightnessSlider, u"", u"displayContrastSlider");
         else if (scene->movingSlider == scene->contrastSlider)
-            XuiElement_SetNavUpDown(scene->contrastSlider, u"displayBrightnessSlider", u"useBigFontButton");
+            XuiElement_SetNavUpDown(scene->contrastSlider, u"displayBrightnessSlider",
+                                    scene->hidesBigFont && scene->graphicsButton ? kGraphicsButton : u"useBigFontButton");
         XuiSend_XM_CONTROL_SET_ENABLE(scene->brightnessSlider, 0);
         XuiSend_XM_CONTROL_SET_ENABLE(scene->contrastSlider, 0);
     }
@@ -554,6 +687,8 @@ void DisplaySettings_UpdateButtonPrompts(DisplaySettingsScene* scene)
         Class8214D060_util_82555490(bar, "changedisplaycontrast");
     else if (focus == scene->bigFontButton)
         Class8214D060_util_82555490(bar, "toggleoption");
+    else if (scene->graphicsButton && focus == scene->graphicsButton)
+        Class8214D060_util_82555490(bar, "select");
     Class8214D060_util_82555500(scene->buttonBarScene, scene->backLabel);
 }
 

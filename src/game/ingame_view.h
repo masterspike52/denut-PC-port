@@ -63,9 +63,9 @@ struct DialogSceneView_A0
     D3DSurface* colourSurface; // 0x14, what it's drawn on, multisampled
     D3DSurface* depthSurface;  // 0x18, its depth
     D3DRect rect;              // 0x1C, all of the texture
-    uint32_t width;            // 0x2C, its width, a multiple of 32
+    uint32_t width;            // 0x2C, its width in the menu, a multiple of 32
     uint32_t height;           // 0x30, its height, likewise
-    uint32_t surfaceWidth;     // 0x34, the surfaces' width
+    uint32_t surfaceWidth;     // 0x34, the surfaces' width, in pixels
     uint32_t surfaceHeight; // 0x38, its rows
     void (*draw)(void* unk, void* data); // 0x3C, draws into it; entityMindPlayer_callback is one
     void* drawData;    // 0x40, draw's data

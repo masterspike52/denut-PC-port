@@ -664,6 +664,20 @@ void FxBlobsManager_RemoveInstance(FxBlobsManager* manager, FxBlobsInstance* ins
     }
 }
 
+namespace
+{
+// The set's own target and the texture over the large buffer, both as large as the screen.
+void FitScreenTarget(FxBlobs* blobs)
+{
+    const uint32_t width = g_displaySettings.width;
+    const uint32_t height = g_displaySettings.height;
+    Display_FitTarget(&blobs->screenTarget, kSurfaceFormat, EdramTiles(width, height, kEdramFormat, 0));
+    D3DTexture header;
+    std::memcpy(blobs->screenTexture, PostProcess_LargeBufferTexture(&header, width, height, kTextureFormat, 0, nullptr),
+                sizeof(blobs->screenTexture));
+}
+} // namespace
+
 // 0x822FD930. A failed surface leaks the slot flags on the Xbox.
 FxBlobs* FxBlobs_Create(uint32_t colour, uint32_t count)
 {
@@ -687,19 +701,13 @@ FxBlobs* FxBlobs_Create(uint32_t colour, uint32_t count)
         return nullptr;
     }
 
-    const uint32_t width = g_displaySettings.width;
-    const uint32_t height = g_displaySettings.height;
-    const D3DSurfaceParameters parameters{EdramTiles(width, height, kEdramFormat, 0), 0, 0};
-    blobs->screenTarget = D3DDevice_CreateSurface(width, height, kSurfaceFormat, 0, &parameters);
+    FitScreenTarget(blobs);
     if (!blobs->screenTarget)
     {
         Mem_Free(blobs->blobs);
         Mem_Free(blobs);
         return nullptr;
     }
-    D3DTexture header;
-    std::memcpy(blobs->screenTexture, PostProcess_LargeBufferTexture(&header, width, height, kTextureFormat, 0, nullptr),
-                sizeof(blobs->screenTexture));
 
     blobs->slotCount = count <= kMaxBlobs ? count : kMaxBlobs;
     blobs->vertexBuffer = D3DDevice_CreateVertexBuffer(sizeof(FxBlobs_8C) * 4 * blobs->slotCount, 0, 0);
@@ -821,6 +829,7 @@ void FxBlobs_Render(FxBlobs* blobs, float time, uint32_t viewport)
     // unk_82D9B090: the screen's corners and texture coordinates as a rectangle list.
     constexpr float kScreen[3][4] = {{-1.0f, 1.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 0.0f}, {-1.0f, -1.0f, 0.0f, 1.0f}};
     constexpr Vec4 kClearColour{0.0f, 0.0f, 0.0f, 0.0f}; // unk_82000FE0
+    FitScreenTarget(blobs);
     auto* const blobTexture = reinterpret_cast<D3DTexture*>(blobs->screenTexture);
     D3DTexture* const scene = Game_util_821FFF38(static_cast<int32_t>(viewport));
 

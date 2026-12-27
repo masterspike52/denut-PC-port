@@ -120,7 +120,7 @@ LevelDisplay* UsesStr_crosshairtexture(GameWorld* world)
     display->cursorWorld = world;
     for (CrosshairCursor& cursor : display->cursors)
     {
-        cursor.x = 640.0f;
+        cursor.x = Layout_Width() * 0.5f;
         cursor.y = 320.0f;
         cursor.velocityX = 0.0f;
         cursor.velocityY = 0.0f;
@@ -164,9 +164,9 @@ void WorldHook4_helper_821CA708(LevelDisplay* display, float frameTime)
 void WorldHook4_helper_821CA838(LevelDisplay* display, float frameTime)
 {
     Viewport_ApplyAspect();
-    const float width = static_cast<float>(static_cast<int32_t>(g_currentViewport.width));
+    const float width = static_cast<float>(g_currentViewport.width) / Layout_PixelsPerUnit();
     Viewport_ApplyAspect();
-    const float height = static_cast<float>(static_cast<int32_t>(g_currentViewport.height));
+    const float height = static_cast<float>(g_currentViewport.height) / Layout_PixelsPerUnit();
     for (CrosshairCursor& cursor : display->cursors)
     {
         if (!cursor.isShown)
@@ -242,8 +242,8 @@ void WorldHook4_helper_825565D0(ObjectHealthBadges* badges, ObjectHealthBadge* b
 
             if (onScreen)
             {
-                const int32_t screenWidth = static_cast<int32_t>(g_displaySettings.width);
-                const int32_t screenHeight = static_cast<int32_t>(g_displaySettings.height);
+                const int32_t screenWidth = static_cast<int32_t>(Layout_Width());
+                const int32_t screenHeight = kLayoutHeight;
                 badge->screenX = screen[0];
                 badge->screenY = screen[1];
                 const float size = Math_Remap(t, 0.0f, 1.0f, 0.8f, 0.5f);

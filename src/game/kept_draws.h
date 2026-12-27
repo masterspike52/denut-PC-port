@@ -30,9 +30,12 @@ public:
 private:
     render::KeptModel* Choose(KeptItem& item);
     void AddMaterial(const KeptItem& item, render::KeptDraw* draw);
+    bool IsHidden(const KeptItem& item, uint32_t first, uint32_t copies) const;
+    void NoteOccluder(const KeptItem& item, uint32_t first, uint32_t copies);
 
     DrawContext* const m_context;
     const RenderGraphInstance* const m_graph;
+    const bool m_isFur;
     render::DeviceImpl* m_device = nullptr; // null when nothing can be kept
     uint64_t m_frame = 0;
     uint64_t m_samplers = 0; // the states that items don't set themselves

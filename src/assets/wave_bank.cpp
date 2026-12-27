@@ -4,28 +4,24 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
-#include <fstream>
-#include <limits>
 #include <mutex>
-#include <string_view>
-#include <system_error>
 #include <thread>
-#include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "assets/content.h"
-#include "assets/json.h"
+#include "assets/read_ahead.h"
 #include "platform/platform.h"
 
 namespace assets
 {
 namespace
 {
-constexpr uint32_t kReadPiece = 0x100000; // what one read gets before the next has its turn
-constexpr uint64_t kStreamedBank = 1;     // the bit of the Xbox's bank flags
+constexpr uint32_t kReadPiece = 0x100000; // what one read gets before a streamed one can go ahead of it
 
 struct ReadJob
 {
-    const WaveBankFile* file;
+    WaveBankFile* file;
     uint32_t offset;
     uint32_t left;
     uint8_t* out;
@@ -59,8 +55,13 @@ void ReadLoop()
     for (;;)
     {
         reads.wake.wait(guard, [&] { return !reads.queue.empty() && !reads.cancels; });
-        ReadJob job = std::move(reads.queue.front());
-        reads.queue.pop_front();
+        // As the Xbox had it, what is streamed goes before the banks that are read whole.
+        auto next = std::find_if(reads.queue.begin(), reads.queue.end(),
+                                 [](const ReadJob& waiting) { return waiting.file->IsStreamed(); });
+        if (next == reads.queue.end())
+            next = reads.queue.begin();
+        ReadJob job = std::move(*next);
+        reads.queue.erase(next);
         reads.current = job.file;
         guard.unlock();
 
@@ -75,117 +76,58 @@ void ReadLoop()
 
         guard.lock();
         if (!finished)
-            reads.queue.push_back(std::move(job));
+            reads.queue.push_front(std::move(job));
         reads.current = nullptr;
         reads.idle.notify_all();
     }
-}
-
-bool GetMember(const Json& object, std::string_view name, uint32_t* out)
-{
-    const Json* const member = object.Find(name);
-    uint64_t value = 0;
-    if (!member || !member->GetUnsigned(&value) || value > std::numeric_limits<uint32_t>::max())
-        return false;
-    *out = static_cast<uint32_t>(value);
-    return true;
-}
-
-bool ReadRow(const Json& wave, WaveBankRow* row)
-{
-    return GetMember(wave, "rate", &row->rate) && GetMember(wave, "samples", &row->samples) &&
-           GetMember(wave, "loopStart", &row->loopStart) && GetMember(wave, "loopSamples", &row->loopSamples) &&
-           GetMember(wave, "channels", &row->channels);
-}
-
-uint64_t AlignUp(uint64_t value)
-{
-    return (value + kWaveBankAlignment - 1) & ~uint64_t{kWaveBankAlignment - 1};
 }
 } // namespace
 
 bool WaveBankFile::Open(uint32_t id)
 {
-    std::vector<uint8_t> text;
-    Json bank;
-    std::string why;
-    if (!Content_ReadFile(id, &text) ||
-        !Json::Parse({reinterpret_cast<const char*>(text.data()), text.size()}, &bank, &why))
-        return false;
-    const Json* const name = bank.Find("name");
-    const Json* const waves = bank.Find("waves");
-    uint32_t bankFlags = 0;
-    if (!name || !waves || !GetMember(bank, "flags", &bankFlags))
-        return false;
-
     folder = platform::HostPath(Content_GamePath(id).c_str());
     folder.replace_extension();
-    std::unordered_map<std::string, uint64_t> sizes;
-    std::error_code error;
-    for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
-    {
-        std::error_code sizeError;
-        const uint64_t bytes = it->file_size(sizeError);
-        if (!sizeError)
-            sizes.emplace(it->path().filename().string(), bytes);
-    }
-
-    const auto waveCount = static_cast<uint32_t>(waves->Count());
-    WaveBankHeader header = {};
-    header.magic = kWaveBankMagic;
-    header.size = static_cast<uint32_t>(sizeof(WaveBankHeader) + sizeof(WaveBankRow) * waveCount);
-    header.waveCount = waveCount;
-    header.streamed = (bankFlags & kStreamedBank) != 0;
-    std::memcpy(header.name, name->Text().data(), std::min(name->Text().size(), sizeof(header.name) - 1));
-
-    head.assign(header.size, 0);
-    parts.clear();
-    std::memcpy(head.data(), &header, sizeof(header));
-    uint64_t at = AlignUp(header.size);
-    for (uint32_t i = 0; i < waveCount; ++i)
-    {
-        const Json& wave = waves->At(i);
-        const Json* const file = wave.Find("file");
-        WaveBankRow row = {};
-        if (!file || !ReadRow(wave, &row))
-            return false;
-        const auto found = sizes.find(file->Text());
-        const uint64_t bytes = found != sizes.end() ? found->second : 0;
-        if (at + bytes > std::numeric_limits<uint32_t>::max() - kWaveBankAlignment)
-            return false;
-        row.offset = static_cast<uint32_t>(at);
-        row.size = static_cast<uint32_t>(bytes);
-        std::memcpy(head.data() + sizeof(WaveBankHeader) + sizeof(WaveBankRow) * i, &row, sizeof(row));
-        if (bytes)
-            parts.push_back({file->Text(), row.offset, row.size});
-        at = AlignUp(at + bytes);
-    }
-    size = static_cast<uint32_t>(at);
-    return true;
+    if (OpenPacked(id))
+        return true;
+    restAt = 0;
+    std::vector<uint8_t> json;
+    return Content_ReadFile(id, &json) && layout.FromFiles(json, folder);
 }
 
-bool WaveBankFile::Read(uint32_t offset, uint32_t count, uint8_t* out) const
+bool WaveBankFile::OpenPacked(uint32_t id)
 {
-    if (offset > size || count > size - offset)
+    PackedPlace place;
+    if (!Content_FindPacked(id, {}, &place))
         return false;
-    std::memset(out, 0, count); // the gaps between the files
-    const uint32_t end = offset + count;
-    if (offset < head.size())
-        std::memcpy(out, head.data() + offset, std::min<size_t>(count, head.size() - offset));
+    ReadAhead_WaitFor(place.at, place.bytes);
+    pack.open(place.file, std::ios::binary);
+    pack.seekg(static_cast<std::streamoff>(place.at));
+    std::vector<uint8_t> bytes(place.bytes);
+    if (!pack.read(reinterpret_cast<char*>(bytes.data()), place.bytes) || !layout.FromPack(bytes))
+        return false;
+    if (layout.isStreamed)
+        return true;
+    restAt = Content_FindPacked(id, kPackedWaves, &place) ? place.at : 0;
+    return restAt && place.bytes == layout.size - layout.head.size();
+}
 
-    auto part = std::partition_point(parts.begin(), parts.end(),
-                                     [offset](const Part& p) { return p.offset + p.size <= offset; });
-    for (; part != parts.end() && part->offset < end; ++part)
-    {
-        const uint32_t begin = std::max(offset, part->offset);
-        const uint32_t bytes = std::min(end, part->offset + part->size) - begin;
-        std::ifstream stream(folder / part->file, std::ios::binary);
-        stream.seekg(begin - part->offset);
-        stream.read(reinterpret_cast<char*>(out + (begin - offset)), bytes);
-        if (!stream || stream.gcount() != static_cast<std::streamsize>(bytes))
-            return false;
-    }
-    return true;
+bool WaveBankFile::Read(uint32_t offset, uint32_t count, uint8_t* out)
+{
+    if (!restAt)
+        return layout.Read(folder, offset, count, out);
+    if (offset > layout.size || count > layout.size - offset)
+        return false;
+    const auto headBytes = static_cast<uint32_t>(layout.head.size());
+    const uint32_t ofHead = offset < headBytes ? std::min(count, headBytes - offset) : 0;
+    if (ofHead)
+        std::memcpy(out, layout.head.data() + offset, ofHead);
+    if (ofHead == count)
+        return true;
+    const uint64_t at = restAt + offset + ofHead - headBytes;
+    ReadAhead_WaitFor(at, count - ofHead);
+    pack.clear();
+    pack.seekg(static_cast<std::streamoff>(at));
+    return bool(pack.read(reinterpret_cast<char*>(out + ofHead), count - ofHead));
 }
 
 void WaveBankFile::ReadAsync(uint32_t offset, uint32_t count, uint8_t* out, ReadDone done)

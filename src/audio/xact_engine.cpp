@@ -93,9 +93,28 @@ const uint8_t* WaveBank::WaveFile(const assets::WaveBankRow& row) const
     return data && row.offset <= size && row.size <= size - row.offset ? data + row.offset : nullptr;
 }
 
-std::shared_ptr<StreamRead> WaveBank::ReadWave(const assets::WaveBankRow& row)
+// PCM plays while the rest of it is still being read; anything else is small, and read whole first.
+std::shared_ptr<StreamRead> WaveBank::ReadWave(const assets::WaveBankRow& row, uint32_t sample)
 {
-    return data ? nullptr : Read(row.offset, row.size);
+    constexpr uint32_t kPiece = 0x80000; // 3 seconds of the music that's PCM
+    constexpr uint32_t kHead = 0x1000;   // has the wave's format
+    if (data)
+        return nullptr;
+    std::shared_ptr<StreamRead> read = Read(row.offset, row.size);
+    const uint64_t sampleBytes = row.channels * sizeof(int16_t);
+    const uint64_t samplesSize = row.samples * sampleBytes;
+    if (row.size <= kPiece || row.size < samplesSize)
+        return read;
+
+    const auto start = static_cast<uint32_t>(row.size - samplesSize + std::min(sample, row.samples - 1) * sampleBytes);
+    read->piece = kPiece;
+    read->needed = kPiece;
+    if (start > kHead)
+    {
+        read->arriving.ranges = {{0, kHead, 0}, {start, row.size, start}, {kHead, start, kHead}};
+        read->needed = kHead + std::min(kPiece, row.size - start);
+    }
+    return read;
 }
 
 std::shared_ptr<StreamRead> WaveBank::Read(uint32_t offset, uint32_t bytes)
@@ -104,8 +123,18 @@ std::shared_ptr<StreamRead> WaveBank::Read(uint32_t offset, uint32_t bytes)
     read->file = file;
     read->offset = fileOffset + offset;
     read->size = bytes;
+    read->arriving.ranges = {{0, bytes, 0}};
+    read->piece = bytes;
+    read->needed = bytes;
     engine->AddRead(read);
     return read;
+}
+
+ArrivingData::Range* StreamRead::NextRange()
+{
+    const auto next = std::find_if(arriving.ranges.begin(), arriving.ranges.end(),
+                                   [](const ArrivingData::Range& range) { return range.at < range.end; });
+    return next != arriving.ranges.end() ? &*next : nullptr;
 }
 
 bool WaveBank::ReadHeader(const uint8_t* bytes, uint32_t available)
@@ -696,15 +725,19 @@ void Engine::ServiceReads()
     for (const std::shared_ptr<StreamRead>& read : current)
     {
         StreamRead::State state = read->state;
+        ArrivingData::Range* const range = read->NextRange(); // only this changes them, so it needs no lock to look
+        const uint32_t wanted = range ? std::min(range->end - range->at, read->piece) : 0;
+        uint32_t arrived = 0;
         if (state == StreamRead::State::Wanted)
         {
-            read->buffer.reset(new (std::nothrow) uint8_t[read->size]);
-            read->overlapped.offset = read->offset;
+            if (!read->buffer)
+                read->buffer.reset(new (std::nothrow) uint8_t[read->size]);
             state = StreamRead::State::Failed;
-            if (read->buffer)
+            if (read->buffer && range)
             {
                 uint32_t bytes = 0;
-                if (readFile(read->file, read->buffer.get(), read->size, &bytes, &read->overlapped) ||
+                read->overlapped.offset = read->offset + range->at;
+                if (readFile(read->file, read->buffer.get() + range->at, wanted, &bytes, &read->overlapped) ||
                     platform::LastError() == kErrorIoPending)
                     state = StreamRead::State::Pending;
             }
@@ -713,11 +746,24 @@ void Engine::ServiceReads()
         {
             uint32_t bytes = 0;
             if (getOverlappedResult(read->file, &read->overlapped, &bytes, 0))
-                state = bytes == read->size ? StreamRead::State::Done : StreamRead::State::Failed;
+            {
+                arrived = bytes == wanted ? wanted : 0;
+                state = arrived ? StreamRead::State::Wanted : StreamRead::State::Failed;
+            }
             else if (platform::LastError() != kErrorIncomplete && platform::LastError() != kErrorIoPending)
+            {
                 state = StreamRead::State::Failed;
+            }
         }
         MixerLock lock;
+        read->arriving.bytes = read->buffer.get();
+        if (arrived)
+        {
+            range->at += arrived;
+            read->got += arrived;
+            if (!read->NextRange())
+                state = StreamRead::State::Done;
+        }
         read->state = state;
     }
 

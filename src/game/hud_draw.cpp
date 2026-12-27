@@ -417,8 +417,8 @@ void AssetStreamerHook_helper_82512C88(GameWorld* world, HudIndicators* indicato
     D3DDevice* const device = g_device;
     const uint32_t viewportWidth = static_cast<uint32_t>(static_cast<int64_t>(device->viewport[2]));
     const uint32_t viewportHeight = static_cast<uint32_t>(static_cast<int64_t>(device->viewport[3]));
-    const float width = static_cast<float>(viewportWidth);
-    const float height = static_cast<float>(viewportHeight);
+    const float width = static_cast<float>(viewportWidth) / Layout_PixelsPerUnit();
+    const float height = static_cast<float>(viewportHeight) / Layout_PixelsPerUnit();
     const bool ownTexture = type.arrowTexture != nullptr;
 
     const float projectSize = (ownTexture ? indicators->ownArrowSize : indicators->onScreenArrowSize) * 0.2f;
@@ -443,7 +443,7 @@ void AssetStreamerHook_helper_82512C88(GameWorld* world, HudIndicators* indicato
     }
     else
     {
-        const float squash = viewportHeight >= 720 ? 1.0f : 0.5f;
+        const float squash = viewportHeight >= g_displaySettings.height ? 1.0f : 0.5f;
         dir[0] = height / width * squash * dir[0];
         dir[2] = 0.0f;
         const float inverse = 1.0f / std::sqrt(dir[0] * dir[0] + dir[1] * dir[1]);
@@ -472,7 +472,7 @@ void AssetStreamerHook_helper_82512C88(GameWorld* world, HudIndicators* indicato
         float top = split ? 0.83f : 0.76f;
         Viewport_ApplyAspect();
         float bottom = top;
-        if (g_currentViewport.height < 720)
+        if (g_currentViewport.height < g_displaySettings.height)
         {
             // A half height viewport keeps its edge on the side away from the split.
             if (g_currentViewport.y)
@@ -555,14 +555,14 @@ void AssetStreamerHook_helper_82512C88(GameWorld* world, HudIndicators* indicato
         const TextureRecord* const icon = AsTexture(type.iconTexture);
         if (type.showsHealth)
         {
-            const int32_t pixelX = static_cast<int32_t>(Math_Remap(constants[4], -1.0f, 1.0f, 0.0f, width));
-            int32_t pixelY = static_cast<int32_t>(Math_Remap(constants[5], -1.0f, 1.0f, height, 0.0f));
+            const int32_t x = static_cast<int32_t>(Math_Remap(constants[4], -1.0f, 1.0f, 0.0f, width));
+            int32_t y = static_cast<int32_t>(Math_Remap(constants[5], -1.0f, 1.0f, height, 0.0f));
             const uint16_t iconWidth = GetU16_24(icon);
-            const float pixels = indicators->iconSize * iconSize * 380.0f;
+            const float shownWidth = indicators->iconSize * iconSize * 380.0f;
             if (onScreen)
-                pixelY = static_cast<int32_t>(static_cast<float>(pixelY) - pixels * 0.32f);
-            AssetStreamerHook_util_82556A50(static_cast<float>(pixelX), static_cast<float>(pixelY),
-                                            pixels / static_cast<float>(iconWidth), 0xFF, entry->health, icon);
+                y = static_cast<int32_t>(static_cast<float>(y) - shownWidth * 0.32f);
+            AssetStreamerHook_util_82556A50(static_cast<float>(x), static_cast<float>(y),
+                                            shownWidth / static_cast<float>(iconWidth), 0xFF, entry->health, icon);
         }
         else
         {
@@ -633,11 +633,12 @@ void AssetStreamerHook_util_82556A50(float x, float y, float scale, int32_t alph
     const float height = textureHeight * scale;
     D3DViewport savedViewport;
     D3DDevice_GetViewport(device, &savedViewport);
-    const int32_t left = static_cast<int32_t>(x - width * 0.5f);
-    const int32_t top = static_cast<int32_t>(y - height * 0.5f);
+    const float pixels = Layout_PixelsPerUnit();
+    const int32_t left = static_cast<int32_t>((x - width * 0.5f) * pixels);
+    const int32_t top = static_cast<int32_t>((y - height * 0.5f) * pixels);
     SetViewport(device, static_cast<uint32_t>(left < 0 ? 0 : left), static_cast<uint32_t>(top < 0 ? 0 : top),
-                static_cast<uint32_t>(static_cast<int64_t>(width)), static_cast<uint32_t>(static_cast<int64_t>(height)),
-                1.0f, 0.0f);
+                static_cast<uint32_t>(static_cast<int64_t>(width * pixels)),
+                static_cast<uint32_t>(static_cast<int64_t>(height * pixels)), 1.0f, 0.0f);
 
     auto* const depth = static_cast<D3DSurface*>(device->depthStencilSurface);
     if (depth)
@@ -703,6 +704,13 @@ void BanjoHealthIndicator_util_825570B8(int32_t x, int32_t y, int32_t size, uint
                                         const TextureRecord* liquid, const TextureRecord* liquid2,
                                         const TextureRecord* liquid3, int32_t pulse, float time)
 {
+    const auto toPixels = [](int32_t units) {
+        return static_cast<int32_t>(static_cast<float>(units) * Layout_PixelsPerUnit());
+    };
+    x = toPixels(x);
+    y = toPixels(y);
+    size = toPixels(size);
+
     D3DDevice* const device = g_device;
     const SavedShaders shaders = SaveShaders(device);
     const SavedStates saved = SaveStates(device);
@@ -966,6 +974,9 @@ void Render_DrawTextureScaledAt(float x, float y, float scale, const TextureReco
     D3DDevice_SetSamplerMagFilter(device, 0, 1);
     D3DDevice_SetSamplerMinFilter(device, 0, 1);
 
+    x *= Layout_PixelsPerUnit();
+    y *= Layout_PixelsPerUnit();
+    scale *= Layout_PixelsPerUnit();
     const float width = static_cast<float>(GetU16_24(texture)) * scale;
     const float height = static_cast<float>(GetU16_26(texture)) * scale;
     SetViewport(device, static_cast<uint32_t>(static_cast<int64_t>(x - width * 0.5f)),

@@ -1525,10 +1525,9 @@ void VehicleSpringArray821159F4::CalcPhantomAabb(Vec4* aabb)
 }
 
 // 0x8233B610
-void VehicleSpringArray821159F4::ClearMatchingContacts(const VehicleSpringContact* contact,
-                                                       const VehicleSpringContact* end)
+void VehicleSpringArray821159F4::ClearMatchingContacts(const BrokenOffPart* part, const BrokenOffPart* end)
 {
-    if (!contact || !end)
+    if (!part || !end)
         return;
     VehicleSpring* const springs = ArrayData<VehicleSpring>(this->springs);
     for (int32_t i = 0; i < this->springs.size; ++i)
@@ -1536,9 +1535,9 @@ void VehicleSpringArray821159F4::ClearMatchingContacts(const VehicleSpringContac
         VehicleSpring& spring = springs[i];
         if (!spring.pushedEntity)
             continue;
-        for (const VehicleSpringContact* entry = contact; entry < end; ++entry)
+        for (const BrokenOffPart* entry = part; entry < end; ++entry)
         {
-            if (spring.pushedEntity != entry->entity || spring.hitShapeKey != entry->shapeKey)
+            if (spring.pushedEntity != entry->body || spring.hitShapeKey != static_cast<uint32_t>(entry->shapeKey))
                 continue;
             spring.hitEntity = nullptr;
             spring.hitShapeKey = 0xFFFFFFFFu;

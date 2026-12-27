@@ -268,7 +268,7 @@ void EntitySceneControlBanjoXKlungoPong_Draw(EntitySceneControlBanjoXKlungoPong*
     DrawBlock(self->ballX, self->ballY);
 }
 
-// 0x824481E0. A pixel is half a unit, with the origin in the middle.
+// 0x824481E0. A layout unit is two of the game's, with the origin in the middle.
 void EntitySceneControlBanjoXKlungoPong_BeginDraw(EntitySceneControlBanjoXKlungoPong*)
 {
     D3DDevice* const device = g_device;
@@ -278,8 +278,8 @@ void EntitySceneControlBanjoXKlungoPong_BeginDraw(EntitySceneControlBanjoXKlungo
     D3DDevice_SetSamplerMinFilter(device, 0, 1);
     ClearScreen(0);
     const float scale[4][4] = {
-        {1.0f / static_cast<float>(g_displaySettings.width), 0.0f, 0.0f, 0.0f},
-        {0.0f, 1.0f / static_cast<float>(g_displaySettings.height), 0.0f, 0.0f},
+        {1.0f / Layout_Width(), 0.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f / static_cast<float>(kLayoutHeight), 0.0f, 0.0f},
         {0.0f, 0.0f, 1.0f, 0.0f},
         {0.0f, 0.0f, 0.0f, 1.0f},
     };

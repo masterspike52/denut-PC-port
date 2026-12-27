@@ -75,7 +75,9 @@ extern int32_t g_usesMultiplayerTips; // set from the multiplayer front end's la
 void LoadingTips_NextTip(LoadingTips* tips); // 0x82565E50
 
 void Transitions_Init();                  // 0x82558A80
+void Transitions_FitFrameTexture(); // makes g_transitionFrameTexture as large as the picture
 bool Game_IsLoading();                    // 0x82211508
+bool Transitions_CoversPlay();            // port only: the loading screen shows over a game that goes on
 bool Transitions_IsIdle();                // 0x821CA6B8
 void Music_ResolveCategories();           // 0x8229AE20
 void Transitions_RestoreAfterHold();      // 0x82558E88

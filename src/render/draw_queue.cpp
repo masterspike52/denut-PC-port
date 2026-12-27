@@ -8,7 +8,9 @@
 #include <utility>
 #include <vector>
 
+#include "platform/platform.h"
 #include "render/spin.h"
+#include "render/work_clock.h"
 
 namespace render
 {
@@ -48,8 +50,9 @@ public:
 
     void Wait(uint64_t job)
     {
-        if (t_isDrawThread)
+        if (t_isDrawThread || m_done >= job)
             return;
+        const Waiting waiting;
         SpinUntil([&] { return m_done >= job; });
         if (m_done >= job)
             return;
@@ -71,11 +74,14 @@ private:
     [[noreturn]] void Work()
     {
         t_isDrawThread = true;
+        platform::SetCurrentThreadPriority(platform::kGamePriority);
+        CountWork(FrameThread::Draw);
         std::vector<Job> jobs;
         for (;;)
         {
-            SpinUntil([&] { return m_posted != m_done; });
             {
+                const Waiting waiting;
+                SpinUntil([&] { return m_posted != m_done; });
                 std::unique_lock lock(m_mutex);
                 m_isAsleep = true;
                 m_came.wait(lock, [&] { return !m_jobs.empty(); });

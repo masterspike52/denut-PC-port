@@ -24,7 +24,8 @@ void Export(RWByteAddressBuffer memory, float4 stream, uint element, float4 valu
         memory.Store(index * 4, asuint(value.x));
         break;
     case 32: // four halves
-        memory.Store2(index * 8, uint2(halves.y | halves.x << 16, halves.w | halves.z << 16));
+        // Byte order 1 keeps the halves in their order, and the others swap each pair.
+        memory.Store2(index * 8, (asuint(stream.z) & 7) == 1 ? halves.xz | halves.yw << 16 : halves.yw | halves.xz << 16);
         break;
     case 6: // four bytes from 0 to 1
         memory.Store(index * 4, bytes.x | bytes.y << 8 | bytes.z << 16 | bytes.w << 24);

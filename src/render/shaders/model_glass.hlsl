@@ -10,13 +10,11 @@ float3 Behind(float4 position, float3 direction, float4 bending)
 {
     const float w = 1.0 / dot(position, c[27]);
     const float2 place = float2(dot(position, c[24]), dot(position, c[25])) * w * bending.xy + bending.x;
-    // The screen is drawn in two tiles, and nothing bends where they meet.
-    const float seam = saturate(10.0 * abs(place.y - 0.53333336));
     const float2 across = float2(dot(direction, ViewRow(0).xyz) * -1.0, dot(direction, ViewRow(1).xyz));
 
     float2 size;
     behind.GetDimensions(size.x, size.y);
-    const float2 bent = place + across * seam * w * bending.z;
+    const float2 bent = place + across * w * bending.z;
     return Arranged(behind.Sample(behindSampler_linear, bent + 0.5 / size), 2).xyz;
 }
 

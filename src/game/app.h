@@ -593,6 +593,7 @@ int32_t UIScene_OnPressNotify(UIScene* scene, void* source, const uint8_t* user,
 int32_t UIScene_OnNotify7(UIScene* scene, void* source, XuiNotify7Data* data, int32_t* handled);   // 0x823B32F8
 int32_t UIScene_OnNavigate(UIScene* scene, XuiNavigateData* data, int32_t* handled);         // 0x823B33E8
 void UIScene_CreateRenderTarget(UIScene* scene, float width, float height);                  // 0x823B34C8
+void UIScene_FitRenderTexture(UIScene* scene); // makes its texture, and again once the picture has other lines
 void UIScene_CreateRenderTarget_helper(UISceneRenderTarget* target, D3DTexture* texture);    // 0x82BC4D70
 int32_t UIScene_SkipRender(UIScene* scene, int32_t* handled);                                // 0x82255298
 uint32_t UIScene_XuiGetInstance(void* object);                                               // 0x821EE1B0, its tabs

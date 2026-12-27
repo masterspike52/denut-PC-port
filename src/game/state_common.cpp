@@ -1007,7 +1007,7 @@ float Common_util_8222E370(EntityAC8* body, Entity* entity, const WorldPad* pad,
         Common_util_821E3CC0(body);
     Common_util_82217FD0(entity, angles);
     const float turns = (angles[1] - *angle) * 0.15915494f;
-    return static_cast<float>((turns - std::trunc(turns)) * 6.283185482025146);
+    return static_cast<float>((turns - std::nearbyint(turns)) * 6.283185482025146);
 }
 
 // 0x8227C5C0
@@ -1107,7 +1107,7 @@ void entityStateTightRope_util(const Vec4& normal, float angle, float* pitch, fl
     if (!Vector3_ToPitchYaw(&slope, &yaw, normal))
         return;
     const float turns = (yaw - angle) * 0.15915494f;
-    const float difference = (turns - std::trunc(turns)) * 6.2831855f;
+    const float difference = (turns - std::nearbyint(turns)) * 6.2831855f;
     const float size = std::fabs(difference);
     const float tilt = slope + kHalfPi;
     *pitch = Math_Remap(size, 0.0f, kPi, tilt, -tilt);

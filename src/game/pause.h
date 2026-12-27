@@ -107,6 +107,10 @@ struct Pause : UIScene
     int32_t isReplaySaveDone = 0;    // 0x208, set once it's saved
     int32_t replaySaveSucceeded = 0; // 0x20C, whether it succeeded
     float savingBoxTime = 0.0f;      // 0x210, the "saving" box's time left before the result shows
+
+    // Not the Xbox's.
+    int32_t wantsGraphics = 0; // set once the display page's graphics button is pressed; the next update opens them
+    int32_t showsGraphics = 0; // set while the game information page lists the graphics options
 };
 
 // The "Pause_ToolBarList" list (vtable 0x82155C00), 32 bytes on the Xbox: the pages' icons.

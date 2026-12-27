@@ -19,33 +19,42 @@
 #include <atomic>
 #include <bit>
 #include <cfloat>
-#include <condition_variable>
 #include <cstdio>
 #include <cstring>
 #include <deque>
 #include <mutex>
+#include <optional>
+#include <shared_mutex>
 #include <thread>
+#include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
-#include "render/command_recorder_d3d12.h"
-#include "render/heap_pool_d3d12.h"
+#include "render/command_recorder.h"
+#include "render/formats.h"
 #include "render/helpers.h"
+#include "render/memory_pool.h"
+#include "render/picture_device_d3d12.h"
+#include "render/pipeline_workers.h"
+#include "render/slot_map.h"
+#include "render/work_clock.h"
 
 namespace render
 {
 namespace
 {
 using Microsoft::WRL::ComPtr;
+using HeapPool = MemoryPool<ComPtr<ID3D12Heap>>;
+using HeapPlace = HeapPool::Place;
+using Commands = CommandStream<ID3D12GraphicsCommandList*>;
 
 constexpr uint32_t kFramesInFlight = 3;
-constexpr uint32_t kBackBufferCount = 3;
+constexpr uint32_t kBackBufferCount = 5; // the display has up to 4, and the GPU shouldn't wait for it
 constexpr uint32_t kDrawsPerPart = 128; // recorded by one thread, while others do the parts before and after
 constexpr uint32_t kProcessorsPerHelper = 4; // that puts draws together
 constexpr uint32_t kMostHelpers = 3;
-constexpr uint32_t kMostPipelineWorkers = 8;
-constexpr uint32_t kMostWarmersInGame = 2; // of those, for the shaders that aren't needed soon
 
 constexpr uint32_t kUploadBlockSize = 8u << 20;
 constexpr uint32_t kMostConstantBytes = 4096; // of the game's 256 registers
@@ -141,95 +150,22 @@ bool Holds(D3D12_RESOURCE_STATES state, D3D12_RESOURCE_STATES need)
     return need == D3D12_RESOURCE_STATE_COMMON ? state == need : (state & need) == need;
 }
 
-// For structs without padding.
-template <typename T>
-struct BytesHash
+// The flags say what the heap is for: only buffers, or only textures that aren't targets.
+ComPtr<ID3D12Heap> MakeHeap(ID3D12Device* device, D3D12_HEAP_FLAGS flags)
 {
-    size_t operator()(const T& value) const
-    {
-        static_assert(sizeof(T) % sizeof(uint32_t) == 0);
-        std::array<uint32_t, sizeof(T) / sizeof(uint32_t)> words;
-        std::memcpy(words.data(), &value, sizeof(T));
-
-        uint64_t hash = 0xCBF29CE484222325ull;
-        for (const uint32_t word : words)
-        {
-            hash = (hash ^ word) * 0x100000001B3ull;
-            hash ^= hash >> 29;
-        }
-        return static_cast<size_t>(hash);
-    }
-};
-
-template <typename T>
-struct BytesEqual
-{
-    bool operator()(const T& left, const T& right) const
-    {
-        return std::memcmp(&left, &right, sizeof(T)) == 0;
-    }
-};
-
-// Handles are a slot's index plus one, with the slot's generation above it so that stale ones find nothing.
-template <typename Id, typename Item>
-class SlotMap
-{
-public:
-    Id Add(std::unique_ptr<Item> item)
-    {
-        uint32_t index;
-        if (free_.empty())
-        {
-            if (slots_.size() >= kIndexMask)
-                return Id::None;
-            index = static_cast<uint32_t>(slots_.size());
-            slots_.emplace_back();
-        }
-        else
-        {
-            index = free_.front();
-            free_.pop_front();
-        }
-        slots_[index].item = std::move(item);
-        return static_cast<Id>((slots_[index].generation << kIndexBits) | (index + 1));
-    }
-
-    Item* Find(Id id) const
-    {
-        const uint32_t index = IndexOf(id);
-        return index < slots_.size() ? slots_[index].item.get() : nullptr;
-    }
-
-    std::unique_ptr<Item> Remove(Id id)
-    {
-        const uint32_t index = IndexOf(id);
-        if (index >= slots_.size() || !slots_[index].item)
-            return nullptr;
-        slots_[index].generation = (slots_[index].generation + 1) & (UINT32_MAX >> kIndexBits);
-        free_.push_back(index);
-        return std::move(slots_[index].item);
-    }
-
-private:
-    static constexpr uint32_t kIndexBits = 20;
-    static constexpr uint32_t kIndexMask = (1u << kIndexBits) - 1;
-
-    struct Slot
-    {
-        uint32_t generation = 0;
-        std::unique_ptr<Item> item;
-    };
-
-    uint32_t IndexOf(Id id) const
-    {
-        const uint32_t value = static_cast<uint32_t>(id);
-        const uint32_t index = (value & kIndexMask) - 1;
-        return index < slots_.size() && slots_[index].generation == value >> kIndexBits ? index : UINT32_MAX;
-    }
-
-    std::vector<Slot> slots_;
-    std::deque<uint32_t> free_;
-};
+    D3D12_HEAP_DESC desc = {};
+    desc.SizeInBytes = HeapPool::kBlockSize;
+    desc.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;
+    desc.Alignment = D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT;
+    // Whatever goes there is written whole, but older versions of Windows insist on zeros.
+    desc.Flags = flags | D3D12_HEAP_FLAG_CREATE_NOT_ZEROED;
+    ComPtr<ID3D12Heap> heap;
+    if (SUCCEEDED(device->CreateHeap(&desc, IID_PPV_ARGS(&heap))))
+        return heap;
+    desc.Flags = flags;
+    device->CreateHeap(&desc, IID_PPV_ARGS(&heap));
+    return heap;
+}
 
 // A descriptor the shaders can't see. Its handle gets reused after it's freed, but its serial never does; 0 is none.
 struct View
@@ -293,6 +229,7 @@ struct ShaderView
 {
     ViewKind kind;
     uint32_t firstLevel;
+    uint32_t components;
     View view;
 };
 
@@ -432,6 +369,7 @@ struct Shader
     uint32_t samplers = (1u << kMaxSamplerSlot) - 1;
     std::array<ViewKind, kMaxTextureSlot> views{};
     std::vector<ShaderInput> inputs;
+    bool isReflected = false; // else those aren't set yet, see ReflectOnce
 };
 
 struct UploadBlock
@@ -569,6 +507,7 @@ struct Model
     D3D12_GPU_VIRTUAL_ADDRESS vertexConstants;
     D3D12_GPU_VIRTUAL_ADDRESS pixelConstants; // 0 when draws bring them
     ShaderId pixel[2];
+    bool hasGeneral;
     SamplerKey samplers;
     D3D12_GPU_DESCRIPTOR_HANDLE samplerTable;
     uint64_t samplerHeap; // the serial of the one that the table is in
@@ -629,7 +568,7 @@ struct Bound
 // resource: what those need goes ahead of it.
 struct ListPart
 {
-    CommandStream commands;
+    Commands commands;
     std::vector<Texture*> textures; // to be readable by shaders
     std::vector<std::pair<Buffer*, D3D12_RESOURCE_STATES>> buffers;
     uint32_t draws = 0;
@@ -667,13 +606,20 @@ bool Fits(const TextureDesc& desc, ViewKind view)
     return false;
 }
 
+// Direct3D 12's numbers for them are PackComponents' own.
+UINT ComponentMapping(uint32_t components)
+{
+    return D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(UnpackComponent(components, 0), UnpackComponent(components, 1),
+                                                   UnpackComponent(components, 2), UnpackComponent(components, 3));
+}
+
 D3D12_SHADER_RESOURCE_VIEW_DESC ShaderViewDesc(Format format, ViewKind kind, uint32_t firstLevel, uint32_t levels,
-                                               uint32_t layers)
+                                               uint32_t layers, uint32_t components)
 {
     const bool stencil = kind == ViewKind::Stencil || kind == ViewKind::StencilMultisample;
 
     D3D12_SHADER_RESOURCE_VIEW_DESC desc = {};
-    desc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    desc.Shader4ComponentMapping = ComponentMapping(components);
     if (stencil)
         desc.Format = DXGI_FORMAT_X32_TYPELESS_G8X24_UINT;
     else if (format == kDepthFormat)
@@ -940,6 +886,22 @@ void Reflect(Shader& shader)
     }
 }
 
+// It takes long, and most pixel shaders are only drawn with by models, which don't need it. Any thread can call this.
+Shader* ReflectOnce(Shader* shader)
+{
+    if (!shader)
+        return nullptr;
+    const std::atomic_ref<bool> isReflected(shader->isReflected);
+    if (isReflected.load(std::memory_order_acquire))
+        return shader;
+    static std::mutex mutex;
+    const std::lock_guard lock(mutex);
+    if (!isReflected.load(std::memory_order_relaxed))
+        Reflect(*shader);
+    isReflected.store(true, std::memory_order_release);
+    return shader;
+}
+
 D3D12_TEXTURE_COPY_LOCATION SubresourceLocation(const Texture& texture, uint32_t subresource)
 {
     D3D12_TEXTURE_COPY_LOCATION location = {};
@@ -956,6 +918,23 @@ D3D12_TEXTURE_COPY_LOCATION BufferLocation(ID3D12Resource* buffer, const D3D12_P
     location.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
     location.PlacedFootprint = footprint;
     return location;
+}
+
+// On the recorder's threads. Nvidia's driver finishes a pipeline when it's first set, and can crash when another thread
+// sets one meanwhile, so each thread's first time with one is alone.
+void SetPipeline(ID3D12GraphicsCommandList* list, ID3D12PipelineState* pipeline)
+{
+    static std::shared_mutex mutex;
+    thread_local std::unordered_set<ID3D12PipelineState*> known; // none is released while the thread runs
+    if (known.contains(pipeline))
+    {
+        const std::shared_lock lock(mutex);
+        list->SetPipelineState(pipeline);
+        return;
+    }
+    const std::lock_guard lock(mutex);
+    list->SetPipelineState(pipeline);
+    known.insert(pipeline);
 }
 
 bool Fail(std::string* why, const char* what, HRESULT result)
@@ -989,6 +968,12 @@ public:
     LayoutId CreateLayout(std::span<const LayoutElement> elements, ShaderId shader) override;
     void WarmPixelShaders(ShaderId vertex, std::span<const std::span<const uint8_t>> pixels,
                           uint32_t firstCount) override;
+    void HurryPixelShader(std::span<const uint8_t> bytecode, bool isSure) override
+    {
+        pipelineWorkers_.Hurry(bytecode, isSure);
+    }
+    void WarmPipeline(const PipelineState& state) override;
+    void SetLoads(bool loads) override { pipelineWorkers_.SetLoads(loads); }
     bool KeepsModels() const override { return bindingTier_ != D3D12_RESOURCE_BINDING_TIER_1; }
     ModelId CreateModel(const ModelDesc& desc) override;
     void DestroyModel(ModelId model) override;
@@ -1014,37 +999,33 @@ public:
 
     void ClearColor(TextureId target, const float (&color)[4]) override;
     void ClearDepth(TextureId target, bool clearDepth, bool clearStencil, float depth, uint8_t stencil) override;
+    void Discard(TextureId target) override;
 
     void Draw(const DrawCall& draw) override { MakeDraw(maker_, draw); }
     void DrawParts(const DrawTargets& targets, uint32_t count, const PartCalls& calls) override;
-    uint32_t TakeDrawsLeftOut() override { return std::exchange(drawsLeftOut_, 0u); }
+    uint32_t TakeDrawsLeftOut() override;
 
     void Submit() override;
     void WaitIdle() override;
     bool ShowsPicturesBetween() const override { return true; }
     void BeginPicture(int64_t time) override;
     uint64_t PicturesShown() const override { return recorder_.Pictures().ShownCount(); }
+    CardTimes TakeCardTimes() override { return pictureDevice_.TakeTimes(); }
 
     TextureId BackBuffer() override { return image_; }
     void BackBufferSize(uint32_t* width, uint32_t* height) override;
-    void Present(uint32_t syncInterval) override;
+    void Present(uint32_t syncInterval, int64_t showAt) override;
+    bool ShowsLater() const override { return true; }
     void Resize(uint32_t width, uint32_t height) override;
 
 private:
-    // Another thread may be making it until ready is set, under pipelineMutex_; it doesn't change after that.
-    struct Pipeline
-    {
-        ComPtr<ID3D12PipelineState> object; // null when it can't be made
-        std::atomic<bool> ready{false};
-    };
-    // Has copies of all a pipeline is made from, for the thread that makes it.
+    using PipelineObject = ComPtr<ID3D12PipelineState>;
+    using Pipeline = render::Pipeline<PipelineObject>;
     struct PipelineJob
     {
-        Pipeline* pipeline;
         PipelineKey key;
         std::array<std::vector<uint8_t>, kStageCount> code;
         std::vector<D3D12_INPUT_ELEMENT_DESC> layout;
-        bool isReplaceable; // the general pixel shader draws the same until it's made
     };
     using PipelineMap = std::unordered_map<PipelineKey, Pipeline, BytesHash<PipelineKey>, BytesEqual<PipelineKey>>;
     using SamplerMap = std::unordered_map<SamplerKey, D3D12_GPU_DESCRIPTOR_HANDLE, BytesHash<SamplerKey>,
@@ -1055,6 +1036,14 @@ private:
     {
         std::vector<PipelineState> states;
         std::unordered_map<uint64_t, ID3D12PipelineState*> pipelines;
+    };
+
+    // What a model needs set for it, for those that need the same to come in a row.
+    struct ModelOrder
+    {
+        ShaderId pixel;
+        uint32_t index; // in the DrawCall
+        uint64_t samplers;
     };
 
     struct FoundTargets
@@ -1072,6 +1061,7 @@ private:
         Bound bound;
         const PipelineMap::value_type* lastPipeline = nullptr; // a ready one
         ModelPipelines models;
+        std::vector<ModelOrder> modelOrder;
         std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kMaxDrawDescriptors> copyDest{};
         std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kMaxDrawDescriptors> copySource{};
         uint32_t copyCount = 0;
@@ -1125,9 +1115,15 @@ private:
     void Record(const Command& command)
     {
         recorded_ = true;
-        recorder_.Commands().Add(command);
+        SetDrawing(false);
+        recorder_.Next().Add(command);
     }
-    CommandStream& CommandsOf(Maker& maker) { return maker.part ? maker.part->commands : recorder_.Commands(); }
+    void SetDrawing(bool isDrawing) // for the list's clock, ahead of the first draw or of what isn't one
+    {
+        if (std::exchange(isDrawing_, isDrawing) != isDrawing)
+            recorder_.Next().Add([isDrawing](ID3D12GraphicsCommandList*, const std::byte*) { NoteDraws(isDrawing); });
+    }
+    Commands& CommandsOf(Maker& maker) { return maker.part ? maker.part->commands : recorder_.Next(); }
     void OpenList();
     void OpenPart();
     void SetHeaps();
@@ -1175,28 +1171,26 @@ private:
     void NoteWrite(Texture& texture, bool isWhole); // so that nothing of what was in it is left
     void NoteWrite(Buffer& buffer);
     void NoteRead(Texture& texture) const; // on several threads at once
-    PictureLoop MakeLoop();
+    PictureDeviceD3D12::Loop MakeLoop();
 
     // Those with a maker are for a draw being put together. In a part they only look at what several threads use, and
     // set failed when that isn't enough; what they give then isn't to be used.
     bool MakeDraw(Maker& maker, const DrawCall& draw); // false when it failed
+    void EndTogether();
     bool MakeModelDraws(Maker& maker, const DrawCall& draw);
     FoundTargets FindTargets(Maker& maker, const DrawCall& draw);
     void SetTargets(Maker& maker, const DrawCall& draw, const FoundTargets& targets, bool depthRead);
     void BindShared(Maker& maker, const DrawCall& draw, const Shader& pixel);
-    ID3D12PipelineState* FindModelPipeline(Maker& maker, const DrawCall& draw, uint32_t states, ShaderId pixel);
+    ID3D12PipelineState* FindModelPipeline(Maker& maker, const DrawCall& draw, uint32_t states, ShaderId pixel,
+                                           bool hasGeneral);
     static uint32_t FindModelStates(ModelPipelines& models, const PipelineState& state);
+    void OrderModels(const DrawCall& draw, std::vector<ModelOrder>* order);
     void ReturnStrayed();
-    View ViewOf(Maker& maker, Texture& texture, ViewKind kind, uint32_t firstLevel);
+    View ViewOf(Maker& maker, Texture& texture, const TextureBinding& binding);
     ID3D12PipelineState* FindPipeline(Maker& maker, const PipelineKey& key, bool waits, bool isReplaceable,
                                       bool* isComing);
-    bool FillPipelineJob(PipelineJob* job) const;
-    ComPtr<ID3D12PipelineState> MakePipeline(const PipelineJob& job) const; // on any thread
-    void QueuePipeline(PipelineJob job);                                    // with pipelineMutex_ held, like the next
-    void WaitForPipeline(Pipeline& pipeline, std::unique_lock<std::mutex>& lock);
-    void StartPipelineWorkers();
-    void PipelineWorker();
-    bool CanWarm() const; // with pipelineMutex_ held
+    std::optional<PipelineJob> MakePipelineJob(const PipelineKey& key) const;
+    PipelineObject MakePipeline(const PipelineJob& job) const; // on any thread, like the next
     void WarmPixelShader(std::span<const uint8_t> pixel) const;
 
     void ReserveDescriptors();
@@ -1231,11 +1225,13 @@ private:
     uint64_t nextFence_ = 1;
 
     // "The list" is all that's recorded between two submits, in as many Direct3D ones as it takes.
-    CommandRecorder recorder_;
+    PictureDeviceD3D12 pictureDevice_;
+    CommandRecorder<PictureDeviceD3D12> recorder_;
     uint64_t listSerial_ = 0;
     uint64_t drawSerial_ = 0;
     uint32_t partDraws_ = 0; // in the present Direct3D list
     bool recorded_ = false;  // whether the list has anything worth submitting
+    bool isDrawing_ = false; // whether draws are the last it has
     std::vector<D3D12_RESOURCE_BARRIER> barriers_; // empty between calls
 
     Maker maker_; // the list's own
@@ -1250,7 +1246,7 @@ private:
     bool isInPicture_ = false;
     uint32_t pictureList_ = 0; // the lowest bits of its first list's serial
     std::vector<PictureTexture> pictureTextures_;
-    std::vector<PictureLoop::Copy> pictureBuffers_;
+    std::vector<PictureDeviceD3D12::Loop::Copy> pictureBuffers_;
     std::array<uint64_t, kFramesInFlight> frameFences_{};
     uint32_t frame_ = 0;
 
@@ -1267,18 +1263,12 @@ private:
     std::vector<std::vector<D3D12_INPUT_ELEMENT_DESC>> layouts_;
     PipelineMap pipelines_;
     uint32_t drawsLeftOut_ = 0;
+    bool canDrawTogether_ = false;           // whether the last picture with DrawCall::together's had all their pipelines
+    std::atomic<bool> hasTogether_{false};   // this one has any
+    std::atomic<bool> lacksTogether_{false}; // and not all of their pipelines
 
-    std::mutex pipelineMutex_;
-    std::condition_variable pipelineQueued_;
-    std::condition_variable pipelineReady_;
-    std::deque<PipelineJob> pipelineJobs_;
-    std::vector<std::thread> pipelineWorkers_;
-    bool pipelinesEnd_ = false;
-    Shader warmVertex_{}; // this and the pixel shaders don't change once the workers read them
-    std::vector<std::span<const uint8_t>> warmPixels_;
-    size_t warmFirst_ = 0;
-    size_t warmNext_ = 0;
-    uint32_t warming_ = 0;
+    Shader warmVertex_{}; // doesn't change once the workers read it
+    PipelineWorkers<PipelineObject, PipelineJob> pipelineWorkers_;
     HeapPool bufferHeaps_;
     HeapPool textureHeaps_;
     std::deque<Fenced> graveyard_;
@@ -1320,13 +1310,7 @@ private:
 
 D3D12Backend::~D3D12Backend()
 {
-    {
-        const std::lock_guard lock(pipelineMutex_);
-        pipelinesEnd_ = true;
-    }
-    pipelineQueued_.notify_all();
-    for (std::thread& worker : pipelineWorkers_)
-        worker.join();
+    pipelineWorkers_.Stop();
     if (recorder_.IsStarted())
         D3D12Backend::WaitIdle();
     recorder_.Stop();
@@ -1475,7 +1459,7 @@ bool D3D12Backend::CreateDescriptors()
         if (!nullViews_[i].serial)
             return false;
         const D3D12_SHADER_RESOURCE_VIEW_DESC desc =
-            ShaderViewDesc(DXGI_FORMAT_R8G8B8A8_UNORM, static_cast<ViewKind>(i), 0, 1, 1);
+            ShaderViewDesc(DXGI_FORMAT_R8G8B8A8_UNORM, static_cast<ViewKind>(i), 0, 1, 1, 0);
         device_->CreateShaderResourceView(nullptr, &desc, nullViews_[i].handle);
     }
 
@@ -1595,8 +1579,11 @@ bool D3D12Backend::Init(HWND window, uint32_t width, uint32_t height, std::strin
     fenceEvent_ = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!fenceEvent_)
         return Fail(why, "no fence event", HRESULT_FROM_WIN32(::GetLastError()));
-    bufferHeaps_.Init(device_.Get(), D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS);
-    textureHeaps_.Init(device_.Get(), D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES);
+    bufferHeaps_.Init([device = device_.Get()] { return MakeHeap(device, D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS); });
+    textureHeaps_.Init([device = device_.Get()]
+                       { return MakeHeap(device, D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES); });
+    pipelineWorkers_.Init([this](const PipelineJob& job) { return MakePipeline(job); },
+                          [this](std::span<const uint8_t> pixel) { WarmPixelShader(pixel); });
 
     result = CreateRootSignature();
     if (FAILED(result))
@@ -1619,7 +1606,7 @@ bool D3D12Backend::Init(HWND window, uint32_t width, uint32_t height, std::strin
         std::clamp(std::thread::hardware_concurrency() / kProcessorsPerHelper, 1u, kMostHelpers));
     for (uint32_t i = 0; i < helpers_->WorkerCount(); ++i)
         partMakers_.push_back(std::make_unique<Maker>());
-    if (!recorder_.Start(device_.Get(), queue_.Get(), fence_.Get()))
+    if (!pictureDevice_.Start(device_.Get(), queue_.Get(), fence_.Get()) || !recorder_.Start(pictureDevice_))
         return Fail(why, "no way to show pictures", device_->GetDeviceRemovedReason());
     OpenList();
 
@@ -1660,7 +1647,7 @@ std::unique_ptr<Buffer> D3D12Backend::MakeBuffer(uint32_t size)
     if (buffer->place.block)
     {
         const D3D12_RESOURCE_DESC desc = BufferDesc(bytes, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-        if (FAILED(device_->CreatePlacedResource(HeapPool::HeapOf(buffer->place), buffer->place.offset, &desc,
+        if (FAILED(device_->CreatePlacedResource(buffer->place.block->heap.Get(), buffer->place.offset, &desc,
                                                  D3D12_RESOURCE_STATE_COMMON, nullptr,
                                                  IID_PPV_ARGS(&buffer->resource))))
         {
@@ -1720,7 +1707,7 @@ std::unique_ptr<Texture> D3D12Backend::MakeTexture(const TextureDesc& desc)
         const D3D12_RESOURCE_ALLOCATION_INFO need = device_->GetResourceAllocationInfo(0, 1, &resource);
         texture->place = textureHeaps_.Allocate(need.SizeInBytes, need.Alignment);
         if (texture->place.block &&
-            FAILED(device_->CreatePlacedResource(HeapPool::HeapOf(texture->place), texture->place.offset, &resource,
+            FAILED(device_->CreatePlacedResource(texture->place.block->heap.Get(), texture->place.offset, &resource,
                                                  D3D12_RESOURCE_STATE_COMMON, nullptr,
                                                  IID_PPV_ARGS(&texture->resource))))
         {
@@ -1808,12 +1795,13 @@ void D3D12Backend::OpenList()
 void D3D12Backend::OpenPart()
 {
     recorder_.EndPart();
+    isDrawing_ = false;
     partDraws_ = 0;
     maker_.bound = {};
     SetHeaps();
     Record(
-        [signature = rootSignature_.Get(), left = recorder_.Pictures().LeftAddress()](ID3D12GraphicsCommandList* list,
-                                                                                      const std::byte*)
+        [signature = rootSignature_.Get(), left = pictureDevice_.LeftAddress()](ID3D12GraphicsCommandList* list,
+                                                                                const std::byte*)
         {
             list->SetGraphicsRootSignature(signature);
             list->SetGraphicsRootConstantBufferView(kRootPicture, left);
@@ -1877,6 +1865,7 @@ void D3D12Backend::WaitFor(uint64_t fence)
 
 void D3D12Backend::WaitUntilComplete(uint64_t fence)
 {
+    const Waiting waiting;
     if (!IsComplete(fence) && SUCCEEDED(fence_->SetEventOnCompletion(fence, fenceEvent_)))
         ::WaitForSingleObject(fenceEvent_, INFINITE);
 }
@@ -2116,8 +2105,9 @@ void D3D12Backend::FlushBarriers()
         return;
     static_assert(std::is_trivially_copyable_v<D3D12_RESOURCE_BARRIER>);
     recorded_ = true;
+    SetDrawing(false);
     const size_t bytes = barriers_.size() * sizeof(D3D12_RESOURCE_BARRIER);
-    std::byte* const copy = recorder_.Commands().Add(
+    std::byte* const copy = recorder_.Next().Add(
         [count = static_cast<UINT>(barriers_.size())](ID3D12GraphicsCommandList* list, const std::byte* barriers)
         { list->ResourceBarrier(count, reinterpret_cast<const D3D12_RESOURCE_BARRIER*>(barriers)); },
         bytes);
@@ -2318,10 +2308,18 @@ ModelId D3D12Backend::CreateModel(const ModelDesc& desc)
     if (!KeepsModels() || !vertices || !indices || desc.vertexConstants.size() > kMostVertexModelConstants ||
         desc.pixelConstants.size() > kMostPixelModelConstants)
         return ModelId::None;
+    if (modelPlaces_.empty() && modelPlacesUsed_ == kModelPlaces)
+    {
+        if (modelGraves_.empty())
+            return ModelId::None;
+        const uint64_t fence = modelGraves_.front().first;
+        if (fence > lastFence_)
+            Flush();
+        WaitFor(fence);
+        Collect();
+    }
     if (modelPlaces_.empty())
     {
-        if (modelPlacesUsed_ == kModelPlaces)
-            return ModelId::None;
         if (modelPlacesUsed_ == modelBlocks_.size() * kModelsPerBlock)
         {
             std::unique_ptr<UploadBlock> block = MakeUploadBlock(kModelsPerBlock * kModelConstantBytes);
@@ -2361,6 +2359,7 @@ ModelId D3D12Backend::CreateModel(const ModelDesc& desc)
     model->indices = {indices->address + desc.indices.offset, desc.indices.size,
                       desc.indexSize == 4 ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT};
     std::copy(std::begin(desc.pixel), std::end(desc.pixel), model->pixel);
+    model->hasGeneral = desc.hasGeneral;
 
     const uint32_t table = kModelTables + model->place * kMaxModelTextureSlot;
     for (uint32_t i = 0; i < kMaxModelTextureSlot; ++i)
@@ -2377,7 +2376,7 @@ ModelId D3D12Backend::CreateModel(const ModelDesc& desc)
         {
             texture->isModels = true;
             UseTexture(*texture, kShaderRead);
-            if (const View made = ViewOf(maker_, *texture, binding.view, binding.firstLevel); made.serial)
+            if (const View made = ViewOf(maker_, *texture, binding); made.serial)
                 view = made;
         }
         device_->CopyDescriptorsSimple(1, CpuDescriptor(table + binding.slot), view.handle,
@@ -2432,7 +2431,8 @@ ShaderId D3D12Backend::CreateShader(Stage stage, std::span<const uint8_t> byteco
     auto shader = std::make_unique<Shader>();
     shader->stage = stage;
     shader->code.assign(bytecode.begin(), bytecode.end());
-    Reflect(*shader);
+    if (stage != Stage::Pixel)
+        ReflectOnce(shader.get());
     return shaders_.Add(std::move(shader));
 }
 
@@ -2453,10 +2453,7 @@ void D3D12Backend::DestroyShader(ShaderId shader)
         const PipelineState& state = it->first.state;
         if (state.vertex == shader || state.geometry == shader || state.pixel == shader)
         {
-            {
-                std::unique_lock lock(pipelineMutex_);
-                WaitForPipeline(it->second, lock);
-            }
+            pipelineWorkers_.WaitFor(it->second);
             Retire(std::move(it->second.object));
             it = pipelines_.erase(it);
         }
@@ -2913,12 +2910,19 @@ void D3D12Backend::ClearDepth(TextureId target, bool clearDepth, bool clearStenc
            { list->ClearDepthStencilView(view, flags, depth, stencil, 0, nullptr); });
 }
 
-View D3D12Backend::ViewOf(Maker& maker, Texture& texture, ViewKind kind, uint32_t firstLevel)
+void D3D12Backend::Discard(TextureId target)
 {
-    firstLevel = std::min(firstLevel, texture.desc.levels - 1);
+    Texture* const found = textures_.Find(target);
+    if (found && found->target.serial)
+        NoteWrite(*found, found->desc.levels == 1);
+}
+
+View D3D12Backend::ViewOf(Maker& maker, Texture& texture, const TextureBinding& binding)
+{
+    const uint32_t firstLevel = std::min<uint32_t>(binding.firstLevel, texture.desc.levels - 1);
     for (const ShaderView& view : texture.views)
     {
-        if (view.kind == kind && view.firstLevel == firstLevel)
+        if (view.kind == binding.view && view.firstLevel == firstLevel && view.components == binding.components)
             return view.view;
     }
     if (maker.part)
@@ -2930,9 +2934,10 @@ View D3D12Backend::ViewOf(Maker& maker, Texture& texture, ViewKind kind, uint32_
     if (view.serial)
     {
         const D3D12_SHADER_RESOURCE_VIEW_DESC desc =
-            ShaderViewDesc(texture.desc.format, kind, firstLevel, texture.desc.levels - firstLevel, texture.layers);
+            ShaderViewDesc(texture.desc.format, binding.view, firstLevel, texture.desc.levels - firstLevel, texture.layers,
+                           binding.components);
         device_->CreateShaderResourceView(texture.resource.Get(), &desc, view.handle);
-        texture.views.push_back({kind, firstLevel, view});
+        texture.views.push_back({binding.view, firstLevel, binding.components, view});
     }
     return view;
 }
@@ -2958,73 +2963,31 @@ ID3D12PipelineState* D3D12Backend::FindPipeline(Maker& maker, const PipelineKey&
         return nullptr;
     }
     const auto [found, added] = pipelines_.try_emplace(key);
-    Pipeline& pipeline = found->second;
+    std::optional<PipelineJob> job = added ? MakePipelineJob(key) : std::nullopt;
+    if (!pipelineWorkers_.Get(found->second, added, std::move(job), isReplaceable, waits))
     {
-        std::unique_lock lock(pipelineMutex_);
-        if (added)
-        {
-            PipelineJob job{&pipeline, key, {}, {}, isReplaceable};
-            if (FillPipelineJob(&job))
-                QueuePipeline(std::move(job));
-            else
-                pipeline.ready = true;
-        }
-        if (waits)
-            WaitForPipeline(pipeline, lock);
-        if (!pipeline.ready)
-        {
-            *isComing = true;
-            return nullptr;
-        }
+        *isComing = true;
+        return nullptr;
     }
     maker.lastPipeline = &*found;
-    return pipeline.object.Get();
-}
-
-// Those that nothing can be drawn without come first: the loading screen waits for them.
-void D3D12Backend::QueuePipeline(PipelineJob job)
-{
-    const auto place = job.isReplaceable ? pipelineJobs_.end()
-                                         : std::find_if(pipelineJobs_.begin(), pipelineJobs_.end(),
-                                                        [](const PipelineJob& other) { return other.isReplaceable; });
-    pipelineJobs_.insert(place, std::move(job));
-    StartPipelineWorkers();
-    pipelineQueued_.notify_one();
-}
-
-// Two processors are left for the game's thread and Direct3D's.
-void D3D12Backend::StartPipelineWorkers()
-{
-    if (!pipelineWorkers_.empty())
-        return;
-    const uint32_t count = std::clamp(std::max(std::thread::hardware_concurrency(), 3u) - 2, 1u, kMostPipelineWorkers);
-    for (uint32_t i = 0; i < count; ++i)
-    {
-        pipelineWorkers_.emplace_back([this] { PipelineWorker(); });
-        ::SetThreadPriority(pipelineWorkers_.back().native_handle(), THREAD_PRIORITY_BELOW_NORMAL);
-    }
+    return found->second.object.Get();
 }
 
 void D3D12Backend::WarmPixelShaders(ShaderId vertex, std::span<const std::span<const uint8_t>> pixels,
                                     uint32_t firstCount)
 {
     const Shader* const shader = shaders_.Find(vertex);
-    if (!shader)
-        return;
-    const std::lock_guard lock(pipelineMutex_);
-    if (!warmPixels_.empty())
+    if (!shader || pipelineWorkers_.IsWarming())
         return;
     warmVertex_ = *shader;
-    warmPixels_.assign(pixels.begin(), pixels.end());
-    warmFirst_ = firstCount;
-    warmNext_ = 0;
-    StartPipelineWorkers();
-    pipelineQueued_.notify_all();
+    pipelineWorkers_.Warm(pixels, firstCount);
 }
 
-bool D3D12Backend::CanWarm() const
+void D3D12Backend::WarmPipeline(const PipelineState& state)
 {
-    return warmNext_ < warmPixels_.size() && (warmNext_ < warmFirst_ || warming_ < kMostWarmersInGame);
+    bool isComing = false;
+    FindPipeline(maker_, {state, static_cast<uint32_t>(D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED)}, false, false,
+                 &isComing);
 }
 
 // The driver keeps what it made of the shader, whatever state it's drawn with later, so the pipeline itself can go.
@@ -3052,75 +3015,27 @@ void D3D12Backend::WarmPixelShader(std::span<const uint8_t> pixel) const
     device_->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pipeline));
 }
 
-// Makes it here when no worker has got to it yet.
-void D3D12Backend::WaitForPipeline(Pipeline& pipeline, std::unique_lock<std::mutex>& lock)
+std::optional<D3D12Backend::PipelineJob> D3D12Backend::MakePipelineJob(const PipelineKey& key) const
 {
-    const auto queued = std::find_if(pipelineJobs_.begin(), pipelineJobs_.end(),
-                                     [&](const PipelineJob& job) { return job.pipeline == &pipeline; });
-    if (queued == pipelineJobs_.end())
-    {
-        pipelineReady_.wait(lock, [&] { return pipeline.ready.load(); });
-        return;
-    }
-    const PipelineJob job = std::move(*queued);
-    pipelineJobs_.erase(queued);
-    lock.unlock();
-    ComPtr<ID3D12PipelineState> made = MakePipeline(job);
-    lock.lock();
-    pipeline.object = std::move(made);
-    pipeline.ready = true;
-}
-
-void D3D12Backend::PipelineWorker()
-{
-    std::unique_lock lock(pipelineMutex_);
-    for (;;)
-    {
-        pipelineQueued_.wait(lock, [&] { return pipelinesEnd_ || !pipelineJobs_.empty() || CanWarm(); });
-        if (pipelinesEnd_)
-            return;
-        if (pipelineJobs_.empty())
-        {
-            const std::span<const uint8_t> pixel = warmPixels_[warmNext_++];
-            ++warming_;
-            lock.unlock();
-            WarmPixelShader(pixel);
-            lock.lock();
-            --warming_;
-            continue;
-        }
-        const PipelineJob job = std::move(pipelineJobs_.front());
-        pipelineJobs_.pop_front();
-        lock.unlock();
-        ComPtr<ID3D12PipelineState> made = MakePipeline(job);
-        lock.lock();
-        job.pipeline->object = std::move(made);
-        job.pipeline->ready = true;
-        pipelineReady_.notify_all();
-    }
-}
-
-bool D3D12Backend::FillPipelineJob(PipelineJob* job) const
-{
-    const PipelineState& state = job->key.state;
-    const ShaderId ids[kStageCount] = {state.vertex, state.geometry, state.pixel};
+    PipelineJob job{key, {}, {}};
+    const ShaderId ids[kStageCount] = {key.state.vertex, key.state.geometry, key.state.pixel};
     for (uint32_t i = 0; i < kStageCount; ++i)
     {
         const Shader* const shader = shaders_.Find(ids[i]);
         if (shader)
-            job->code[i] = shader->code;
+            job.code[i] = shader->code;
         else if (ids[i] != ShaderId::None || i == static_cast<uint32_t>(Stage::Vertex))
-            return false;
+            return std::nullopt;
     }
-    const size_t layout = static_cast<size_t>(state.layout);
+    const size_t layout = static_cast<size_t>(key.state.layout);
     if (layout > layouts_.size())
-        return false;
+        return std::nullopt;
     if (layout)
-        job->layout = layouts_[layout - 1];
-    return true;
+        job.layout = layouts_[layout - 1];
+    return job;
 }
 
-ComPtr<ID3D12PipelineState> D3D12Backend::MakePipeline(const PipelineJob& job) const
+D3D12Backend::PipelineObject D3D12Backend::MakePipeline(const PipelineJob& job) const
 {
     const PipelineState& state = job.key.state;
     const auto codeOf = [&](Stage stage) -> D3D12_SHADER_BYTECODE
@@ -3369,7 +3284,7 @@ void D3D12Backend::BindShared(Maker& maker, const DrawCall& draw, const Shader& 
             if (!texture->mixed.empty() || !Holds(texture->state, kShaderRead))
                 maker.part->textures.push_back(texture);
         }
-        if (const View view = ViewOf(maker, *texture, binding.view, binding.firstLevel); view.serial)
+        if (const View view = ViewOf(maker, *texture, binding); view.serial)
             views[place] = view;
     }
     TextureTable& bound = tables.sharedTextures;
@@ -3596,6 +3511,7 @@ void D3D12Backend::DrawParts(const DrawTargets& targets, uint32_t count, const P
                                                                           : D3D12_RESOURCE_STATE_RENDER_TARGET);
             }
             FlushBarriers();
+            SetDrawing(true);
             recorder_.Append(part.commands);
             recorded_ = true;
             partDraws_ += part.draws;
@@ -3674,7 +3590,7 @@ void D3D12Backend::SetTargets(Maker& maker, const DrawCall& draw, const FoundTar
 
     // Until a draw has set all of it, what the list has isn't known: a part goes behind any other.
     using List = ID3D12GraphicsCommandList;
-    CommandStream& commands = CommandsOf(maker);
+    Commands& commands = CommandsOf(maker);
     Bound& bound = maker.bound;
     const bool isFirst = !bound.started;
     bound.started = true;
@@ -3737,7 +3653,7 @@ uint32_t D3D12Backend::FindModelStates(ModelPipelines& models, const PipelineSta
 
 // Null when it can't be drawn now.
 ID3D12PipelineState* D3D12Backend::FindModelPipeline(Maker& maker, const DrawCall& draw, uint32_t states,
-                                                     ShaderId pixel)
+                                                     ShaderId pixel, bool hasGeneral)
 {
     const uint64_t place = uint64_t{states} << 32 | static_cast<uint32_t>(pixel);
     if (const auto known = maker.models.pipelines.find(place); known != maker.models.pipelines.end())
@@ -3745,7 +3661,8 @@ ID3D12PipelineState* D3D12Backend::FindModelPipeline(Maker& maker, const DrawCal
 
     PipelineKey key = {draw.pipeline, static_cast<uint32_t>(D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED)};
     key.state.pixel = pixel;
-    const bool isReplaceable = draw.generalPixel != ShaderId::None && draw.generalPixel != pixel;
+    const ShaderId general = draw.pipeline.pixel;
+    const bool isReplaceable = hasGeneral && general != ShaderId::None && general != pixel;
     bool isComing = false;
     ID3D12PipelineState* pipeline = FindPipeline(maker, key, draw.waits, isReplaceable, &isComing);
     if (!isComing)
@@ -3755,12 +3672,32 @@ ID3D12PipelineState* D3D12Backend::FindModelPipeline(Maker& maker, const DrawCal
     }
     if (isReplaceable)
     {
-        key.state.pixel = draw.generalPixel;
+        key.state.pixel = general;
         pipeline = FindPipeline(maker, key, draw.waits, false, &isComing);
     }
     if (isComing)
         ++(maker.part ? maker.part->drawsLeftOut : drawsLeftOut_);
     return pipeline;
+}
+
+// Solid models look the same in any order, so those with the same shader come together, as changing it costs the GPU
+// the most. The alpha test's keep theirs, as it's used for layers that lie on each other.
+void D3D12Backend::OrderModels(const DrawCall& draw, std::vector<ModelOrder>* order)
+{
+    const PipelineState& state = draw.pipeline;
+    const bool isSolid = state.pixel != ShaderId::None && state.depthEnable && state.depthWrite &&
+                         !state.stencilEnable && !draw.modelsTest &&
+                         std::none_of(std::begin(state.blend), std::end(state.blend),
+                                      [](const BlendTarget& blend) { return blend.enable != 0; });
+    order->clear();
+    for (uint32_t i = 0; i < draw.models.size(); ++i)
+    {
+        const Model* const model = isSolid ? models_.Find(draw.models[i].model) : nullptr;
+        order->push_back(model ? ModelOrder{model->pixel[0], i, model->samplerTable.ptr} : ModelOrder{{}, i, 0});
+    }
+    if (isSolid)
+        std::sort(order->begin(), order->end(), [](const ModelOrder& a, const ModelOrder& b)
+                  { return std::tie(a.pixel, a.samplers, a.index) < std::tie(b.pixel, b.samplers, b.index); });
 }
 
 // Each needs little more than its addresses, as the rest was put in place when the model was made.
@@ -3812,7 +3749,7 @@ bool D3D12Backend::MakeModelDraws(Maker& maker, const DrawCall& draw)
     }
 
     const FoundTargets targets = FindTargets(maker, draw);
-    const Shader* const pixel = shaders_.Find(draw.pipeline.pixel);
+    const Shader* const pixel = ReflectOnce(shaders_.Find(draw.pipeline.pixel));
     if (pixel)
         BindShared(maker, draw, *pixel);
     const auto addressOf = [&](const BufferSlice& slice, D3D12_RESOURCE_STATES need)
@@ -3837,7 +3774,7 @@ bool D3D12Backend::MakeModelDraws(Maker& maker, const DrawCall& draw)
     if (part && part->failed)
         return false;
 
-    CommandStream& commands = CommandsOf(maker);
+    Commands& commands = CommandsOf(maker);
     Bound& bound = maker.bound;
     constexpr uint8_t kTopology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
     if (bound.topology != kTopology)
@@ -3847,13 +3784,16 @@ bool D3D12Backend::MakeModelDraws(Maker& maker, const DrawCall& draw)
     }
 
     const uint32_t states = FindModelStates(maker.models, draw.pipeline);
-    for (const ModelDraw& each : draw.models)
+    OrderModels(draw, &maker.modelOrder);
+    for (const ModelOrder& order : maker.modelOrder)
     {
+        const ModelDraw& each = draw.models[order.index];
         Model* const model = models_.Find(each.model);
         if (!model || !each.count)
             continue;
+        const ShaderId own = draw.modelsShare ? draw.pipeline.pixel : model->pixel[draw.modelsTest ? 1 : 0];
         ID3D12PipelineState* const pipeline =
-            FindModelPipeline(maker, draw, states, pixel ? model->pixel[draw.modelsTest ? 1 : 0] : ShaderId::None);
+            FindModelPipeline(maker, draw, states, pixel ? own : ShaderId::None, model->hasGeneral);
         if (part && part->failed)
             return false;
         if (!pipeline)
@@ -3868,8 +3808,9 @@ bool D3D12Backend::MakeModelDraws(Maker& maker, const DrawCall& draw)
         if (pixel)
         {
             wanted[count++] = {kPixelConstants + 1, addressOf(each.pixelDraw, kConstants)};
-            wanted[count++] = {kPixelConstants + 2, model->pixelConstants ? model->pixelConstants
-                                                                          : addressOf(each.pixelConstants, kConstants)};
+            wanted[count++] = {kPixelConstants + 2, model->pixelConstants && !draw.modelsShare
+                                                        ? model->pixelConstants
+                                                        : addressOf(each.pixelConstants, kConstants)};
             if (model->samplerHeap != samplerHeapSerial_)
             {
                 if (part)
@@ -3895,7 +3836,10 @@ bool D3D12Backend::MakeModelDraws(Maker& maker, const DrawCall& draw)
             }
         }
         if (!part)
+        {
             FlushBarriers();
+            SetDrawing(true);
+        }
 
         if (bound.pipeline != pipeline)
             command.pipeline = bound.pipeline = pipeline;
@@ -3915,7 +3859,7 @@ bool D3D12Backend::MakeModelDraws(Maker& maker, const DrawCall& draw)
             [command](List* list, const std::byte* extra)
             {
                 if (command.pipeline)
-                    list->SetPipelineState(command.pipeline);
+                    SetPipeline(list, command.pipeline);
                 if (command.textures.ptr)
                     list->SetGraphicsRootDescriptorTable(kRootPixelTextures, command.textures);
                 if (command.samplers.ptr)
@@ -3939,6 +3883,20 @@ bool D3D12Backend::MakeModelDraws(Maker& maker, const DrawCall& draw)
     return true;
 }
 
+uint32_t D3D12Backend::TakeDrawsLeftOut()
+{
+    EndTogether();
+    return std::exchange(drawsLeftOut_, 0u);
+}
+
+// Those that belong together are only asked for until a whole picture's worth of them is there.
+void D3D12Backend::EndTogether()
+{
+    const bool lacksAny = lacksTogether_.exchange(false);
+    if (hasTogether_.exchange(false))
+        canDrawTogether_ = !lacksAny;
+}
+
 bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
 {
     if (!draw.models.empty())
@@ -3956,20 +3914,28 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
     bool isComing = false;
     PipelineKey key = {state, static_cast<uint32_t>(StripCut(draw))};
     const bool isReplaceable = draw.generalPixel != ShaderId::None && draw.generalPixel != state.pixel;
-    ID3D12PipelineState* pipeline = FindPipeline(maker, key, draw.waits, isReplaceable, &isComing);
+    const bool waits = draw.waits || (draw.together && canDrawTogether_);
+    ID3D12PipelineState* pipeline = FindPipeline(maker, key, waits, isReplaceable, &isComing);
     if (isComing && isReplaceable)
     {
         key.state.pixel = draw.generalPixel;
-        pipeline = FindPipeline(maker, key, draw.waits, false, &isComing);
+        pipeline = FindPipeline(maker, key, waits, false, &isComing);
     }
     if (part && part->failed)
         return false;
+    if (draw.together)
+    {
+        hasTogether_ = true;
+        if (isComing)
+            lacksTogether_ = true;
+        isComing |= !canDrawTogether_;
+    }
     if (isComing)
         ++(part ? part->drawsLeftOut : drawsLeftOut_);
-    if (!pipeline)
+    if (!pipeline || (draw.together && !canDrawTogether_))
         return true;
     const Shader* vertex = shaders_.Find(state.vertex);
-    const Shader* pixel = shaders_.Find(key.state.pixel);
+    const Shader* pixel = ReflectOnce(shaders_.Find(key.state.pixel));
 
     // These may submit the list, so they come before anything of this draw is in it.
     if (part)
@@ -3985,7 +3951,7 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
     BindSamplers(maker, draw, vertex, pixel);
     maker.copyCount = 0;
 
-    CommandStream& commands = CommandsOf(maker);
+    Commands& commands = CommandsOf(maker);
     Bound& bound = maker.bound;
 
     const FoundTargets targets = FindTargets(maker, draw);
@@ -4026,7 +3992,7 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
         }
         else if (texture)
             UseTexture(*texture, kShaderRead);
-        const View view = texture ? ViewOf(maker, *texture, binding.view, binding.firstLevel) : View{};
+        const View view = texture ? ViewOf(maker, *texture, binding) : View{};
         (binding.stage == Stage::Vertex ? vertexViews : pixelViews)
             .Set(binding.slot, view.serial ? view : nullViews_[kind]);
     }
@@ -4109,7 +4075,7 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
     if (bound.pipeline != pipeline)
     {
         bound.pipeline = pipeline;
-        commands.Add([pipeline](List* list, const std::byte*) { list->SetPipelineState(pipeline); });
+        commands.Add([pipeline](List* list, const std::byte*) { SetPipeline(list, pipeline); });
     }
     if (bound.topology != state.topology)
     {
@@ -4167,6 +4133,8 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
                                  maker.copySource.data(), nullptr, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     }
 
+    if (!part)
+        SetDrawing(true);
     if (indexed)
         commands.Add([count = draw.count, first = draw.first, baseVertex = draw.baseVertex](List* list, const std::byte*)
                      { list->DrawIndexedInstanced(count, 1, first, baseVertex, 0); });
@@ -4265,9 +4233,9 @@ void D3D12Backend::NoteRead(Texture& texture) const
         texture.readIn.store(picture_, std::memory_order_relaxed);
 }
 
-PictureLoop D3D12Backend::MakeLoop()
+PictureDeviceD3D12::Loop D3D12Backend::MakeLoop()
 {
-    PictureLoop loop;
+    PictureDeviceD3D12::Loop loop;
     const auto change = [&](const PictureTexture& noted, const TextureStates* from, const TextureStates* to,
                             D3D12_RESOURCE_STATES other)
     {
@@ -4326,7 +4294,7 @@ void D3D12Backend::BackBufferSize(uint32_t* width, uint32_t* height)
     *height = texture ? texture->desc.height : 1;
 }
 
-void D3D12Backend::Present(uint32_t syncInterval)
+void D3D12Backend::Present(uint32_t syncInterval, int64_t showAt)
 {
     Texture* const image = textures_.Find(image_);
     if (image)
@@ -4335,13 +4303,16 @@ void D3D12Backend::Present(uint32_t syncInterval)
         FlushBarriers();
     }
     Submit();
-    PictureLoop loop = MakeLoop();
+    EndTogether();
+    PictureDeviceD3D12::Loop loop = MakeLoop();
     isInPicture_ = false;
     const bool tear = !syncInterval && (swapChainFlags_ & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
     if (image)
     {
-        recorder_.Present({swapChain_.Get(), std::min(syncInterval, 4u),
-                           tear ? static_cast<UINT>(DXGI_PRESENT_ALLOW_TEARING) : 0, image->resource.Get(),
+        recorder_.Present({{std::min(syncInterval, 4u), showAt},
+                           swapChain_.Get(),
+                           tear ? static_cast<UINT>(DXGI_PRESENT_ALLOW_TEARING) : 0,
+                           image->resource.Get(),
                            std::move(loop)});
     }
 
@@ -4357,6 +4328,7 @@ void D3D12Backend::Resize(uint32_t width, uint32_t height)
 {
     if (!width || !height)
         return;
+    recorder_.DropLater();
     WaitIdle();
     DestroyTexture(image_);
     Collect();

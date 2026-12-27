@@ -13,6 +13,7 @@
 #include "game/engine.h"
 #include "game/game_mode.h"
 #include "game/level_load.h"
+#include "game/loading_screen.h"
 #include "game/multiplayer.h"
 #include "game/profiles.h"
 #include "game/screen_effects.h"
@@ -170,7 +171,7 @@ void Game_Update()
     }
 
     UpdateLevelLoad();
-    Transitions_Update(g_frameTime);
+    Transitions_Update(LoadingScreen_RunsAhead() ? 0.0f : g_frameTime);
     Game_UpdateUnknown78B80();
 
     for (uint8_t i = 0; i < kPadCount; ++i)

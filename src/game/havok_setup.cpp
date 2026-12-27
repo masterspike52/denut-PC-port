@@ -76,7 +76,7 @@ void Havok_Init()
 
     for (int slot : {5, 4, 1})
     {
-        platform::SetThreadPriority(g_threadRegistry.records[slot].handle, 0);
+        platform::SetThreadPriority(g_threadRegistry.records[slot].handle, platform::kGamePriority);
         Job_Post(kJobHavokThreadInit, slot);
     }
     Havok_DisableUnwantedWarnings();
@@ -87,7 +87,7 @@ void Havok_QuitWorkerThreads()
 {
     for (int slot : {5, 4, 1})
     {
-        platform::SetThreadPriority(g_threadRegistry.records[slot].handle, 0);
+        platform::SetThreadPriority(g_threadRegistry.records[slot].handle, platform::kGamePriority);
         Job_Post(kJobHavokThreadQuit, slot);
     }
 }

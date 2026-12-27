@@ -22,9 +22,10 @@ extern float g_toneRunningShares[10]; // the running shares of g_toneShares[1] t
 extern int32_t g_toneTargetIndex;     // the frame's target, 0 or 1
 extern D3DTexture* g_toneTextures[2]; // 1/64 of the screen's width and height
 extern D3DSurface* g_toneTargets[2];  // their render targets
-extern int32_t g_hasToneTargets;      // when set, Display_CreateRenderTargets releases the two pairs
+extern int32_t g_hasToneTargets;      // when set, ToneMapping_CreateTargets releases the two pairs
 
 void ToneMapping_ReducedScreenSize(int32_t shift, int32_t* width, int32_t* height); // 0x822E8B58
+void ToneMapping_CreateTargets(); // again for another size, which keeps the state
 void ToneMapping_Init();                                                           // 0x822EB8A0
 void ToneMapping_DownsampleLuminance();                                            // 0x822EBC28
 float ToneMapping_MeasureAverageLuminance();                                       // 0x822EBFF8

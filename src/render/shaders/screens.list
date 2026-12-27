@@ -34,6 +34,7 @@ pixel composite_soft_sprite_pixel.hlsl SoftSprite 42fe9fd7
 vertex composite_arrow_vertex.hlsl IndicatorArrow 41452521
 vertex composite_tracks_vertex.hlsl WheelTrack 41a403ea
 pixel composite_tracks_pixel.hlsl WheelTrack 42a403ea
+pixel composite_tracks_pixel.hlsl WheelTrackOfSamples -
 vertex composite_water_vertex.hlsl WaterSheet 41248346
 pixel composite_water_pixel.hlsl WaterSheet 42248346
 pixel composite_water_pixel.hlsl WaterSheetWithShore 42e2cac4
