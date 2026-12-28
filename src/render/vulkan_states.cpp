@@ -11,9 +11,8 @@ Access AccessOf(uint32_t state)
 {
     constexpr VkPipelineStageFlags2 kDepthStages =
         VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-    constexpr VkPipelineStageFlags2 kConstantStages = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
-                                                      VK_PIPELINE_STAGE_2_GEOMETRY_SHADER_BIT |
-                                                      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    constexpr VkPipelineStageFlags2 kConstantStages =
+        VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
     struct Row
     {
         uint32_t state;
@@ -343,6 +342,23 @@ VkPipelineColorBlendAttachmentState BlendOf(const BlendTarget& blend)
         state.alphaBlendOp = operation(blend.opAlpha);
     }
     return state;
+}
+
+uint32_t SamplesOf(uint32_t wanted, const VkPhysicalDeviceLimits& limits)
+{
+    const VkSampleCountFlags offered = limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts &
+                                       limits.sampledImageColorSampleCounts & limits.sampledImageDepthSampleCounts;
+    if (wanted <= 1 || (offered & wanted))
+        return std::max(wanted, 1u);
+    for (uint32_t count = wanted * 2; count <= VK_SAMPLE_COUNT_64_BIT; count *= 2)
+    {
+        if (offered & count)
+            return count;
+    }
+    uint32_t count = wanted / 2;
+    while (count > 1 && !(offered & count))
+        count /= 2;
+    return count;
 }
 
 VkSamplerCreateInfo SamplerInfoOf(const SamplerState& state, const VkPhysicalDeviceLimits& limits)

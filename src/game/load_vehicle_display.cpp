@@ -1277,7 +1277,7 @@ int32_t LoadVehicleDisplay_ListVehicles::vf10(int32_t index, GameListItem* item)
         return 1;
     }
     vehicle->isCreateNew = 0;
-    if (Common_util_8228E090(id, reinterpret_cast<wchar_t*>(text), kTextSize, player))
+    if (Common_util_8228E090(id, text, kTextSize, player))
     {
         vehicle->needsSetup = 1;
         vehicle->request = NewRequest(id, player);

@@ -91,12 +91,15 @@ private:
     bool hasDisc = false; // extracted
     bool hasTitleUpdate = false;
     uint32_t dlcCount = 0;
+    bool isConverted = false;
+    bool hasPacks = false;
 
     Page page = Page::Files;
     size_t selected = 0;
     std::string message;
     bool isMessageBad = false;
     bool isPackingChosen = false;
+    bool isRepacking = false; // the choice was asked for, and doesn't come after an install
     bool isQuitting = false;
     std::unique_ptr<Job> job;
 };

@@ -118,6 +118,33 @@ inline void WString_AppendS(char16_t* dest, size_t size, const char16_t* src)
         dest[used + i] = src[i];
 }
 
+// As _stricmp and _strnicmp in the C locale.
+inline int String_CompareCaseless(const char* a, const char* b, size_t count = SIZE_MAX)
+{
+    const auto lower = [](char c) {
+        const auto code = static_cast<unsigned char>(c);
+        return code >= 'A' && code <= 'Z' ? code + ('a' - 'A') : static_cast<int>(code);
+    };
+    for (; count; --count, ++a, ++b)
+    {
+        if (lower(*a) != lower(*b) || !*a)
+            return lower(*a) - lower(*b);
+    }
+    return 0;
+}
+
+// As _wcsicmp in the C locale.
+inline int WString_CompareCaseless(const char16_t* a, const char16_t* b)
+{
+    const auto lower = [](char16_t c) { return c >= u'A' && c <= u'Z' ? c + (u'a' - u'A') : static_cast<int>(c); };
+    while (*a && lower(*a) == lower(*b))
+    {
+        ++a;
+        ++b;
+    }
+    return lower(*a) - lower(*b);
+}
+
 // As StdWString_Split (0x8268B520): the runs between delimiters, none for empty text.
 inline std::vector<std::u16string> WString_Split(const std::u16string& text, const std::u16string& delimiters)
 {
@@ -154,6 +181,7 @@ char* String_AppendInt(char* dest, size_t size, int32_t value);         // 0x823
 void String_AppendTimeMinSec(char* dest, size_t size, float seconds, int32_t decimals); // 0x82333E88
 int String_FormatMsAsHMS(char* dest, uint32_t ms);                            // 0x823340E8
 int WString_Printf(char16_t* dest, size_t size, const char16_t* format, ...); // 0x82334150
+int32_t WString_ParseInt(const char16_t* text);                              // as _wtoi
 char16_t* String_AsciiToWide(char16_t* dest, const char* src, uint32_t count); // 0x823341D0
 uint32_t WString_ToAscii(char* dest, const char16_t* src, uint32_t count);     // 0x82334238, the text's length
 uint32_t String_HashElfLowercase(const char* text);                          // 0x82A03C20

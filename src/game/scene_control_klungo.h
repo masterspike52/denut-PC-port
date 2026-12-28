@@ -4,6 +4,7 @@
 
 #include "core/asset_id.h"
 #include "game/camera.h"
+#include "game/klungo_ticks.h"
 #include "game/scene_control.h"
 #include "game/worlds.h"
 
@@ -28,6 +29,7 @@ struct EntitySceneControlBanjoXKlungoPong : SceneControlObj
         int32_t blockCount; // 0x20, the blocks it's drawn with
         int32_t score;      // 0x24, its score
         int32_t isComputer; // 0x28, set while the computer plays it
+        float yBefore;      // port-only, where it was a tick ago
     };
 
     Paddle paddles[2];         // 0x70
@@ -37,6 +39,10 @@ struct EntitySceneControlBanjoXKlungoPong : SceneControlObj
     float ballDirectionY;      // 0xD4, its direction's y
     float ballSpeed;           // 0xD8, its speed
     int32_t movingPaddleCount; // 0xDC, how many paddles move
+    // Port-only from here: the ticks, and where the ball was before the last one.
+    KlungoTicks ticks;
+    float ballXBefore;
+    float ballYBefore;
 };
 
 void EntitySceneControlBanjoXKlungoPong_GetSize(ObjectSizes* sizes);                            // 0x82447980

@@ -288,27 +288,27 @@ public:
 // What PhotoAlbum::vf4 uploads, built by Class82156DB0_vf6_helper.
 struct PhotoUploadParams // 0x824A4958
 {
-    uint32_t entryIndex;        // 0x00, the entry index
-    uint32_t pictureType;       // 0x04
-    uint32_t vehicleType;       // 0x08
-    const wchar_t* description; // 0x0C, the description
-    uint32_t descriptionLength; // 0x10
-    void* entryName;            // 0x14
+    uint32_t entryIndex;         // 0x00, the entry index
+    uint32_t pictureType;        // 0x04
+    uint32_t vehicleType;        // 0x08
+    const char16_t* description; // 0x0C, the description
+    uint32_t descriptionLength;  // 0x10
+    void* entryName;             // 0x14
 };
 
 // Uploads entry index with its picture and vehicle types and description.
 bool Class82156DB0_vf6_helper(PhotoAlbum* album, Profile* profile, uint32_t index, uint32_t pictureType,
-                              uint32_t vehicleType, const wchar_t* description, uint32_t length,
+                              uint32_t vehicleType, const char16_t* description, uint32_t length,
                               ContentCallback callback, void* userData); // 0x824A4878
 
 // The photo's tag: "D/M/Y h:m - title", or year first.
-bool PhotoAlbum_ParsePhotoTag(const wchar_t* tag, wchar_t* title, uint32_t size, XSystemTime* date); // 0x824A3620
+bool PhotoAlbum_ParsePhotoTag(const char16_t* tag, char16_t* title, uint32_t size, XSystemTime* date); // 0x824A3620
 bool PhotoAlbum_GetEntryInfo(const SaveSlotAlbum* album, uint32_t index, uint32_t* header, char* name,
-                             uint32_t nameSize, wchar_t* title, uint32_t titleSize, XSystemTime* date, void* thumbnail,
+                             uint32_t nameSize, char16_t* title, uint32_t titleSize, XSystemTime* date, void* thumbnail,
                              uint32_t* thumbnailSize); // 0x824A3A08
 int PhotoAlbum_CompareEntriesByDate(const void* a, const void* b); // 0x824A4778
 void PhotoAlbum_OnEntryLoaded(IoResult* result, void* userData);  // 0x824A4598
-bool Common_util_8228E090(const AssetId* id, wchar_t* name, uint32_t size, Profile* profile); // 0x8228E090
+bool Common_util_8228E090(const AssetId* id, char16_t* name, uint32_t size, Profile* profile); // 0x8228E090
 bool ReplayAlbum_util(const AssetId* id, const void* thumbnail, uint32_t size, Profile* profile); // 0x8228E1C8
 bool PhotoAlbum_FormatPhotoTag(char16_t* tag, const char16_t* name, const XSystemTime* date,
                                bool mine); // 0x824A37C0, 128 characters
@@ -387,10 +387,10 @@ struct ReplayUploadParams // 0x824A5F70
     uint32_t unk04;
     uint64_t recipientXuid;     // 0x08
     char recipientName[16];     // 0x10, the replay's name
-    const wchar_t* description; // 0x20, written into the replay at 0x30 when set
+    const char16_t* description; // 0x20, written into the replay at 0x30 when set
 };
 
-bool ReplayAlbum_ParseReplayTag(const wchar_t* tag, wchar_t* title, uint32_t size, XSystemTime* date); // 0x824A5A18
+bool ReplayAlbum_ParseReplayTag(const char16_t* tag, char16_t* title, uint32_t size, XSystemTime* date); // 0x824A5A18
 void ReplayAlbum_FormatReplayTag(char16_t* tag, uint32_t size, const char16_t* name, const XSystemTime* date,
                                  bool mine); // 0x824A5808
 // Saves the current recording; gameResult goes in as a float. 0 once on its way, else 1, which the callback is told
@@ -399,7 +399,7 @@ int32_t ReplayAlbum_SaveReplay(ReplayAlbum* album, int32_t entry, const char16_t
                                const uint32_t* gameAsset, int32_t gameResult, uint32_t place,
                                void (*callback)(bool succeeded, void* arg), void* arg); // 0x824A5B98
 bool ReplayAlbum_GetEntryInfo(const SaveSlotAlbum* album, uint32_t index, char* name, uint32_t nameSize,
-                              wchar_t* title, uint32_t titleSize, XSystemTime* date, void* thumbnail,
+                              char16_t* title, uint32_t titleSize, XSystemTime* date, void* thumbnail,
                               uint32_t* thumbnailSize); // 0x824A4DA8
 int ReplayAlbum_CompareEntriesByDate(const void* a, const void* b); // 0x824A5E70
 void ReplayAlbum_OnEntryLoaded(IoResult* result, void* userData);  // 0x824A5260
@@ -442,7 +442,7 @@ struct ContentShareQuery // 0x824A65C8
     uint32_t pictureType;      // 0x00
     uint32_t vehicleType;      // 0x04
     uint32_t level;            // 0x08
-    const wchar_t* searchText; // 0x0C, a name to match
+    const char16_t* searchText; // 0x0C, a name to match
     uint32_t ownerFilter;      // 0x10, 2 for the first player's own, another non-zero value for their friends'
     uint32_t recentOnly;       // 0x14, set for the last four days only
     uint32_t ratingBand;       // 0x18, a rating band, 1 to 3

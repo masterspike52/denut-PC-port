@@ -1,11 +1,12 @@
 #include "platform/low_heap.h"
 
-#include <windows.h>
-
 #include <atomic>
 #include <bit>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
+
+#include "platform/low_memory.h"
 
 namespace platform::low_heap
 {
@@ -22,9 +23,6 @@ constexpr int kFlShift = kSlLog2 + 4; // 4 = log2(kAlign)
 constexpr size_t kSmallSize = size_t(1) << kFlShift;
 constexpr int kFlCount = 32 - kFlShift + 1; // block sizes stay below 4 GB
 
-constexpr uintptr_t kLowLimit = 0x100000000ull;
-constexpr uintptr_t kLowStart = 0x10000;
-constexpr size_t kGranularity = 0x10000;
 constexpr size_t kMaxReserve = size_t(2) << 30;
 constexpr size_t kCommitStep = size_t(8) << 20;
 
@@ -39,7 +37,7 @@ constexpr size_t kHeaderSize = offsetof(Block, nextFree);
 
 struct Arena
 {
-    SRWLOCK lock = SRWLOCK_INIT;
+    std::mutex lock;
     uint8_t* base = nullptr;
     size_t reserved = 0;
     size_t committed = 0;
@@ -48,7 +46,7 @@ struct Arena
     uint32_t slBitmap[kFlCount] = {};
     Block* heads[kFlCount][kSlCount] = {};
 };
-Arena g_arena;
+constinit Arena g_arena; // static initializers already allocate from it
 FreeObserver g_observer = nullptr; // called with the lock held
 std::atomic<FullHandler> g_fullHandler{nullptr};
 
@@ -189,45 +187,10 @@ void Trim(Block* block, size_t size)
     FreeBlock(rest);
 }
 
-// Reserves the largest free range below 4 GB, up to kMaxReserve.
 bool Reserve()
 {
-    for (int attempt = 0; attempt < 4; ++attempt)
-    {
-        uintptr_t bestBase = 0;
-        size_t bestSize = 0;
-        uintptr_t address = kLowStart;
-        MEMORY_BASIC_INFORMATION info;
-        while (address < kLowLimit && VirtualQuery(reinterpret_cast<void*>(address), &info, sizeof(info)))
-        {
-            const uintptr_t regionBase = reinterpret_cast<uintptr_t>(info.BaseAddress);
-            const uintptr_t regionEnd = regionBase + info.RegionSize;
-            if (info.State == MEM_FREE)
-            {
-                const uintptr_t start = (regionBase + kGranularity - 1) & ~(kGranularity - 1);
-                const uintptr_t end = regionEnd < kLowLimit ? regionEnd : kLowLimit;
-                if (end > start && end - start > bestSize)
-                {
-                    bestBase = start;
-                    bestSize = end - start;
-                }
-            }
-            address = regionEnd;
-        }
-
-        if (!bestSize)
-            return false;
-        if (bestSize > kMaxReserve)
-            bestSize = kMaxReserve;
-        // Another thread can take the range between the scan and this call, so scan again on failure.
-        if (void* base = VirtualAlloc(reinterpret_cast<void*>(bestBase), bestSize, MEM_RESERVE, PAGE_READWRITE))
-        {
-            g_arena.base = static_cast<uint8_t*>(base);
-            g_arena.reserved = bestSize;
-            return true;
-        }
-    }
-    return false;
+    g_arena.base = static_cast<uint8_t*>(low_memory::Reserve(kMaxReserve, &g_arena.reserved));
+    return g_arena.base != nullptr;
 }
 
 // Commits more of the arena so a request of size bytes can be found; the new range joins the free lists.
@@ -240,7 +203,7 @@ bool Grow(size_t size)
         step = left;
     if (step < needed)
         return false;
-    if (!VirtualAlloc(g_arena.base + g_arena.committed, step, MEM_COMMIT, PAGE_READWRITE))
+    if (!low_memory::Commit(g_arena.base + g_arena.committed, step))
         return false;
 
     // The old sentinel, or the arena's first block, now spans the new range up to a new sentinel.
@@ -349,21 +312,6 @@ void* ReallocLocked(void* payload, size_t size)
     return moved;
 }
 
-class LockGuard
-{
-public:
-    LockGuard()
-    {
-        AcquireSRWLockExclusive(&g_arena.lock);
-    }
-    ~LockGuard()
-    {
-        ReleaseSRWLockExclusive(&g_arena.lock);
-    }
-    LockGuard(const LockGuard&) = delete;
-    LockGuard& operator=(const LockGuard&) = delete;
-};
-
 bool MakeRoom()
 {
     const FullHandler handler = g_fullHandler;
@@ -372,13 +320,13 @@ bool MakeRoom()
 
 void* TryAlloc(size_t size, size_t alignment)
 {
-    LockGuard guard;
+    const std::lock_guard guard(g_arena.lock);
     return AllocLocked(size, alignment);
 }
 
 void* TryRealloc(void* block, size_t size)
 {
-    LockGuard guard;
+    const std::lock_guard guard(g_arena.lock);
     return InArena(block) ? ReallocLocked(block, size) : nullptr;
 }
 } // namespace
@@ -402,7 +350,7 @@ bool Free(void* block)
 {
     if (!block)
         return false;
-    LockGuard guard;
+    const std::lock_guard guard(g_arena.lock);
     if (!InArena(block))
         return false;
     ReleaseBlock(BlockOf(block));
@@ -411,7 +359,7 @@ bool Free(void* block)
 
 void FreeKept(void* block)
 {
-    LockGuard guard;
+    const std::lock_guard guard(g_arena.lock);
     FreeBlock(BlockOf(block));
 }
 
@@ -422,7 +370,7 @@ void SetFullHandler(FullHandler handler)
 
 void SetFreeObserver(FreeObserver observer)
 {
-    LockGuard guard;
+    const std::lock_guard guard(g_arena.lock);
     g_observer = observer;
 }
 
@@ -430,7 +378,7 @@ size_t Size(const void* block)
 {
     if (!block)
         return 0;
-    LockGuard guard;
+    const std::lock_guard guard(g_arena.lock);
     if (!InArena(block))
         return 0;
     return SizeOf(BlockOf(const_cast<void*>(block)));

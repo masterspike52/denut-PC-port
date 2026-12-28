@@ -25,6 +25,7 @@
 #include "game/game_mode.h"
 #include "game/global_shaders.h"
 #include "game/graphics_quality.h"
+#include "game/klungos_arcade.h"
 #include "game/loading_screen.h"
 #include "game/occlusion.h"
 #include "game/particle_render.h"
@@ -578,7 +579,10 @@ void Game_RenderFrame()
     Hooks_Call(48, 0);
     if (!g_klungoPongScenes && g_app)
         SceneTable_ForEach(g_app->sceneTable, Game_RenderFrame_callback_823B8128, g_app);
-    const bool hasPictures = CurrentWorld() && PictureMotion_BeginPicture(g_device, world->renderer);
+    // Port only: what moves in Klungo's games only does so with each update.
+    const bool isKlungos = g_klungosArcade || g_klungosDLC || g_klungoPongScenes;
+    const bool hasPictures =
+        CurrentWorld() && !isKlungos && PictureMotion_BeginPicture(g_device, world->renderer);
     if (hasPictures && !g_backgroundSkipsColourClear)
         uiPass = 63; // or each picture would need the screen from before
     Game_util_82246AF0(uiPass);
@@ -1476,11 +1480,12 @@ void Game_shared_helper_822313A0(WorldRenderer* renderer, int32_t viewport)
     const int32_t buffer = renderer->filledBuffer;
     RendererWorker* const first = renderer->workers[0];
     RendererWorker* const second = renderer->workers[1];
+    // Port only: both fences go first. The Xbox posts the first worker's wait before the second's fence is reset, so
+    // it can start the frame while the second is still in the one before, which the occlusion's lists can't have.
     for (int item = 0; item < 2; ++item)
-    {
         WorkerTask_Post(renderer->workers[item], renderer->syncTasks[2][viewport][item][buffer]);
+    for (int item = 0; item < 2; ++item)
         WorkerTask_Post(renderer->workers[item], renderer->syncTasks[1][viewport][item][buffer]);
-    }
     WorkerTask_Post(first, renderer->worldPasses[0][viewport][buffer]);
     WorkerTask_Post(first, renderer->sortPasses[viewport][buffer]);
     for (int item = 0; item < 2; ++item)

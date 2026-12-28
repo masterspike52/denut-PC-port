@@ -1061,10 +1061,21 @@ uint32_t FirstSceneId(const SceneTableBucket* bucket)
 bool ParseHexHandle(const char16_t* text, uint32_t* value)
 {
     *value = 0;
-    unsigned int parsed = 0;
-    const int count = swscanf_s(reinterpret_cast<const wchar_t*>(text), L"%X#", &parsed);
-    *value = parsed;
-    return count != 0;
+    const char16_t* c = text;
+    for (;; ++c)
+    {
+        uint32_t digit;
+        if (*c >= u'0' && *c <= u'9')
+            digit = *c - u'0';
+        else if (*c >= u'A' && *c <= u'F')
+            digit = *c - u'A' + 10u;
+        else if (*c >= u'a' && *c <= u'f')
+            digit = *c - u'a' + 10u;
+        else
+            break;
+        *value = *value * 16 + digit;
+    }
+    return c != text || !*text; // empty text counts as 0, as swscanf's EOF did
 }
 
 bool HasPrefix(const char16_t* text, std::u16string_view prefix)
@@ -1541,7 +1552,8 @@ int32_t GameApp_LoadTexture(void*, const char16_t* name, XuiTextureInfo* info, D
     if (aid != std::u16string_view::npos)
     {
         char assetName[128];
-        String_Printf(assetName, sizeof(assetName), "%S", name + aid);
+        WString_ToAscii(assetName, name + aid, sizeof(assetName));
+        assetName[sizeof(assetName) - 1] = '\0';
         AssetId id = AssetId_FromName(assetName, 0);
         TextureRecord* const record = XuiPackage_FindTexture(&id);
         D3DTexture* found = nullptr;
@@ -1687,7 +1699,8 @@ int32_t AssetManagerProtocol::Open(const char16_t* path, AssetStream** stream)
     if (!path || !*path)
         return kNoResourcePath;
     char name[128];
-    String_Printf(name, sizeof(name), "%S", path);
+    WString_ToAscii(name, path, sizeof(name));
+    name[sizeof(name) - 1] = '\0';
     AssetId id = AssetId_FromName(name, 0);
     if (!id)
         return kInvalidArgument;

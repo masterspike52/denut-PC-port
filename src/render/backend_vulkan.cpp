@@ -14,13 +14,16 @@
 #include <utility>
 #include <vector>
 
+#include "core/string_util.h"
 #include "render/command_recorder.h"
 #include "render/d3d_values.h"
 #include "render/formats.h"
 #include "render/helpers.h"
 #include "render/picture_device_vulkan.h"
 #include "render/pipeline_workers.h"
+#include "render/shader_code.h"
 #include "render/slot_map.h"
+#include "render/spare_blocks.h"
 #include "render/vulkan_bindings.h"
 #include "render/vulkan_objects.h"
 #include "render/vulkan_shader.h"
@@ -40,7 +43,7 @@ constexpr uint32_t kMostHelpers = 3;
 
 constexpr uint32_t kUploadBlockSize = 8u << 20;
 constexpr uint32_t kConstantRange = 4096; // of the game's 256 registers, which is what shaders see of a constant buffer
-constexpr size_t kMaxIdleBlocks = 16; // staging starts with as many, since making one can take milliseconds
+constexpr size_t kMostIdleSlices = 2; // blocks with slices of the caller's, which stay buffers
 constexpr uint64_t kMaxPendingStaging = 256ull << 20; // written between submits before the backend submits by itself
 constexpr uint32_t kZerosSize = 65536;                // the most a constant buffer can hold
 constexpr uint32_t kBufferSizeStep = 256;
@@ -151,7 +154,7 @@ VkImageSubresourceRange PartOf(const ImageShape& shape, uint32_t subresource)
 }
 
 // The state only counts for the list it was set in, as each begins behind all that the ones before it do with buffers.
-struct BufferUse
+struct alignas(uint64_t) BufferUse
 {
     uint32_t list; // the lowest bits of its serial
     uint32_t state : 31;
@@ -165,7 +168,8 @@ struct Buffer
     HeapPlace place;
     VkBuffer handle = VK_NULL_HANDLE;
     uint32_t size = 0;
-    bool upload = false; // always readable, never written by the GPU's draws
+    bool fixed = false;  // always readable, never written by the GPU's draws
+    bool upload = false; // one of those that's for uploads
 
     // What the CPU writes, when object is the GPU's own copy, and the range of it that draws read since the last submit.
     std::shared_ptr<BufferObject> source;
@@ -215,7 +219,7 @@ struct PendingRead
 struct Shader
 {
     Stage stage;
-    std::vector<uint8_t> code;
+    std::span<const uint8_t> code;
     ShaderInterface declares;
     bool isReflected = false; // else that isn't set yet, see ReflectOnce
 };
@@ -235,7 +239,7 @@ struct UploadArena
     std::unique_ptr<UploadBlock> current;
     std::vector<std::unique_ptr<UploadBlock>> full;
     std::deque<std::unique_ptr<UploadBlock>> busy; // in the order of their fences
-    std::vector<std::unique_ptr<UploadBlock>> idle;
+    std::vector<std::unique_ptr<UploadBlock>> idle; // those with an id
 };
 
 struct UploadSpace
@@ -248,7 +252,6 @@ struct UploadSpace
 struct PipelineKey
 {
     ShaderId vertex;
-    ShaderId geometry;
     ShaderId pixel;
     LayoutId layout;
     BlendTarget blend[kMaxTargets];
@@ -258,6 +261,7 @@ struct PipelineKey
     VkPrimitiveTopology topology; // of its kind
     uint32_t fill;
     uint32_t alphaToCoverage;
+    uint32_t instanced;
 };
 
 // Those of a descriptor set. Only what's in filled means anything.
@@ -526,7 +530,10 @@ Shader* ReflectOnce(Shader* shader)
     static std::mutex mutex;
     const std::lock_guard lock(mutex);
     if (!isReflected.load(std::memory_order_relaxed))
+    {
+        const ShaderCodeUse use(shader->code);
         shader->declares = ReadShaderInterface(shader->code);
+    }
     isReflected.store(true, std::memory_order_release);
     return shader;
 }
@@ -549,7 +556,7 @@ SetPlace TexturePlace(Stage stage, uint32_t slot)
 
 SetPlace SamplerPlace(Stage stage, uint32_t slot)
 {
-    if (slot >= kMaxSamplerSlot || stage == Stage::Geometry)
+    if (slot >= kMaxSamplerSlot)
         return {kBufferSet, 0};
     if (stage == Stage::Vertex)
         return {kVertexSet, kVertexSamplers + slot};
@@ -615,6 +622,7 @@ public:
     TextureId CreateTexture(const TextureDesc& desc) override;
     void DestroyTexture(TextureId texture) override;
     BufferId CreateBuffer(uint32_t size) override;
+    BufferId CreateFixedBuffer(uint32_t size) override;
     void DestroyBuffer(BufferId buffer) override;
     ShaderCode TakesCode() const override { return ShaderCode::Spirv; }
     ShaderId CreateShader(Stage stage, std::span<const uint8_t> bytecode) override;
@@ -635,6 +643,7 @@ public:
     void WriteTexture(TextureId texture, uint32_t slice, uint32_t level, const void* data, uint32_t rowPitch,
                       uint32_t slicePitch) override;
     void WriteBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size) override;
+    void FillBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size) override;
     BufferSlice Upload(UploadKind kind, const void* data, uint32_t size) override;
     MappedBuffer CreateMappedBuffer(uint32_t size) override;
     uint64_t LastSubmit() const override { return lastFence_; }
@@ -677,10 +686,9 @@ private:
     struct PipelineJob
     {
         PipelineKey key;
-        std::array<std::vector<uint8_t>, kStageCount> code;
+        std::array<std::span<const uint8_t>, kStageCount> code;
         std::vector<ShaderInterface::Input> inputs;
         std::vector<LayoutElement> layout;
-        uint32_t outputs = 0; // the pixel shader's
         bool isModel = false; // whose reads never go past what it has
     };
     using PipelineMap = std::unordered_map<PipelineKey, Pipeline, BytesHash<PipelineKey>, BytesEqual<PipelineKey>>;
@@ -830,7 +838,7 @@ private:
     void OrderModels(const DrawCall& draw, std::vector<ModelOrder>* order) const;
     void ReturnStrayed();
     VkImageView ViewOf(Maker& maker, Texture& texture, const TextureBinding& binding);
-    static PipelineKey KeyOf(const PipelineState& state, const FoundTargets& targets);
+    PipelineKey KeyOf(const PipelineState& state, const FoundTargets& targets) const;
     VkPipeline FindPipeline(Maker& maker, const PipelineKey& key, bool waits, bool isReplaceable, bool* isComing);
     std::optional<PipelineJob> MakePipelineJob(const PipelineKey& key) const;
     OwnedPipeline MakePipeline(const PipelineJob& job) const; // on any thread, like the next
@@ -917,6 +925,7 @@ private:
     std::vector<Buffer*> uploads_; // that the GPU has copies of
     UploadArena slices_;  // the caller's, until Submit
     UploadArena staging_; // copied from, until the list is submitted
+    SpareBlocks<UploadBlock> spareBlocks_;
     uint64_t stagingPending_ = 0;
     std::shared_ptr<BufferObject> zeros_;
 };
@@ -956,12 +965,8 @@ bool VulkanBackend::CreateLayouts()
     for (uint32_t i = 0; i < kBufferCount; ++i)
     {
         VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT;
-        if (i == kPictureConstants)
-            stages |= VK_SHADER_STAGE_GEOMETRY_BIT;
-        else if (i >= kPixelConstants && i < kPixelConstants + kConstantSlots)
+        if (i >= kPixelConstants && i < kPixelConstants + kConstantSlots)
             stages = VK_SHADER_STAGE_FRAGMENT_BIT;
-        else if (i >= kGeometryConstants && i < kGeometryConstants + kConstantSlots)
-            stages = VK_SHADER_STAGE_GEOMETRY_BIT;
         bindings.push_back({i, BufferTypeOf(i), 1, stages, nullptr});
     }
     if (!make(kBufferSet, bindings))
@@ -1026,13 +1031,7 @@ bool VulkanBackend::CreateMemory()
     bufferHeaps_.Init([this] { return AllocateMemory(HeapPool::kBlockSize, bufferMemory_); });
     textureHeaps_.Init([this] { return AllocateMemory(HeapPool::kBlockSize, textureMemory_); });
 
-    while (staging_.idle.size() < kMaxIdleBlocks)
-    {
-        std::unique_ptr<UploadBlock> block = MakeUploadBlock(kUploadBlockSize);
-        if (!block)
-            break;
-        staging_.idle.push_back(std::move(block));
-    }
+    spareBlocks_.Start([this] { return MakeUploadBlock(kUploadBlockSize); });
     return true;
 }
 
@@ -1058,7 +1057,8 @@ bool VulkanBackend::Init(void* window, uint32_t width, uint32_t height, std::str
         std::clamp(std::thread::hardware_concurrency() / kProcessorsPerHelper, 1u, kMostHelpers));
     for (uint32_t i = 0; i < helpers_->WorkerCount(); ++i)
         partMakers_.push_back(std::make_unique<Maker>());
-    if (!pictureDevice_.Start(device_, window, fence) || !recorder_.Start(pictureDevice_))
+    if (!pictureDevice_.Start(device_, window, fence) ||
+        !recorder_.Start(pictureDevice_, [this] { pipelineWorkers_.NotePicture(); }))
         return Fail(why, "no way to show pictures in the window");
     OpenList();
     Ahead().Add([zeros = zeros_->buffer.Get()](Recording* recording, const std::byte*)
@@ -1160,7 +1160,7 @@ std::unique_ptr<Texture> VulkanBackend::MakeTexture(const TextureDesc& desc)
 
     auto texture = std::make_unique<Texture>();
     texture->desc = desc;
-    texture->desc.samples = std::max(1u, desc.samples);
+    texture->desc.samples = SamplesOf(desc.samples, device_.Limits());
     texture->layers = IsArrayed(desc.kind) ? desc.depth : 1;
     const ImageShape shape = texture->Shape();
 
@@ -1437,6 +1437,7 @@ void VulkanBackend::RetireTexture(Texture& texture)
 void VulkanBackend::RetireBuffer(Buffer& buffer)
 {
     Retire(std::move(buffer.object), &bufferHeaps_, buffer.place);
+    Retire(std::move(buffer.source), nullptr, {});
     if (buffer.shadow)
         RetireBuffer(*buffer.shadow);
     if (buffer.saved)
@@ -1505,7 +1506,7 @@ UploadSpace VulkanBackend::AllocateUpload(UploadArena& arena, uint32_t size, uin
     if (arena.current)
         arena.full.push_back(std::move(arena.current));
     if (arena.idle.empty())
-        arena.current = MakeUploadBlock(kUploadBlockSize);
+        arena.current = spareBlocks_.Take();
     else
     {
         arena.current = std::move(arena.idle.back());
@@ -1534,11 +1535,11 @@ void VulkanBackend::ReclaimUploads(UploadArena& arena)
     {
         std::unique_ptr<UploadBlock> block = std::move(arena.busy.front());
         arena.busy.pop_front();
-        if (block->size == kUploadBlockSize && arena.idle.size() < kMaxIdleBlocks)
-        {
-            block->used = 0;
+        block->used = 0;
+        if (block->size == kUploadBlockSize && block->id == BufferId::None)
+            spareBlocks_.Give(std::move(block));
+        else if (block->size == kUploadBlockSize && arena.idle.size() < kMostIdleSlices)
             arena.idle.push_back(std::move(block));
-        }
         else if (const std::unique_ptr<Buffer> removed = buffers_.Remove(block->id))
             std::erase(uploads_, removed.get());
     }
@@ -1643,7 +1644,7 @@ void VulkanBackend::UseSubresource(Texture& texture, uint32_t subresource, uint3
 // The first use in a list has nothing to wait for, and more reads can be added to those.
 bool VulkanBackend::ReadWithoutBarrier(Buffer& buffer, uint32_t need) const
 {
-    if (buffer.upload)
+    if (buffer.fixed)
         return true;
     const auto list = static_cast<uint32_t>(listSerial_);
     BufferUse use = buffer.use.load(std::memory_order_relaxed);
@@ -1662,7 +1663,7 @@ bool VulkanBackend::ReadWithoutBarrier(Buffer& buffer, uint32_t need) const
 void VulkanBackend::UseBuffer(Buffer& buffer, uint32_t need)
 {
     const bool reads = (need & ~kBufferReads) == 0;
-    if (buffer.upload || (reads && ReadWithoutBarrier(buffer, need)))
+    if (buffer.fixed || (reads && ReadWithoutBarrier(buffer, need)))
         return;
     const auto list = static_cast<uint32_t>(listSerial_);
     const BufferUse use = buffer.use.load(std::memory_order_relaxed);
@@ -1875,12 +1876,23 @@ BufferId VulkanBackend::CreateBuffer(uint32_t size)
     return buffer ? buffers_.Add(std::move(buffer)) : BufferId::None;
 }
 
+BufferId VulkanBackend::CreateFixedBuffer(uint32_t size)
+{
+    std::unique_ptr<Buffer> buffer = MakeBuffer(size);
+    if (!buffer)
+        return BufferId::None;
+    buffer->fixed = true;
+    return buffers_.Add(std::move(buffer));
+}
+
 void VulkanBackend::DestroyBuffer(BufferId buffer)
 {
-    const Buffer* found = buffers_.Find(buffer);
-    if (!found || found->upload)
+    const std::unique_ptr<Buffer> removed = buffers_.Remove(buffer);
+    if (!removed)
         return;
-    RetireBuffer(*buffers_.Remove(buffer));
+    if (removed->upload)
+        std::erase(uploads_, removed.get());
+    RetireBuffer(*removed);
 }
 
 ShaderId VulkanBackend::CreateShader(Stage stage, std::span<const uint8_t> bytecode)
@@ -1889,7 +1901,7 @@ ShaderId VulkanBackend::CreateShader(Stage stage, std::span<const uint8_t> bytec
         return ShaderId::None;
     auto shader = std::make_unique<Shader>();
     shader->stage = stage;
-    shader->code.assign(bytecode.begin(), bytecode.end());
+    shader->code = bytecode;
     if (stage != Stage::Pixel)
         ReflectOnce(shader.get());
     return shaders_.Add(std::move(shader));
@@ -1910,7 +1922,7 @@ void VulkanBackend::DestroyShader(ShaderId shader)
     for (auto it = pipelines_.begin(); it != pipelines_.end();)
     {
         const PipelineKey& key = it->first;
-        if (key.vertex == shader || key.geometry == shader || key.pixel == shader)
+        if (key.vertex == shader || key.pixel == shader)
         {
             pipelineWorkers_.WaitFor(it->second);
             Retire(std::make_shared<OwnedPipeline>(std::move(it->second.object)));
@@ -1927,7 +1939,7 @@ const LayoutElement* ElementFor(std::span<const LayoutElement> elements, const S
                                     [&](const LayoutElement& element)
                                     {
                                         return element.index == input.index &&
-                                               _stricmp(element.semantic, input.semantic.c_str()) == 0;
+                                               !String_CompareCaseless(element.semantic, input.semantic.c_str());
                                     });
     return found == elements.end() ? nullptr : &*found;
 }
@@ -1999,7 +2011,7 @@ void VulkanBackend::WriteTexture(TextureId texture, uint32_t slice, uint32_t lev
 void VulkanBackend::WriteBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size)
 {
     Buffer* found = buffers_.Find(buffer);
-    if (!found || found->upload || !data || offset >= found->size)
+    if (!found || found->fixed || !data || offset >= found->size)
         return;
     size = std::min(size, found->size - offset);
     if (!size)
@@ -2013,6 +2025,21 @@ void VulkanBackend::WriteBuffer(BufferId buffer, uint32_t offset, const void* da
     PrepareBufferCopy(*found, offset, size);
     FlushBarriers();
     CopyBufferPart(found->handle, offset, space.block->object->buffer.Get(), space.offset, size);
+}
+
+void VulkanBackend::FillBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size)
+{
+    const Buffer* const found = buffers_.Find(buffer);
+    if (!found || !data || !size || offset > found->size || size > found->size - offset)
+        return;
+    const UploadSpace space = AllocateStaging(size, 16);
+    if (!space.block)
+        return;
+    std::memcpy(space.block->object->mapped + space.offset, data, size);
+    recorded_ = true;
+    Ahead().Add([dest = found->handle, source = space.block->object->buffer.Get(),
+                 region = VkBufferCopy{space.offset, offset, size}](Recording* recording, const std::byte*)
+                { vkCmdCopyBuffer(recording->Apart(), source, dest, 1, &region); });
 }
 
 BufferSlice VulkanBackend::Upload(UploadKind kind, const void* data, uint32_t size)
@@ -2046,7 +2073,7 @@ BufferId VulkanBackend::AddUploadBuffer(const UploadBlock& block)
         buffer->object = block.object;
     buffer->handle = buffer->object->buffer.Get();
     buffer->size = block.size;
-    buffer->upload = true;
+    buffer->fixed = buffer->upload = true;
     return buffers_.Add(std::move(buffer));
 }
 
@@ -2378,12 +2405,11 @@ VkImageView VulkanBackend::ViewOf(Maker& maker, Texture& texture, const TextureB
 }
 
 // What isn't there counts as no target, which is what the draw has set too.
-PipelineKey VulkanBackend::KeyOf(const PipelineState& state, const FoundTargets& targets)
+PipelineKey VulkanBackend::KeyOf(const PipelineState& state, const FoundTargets& targets) const
 {
     PipelineKey key;
     std::memset(&key, 0, sizeof(key));
     key.vertex = state.vertex;
-    key.geometry = state.geometry;
     key.pixel = state.pixel;
     key.layout = state.layout;
     for (uint32_t i = 0; i < targets.count; ++i)
@@ -2397,10 +2423,11 @@ PipelineKey VulkanBackend::KeyOf(const PipelineState& state, const FoundTargets&
             key.blend[i].writeMask = state.blend[i].writeMask;
     }
     key.depthTarget = targets.depth ? kDepthFormat : 0;
-    key.samples = std::max(1u, state.samples);
+    key.samples = SamplesOf(state.samples, device_.Limits());
     key.topology = TopologyClassOf(state.topology);
     key.fill = state.fill;
     key.alphaToCoverage = state.alphaToCoverage ? 1 : 0;
+    key.instanced = state.instanced ? 1 : 0;
     return key;
 }
 
@@ -2462,8 +2489,7 @@ void VulkanBackend::WarmPixelShader(std::span<const uint8_t> pixel) const
     job.key.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     job.key.fill = D3D11_FILL_SOLID;
     job.code[static_cast<size_t>(Stage::Vertex)] = warmVertex_.code;
-    job.code[static_cast<size_t>(Stage::Pixel)].assign(pixel.begin(), pixel.end());
-    job.outputs = 1;
+    job.code[static_cast<size_t>(Stage::Pixel)] = pixel;
     job.isModel = true;
     MakePipeline(job);
 }
@@ -2471,10 +2497,10 @@ void VulkanBackend::WarmPixelShader(std::span<const uint8_t> pixel) const
 std::optional<VulkanBackend::PipelineJob> VulkanBackend::MakePipelineJob(const PipelineKey& key) const
 {
     PipelineJob job{key};
-    const ShaderId ids[kStageCount] = {key.vertex, key.geometry, key.pixel};
+    const ShaderId ids[kStageCount] = {key.vertex, key.pixel};
     for (uint32_t i = 0; i < kStageCount; ++i)
     {
-        Shader* const shader = ReflectOnce(shaders_.Find(ids[i]));
+        const Shader* const shader = shaders_.Find(ids[i]);
         if (!shader && (ids[i] != ShaderId::None || i == static_cast<uint32_t>(Stage::Vertex)))
             return std::nullopt;
         if (!shader)
@@ -2485,8 +2511,6 @@ std::optional<VulkanBackend::PipelineJob> VulkanBackend::MakePipelineJob(const P
             job.inputs = shader->declares.inputs;
             job.isModel = (shader->declares.bindings[kBufferSet] >> kModelVertices & 1) != 0;
         }
-        else if (shader->stage == Stage::Pixel)
-            job.outputs = shader->declares.outputs;
     }
     const size_t layout = static_cast<size_t>(key.layout);
     if (layout > layouts_.size())
@@ -2498,14 +2522,17 @@ std::optional<VulkanBackend::PipelineJob> VulkanBackend::MakePipelineJob(const P
 
 OwnedPipeline VulkanBackend::MakePipeline(const PipelineJob& job) const
 {
-    constexpr VkShaderStageFlagBits kStages[kStageCount] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_GEOMETRY_BIT,
-                                                            VK_SHADER_STAGE_FRAGMENT_BIT};
+    constexpr VkShaderStageFlagBits kStages[kStageCount] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
     const PipelineKey& key = job.key;
     constexpr VkSpecializationMapEntry kSamples = {kSamplesConstant, 0, sizeof(key.samples)};
     const VkSpecializationInfo constants = {1, &kSamples, sizeof(key.samples), &key.samples};
+    static_assert(kStageCount == 2);
+    const ShaderCodeUse uses[] = {ShaderCodeUse(job.code[0]), ShaderCodeUse(job.code[1])};
+    const std::span<const uint8_t> pixel = job.code[static_cast<size_t>(Stage::Pixel)];
+    const uint32_t outputs = pixel.empty() ? 0 : ReadShaderInterface(pixel).outputs;
     bool usesColor = key.alphaToCoverage != 0;
     for (uint32_t i = 0; i < kMaxTargets; ++i)
-        usesColor |= key.targets[i] && (job.outputs >> i & 1) && key.blend[i].writeMask;
+        usesColor |= key.targets[i] && (outputs >> i & 1) && key.blend[i].writeMask;
 
     std::array<VkShaderModuleCreateInfo, kStageCount> modules;
     std::array<VkPipelineShaderStageCreateInfo, kStageCount> stages;
@@ -2530,6 +2557,7 @@ OwnedPipeline VulkanBackend::MakePipeline(const PipelineJob& job) const
 
     std::vector<VkVertexInputAttributeDescription> attributes;
     std::vector<VkVertexInputBindingDescription> streams;
+    const VkVertexInputRate rate = key.instanced ? VK_VERTEX_INPUT_RATE_INSTANCE : VK_VERTEX_INPUT_RATE_VERTEX;
     for (const ShaderInterface::Input& input : job.inputs)
     {
         const LayoutElement* const element = ElementFor(job.layout, input);
@@ -2538,7 +2566,7 @@ OwnedPipeline VulkanBackend::MakePipeline(const PipelineJob& job) const
         attributes.push_back({input.location, element->stream, FormatOf(element->format), element->offset});
         if (std::none_of(streams.begin(), streams.end(), [&](const VkVertexInputBindingDescription& stream)
                          { return stream.binding == element->stream; }))
-            streams.push_back({element->stream, 0, VK_VERTEX_INPUT_RATE_VERTEX});
+            streams.push_back({element->stream, 0, rate});
     }
     VkPipelineVertexInputStateCreateInfo vertexInput{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     vertexInput.vertexBindingDescriptionCount = static_cast<uint32_t>(streams.size());
@@ -2569,7 +2597,7 @@ OwnedPipeline VulkanBackend::MakePipeline(const PipelineJob& job) const
             continue;
         targetCount = i + 1;
         formats[i] = FormatOf(key.targets[i]);
-        if (job.outputs >> i & 1)
+        if (outputs >> i & 1)
             blends[i] = BlendOf(key.blend[i]);
     }
     VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
@@ -3248,7 +3276,6 @@ bool VulkanBackend::MakeDraw(Maker& maker, const DrawCall& draw)
     if (!pipeline || (draw.together && !canDrawTogether_))
         return true;
     const Shader* const vertex = shaders_.Find(state.vertex);
-    const Shader* const geometry = shaders_.Find(state.geometry);
     const Shader* const pixel = ReflectOnce(shaders_.Find(key.pixel));
 
     if (part)
@@ -3265,7 +3292,7 @@ bool VulkanBackend::MakeDraw(Maker& maker, const DrawCall& draw)
     for (const RawBinding& binding : draw.memory)
     {
         Buffer* buffer = buffers_.Find(binding.slice.buffer);
-        if (buffer && !buffer->upload)
+        if (buffer && !buffer->fixed)
             buffer->memoryDraw = drawSerial_;
     }
 
@@ -3349,7 +3376,7 @@ bool VulkanBackend::MakeDraw(Maker& maker, const DrawCall& draw)
         buffers[binding] = info;
         used |= 1u << binding;
     };
-    const Shader* const shaders[kStageCount] = {vertex, geometry, pixel};
+    const Shader* const shaders[kStageCount] = {vertex, pixel};
     for (uint32_t stage = 0; stage < kStageCount; ++stage)
     {
         for (uint32_t slot = 0; shaders[stage] && slot < kConstantSlots; ++slot)
@@ -3370,7 +3397,7 @@ bool VulkanBackend::MakeDraw(Maker& maker, const DrawCall& draw)
     {
         const uint32_t place = kMemory + binding.slot - kFirstMemorySlot;
         Buffer* buffer = buffers_.Find(binding.slice.buffer);
-        if (binding.slot - kFirstMemorySlot >= kMemoryCount || !(raw >> place & 1) || !buffer || buffer->upload ||
+        if (binding.slot - kFirstMemorySlot >= kMemoryCount || !(raw >> place & 1) || !buffer || buffer->fixed ||
             !binding.slice.size || binding.slice.offset >= buffer->size)
             continue;
         if (buffer->barrierDraw != drawSerial_)
@@ -3461,12 +3488,13 @@ bool VulkanBackend::MakeDraw(Maker& maker, const DrawCall& draw)
     }
 
     if (indexed)
-        commands.Add([count = draw.count, first = draw.first,
+        commands.Add([count = draw.count, instances = draw.instances, first = draw.first,
                       baseVertex = draw.baseVertex](Recording* recording, const std::byte*)
-                     { vkCmdDrawIndexed(recording->Drawing(), count, 1, first, baseVertex, 0); });
+                     { vkCmdDrawIndexed(recording->Drawing(), count, instances, first, baseVertex, 0); });
     else
-        commands.Add([count = draw.count, first = draw.first](Recording* recording, const std::byte*)
-                     { vkCmdDraw(recording->Drawing(), count, 1, first, 0); });
+        commands.Add([count = draw.count, instances = draw.instances, first = draw.first](Recording* recording,
+                                                                                          const std::byte*)
+                     { vkCmdDraw(recording->Drawing(), count, instances, first, 0); });
     return true;
 }
 

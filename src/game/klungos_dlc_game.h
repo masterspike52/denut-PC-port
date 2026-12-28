@@ -6,6 +6,7 @@
 #include "core/asset_id.h"
 #include "core/math.h"
 #include "game/display.h"
+#include "game/klungo_ticks.h"
 #include "game/worlds.h"
 
 struct D3DDevice;
@@ -43,6 +44,7 @@ struct KlungosDLCPad
     int32_t padIndex;                   // 0x00, the controller index
     KlungosDLCPadSample currentSample;  // 0x04, this frame's sample
     KlungosDLCPadSample previousSample; // 0x12, last frame's
+    uint16_t pressedSinceTick;          // port-only, the buttons that went down since the last tick
 };
 
 // The DLC machine's base (vtable 0x821214C0): four controllers, read each frame.
@@ -89,6 +91,7 @@ struct KlungosDLCSprite
     float colour[4];          // 0xDC, the colour (r, g, b, a)
     KlungosDLCSprite* parent; // 0xEC, the parent
     std::vector<KlungosDLCSprite*> children; // 0xF0, the children
+    KlungoPlace before; // port-only
 };
 
 // 0x823C0FC8
@@ -438,6 +441,11 @@ struct KlungosDLC : KlungosDLCBase
     uint32_t creditsDialog;                // 0x400, the dialog the credits queue
     uint32_t unk404;                       // 0x404
     AssetId levelAssets[8];                // 0x408, the levels
+    // Port-only from here: the ticks, and the scrolls before the last one.
+    KlungoTicks ticks;
+    float scrollXBefore = 0.0f;
+    float nearBackgroundScrollBefore = 0.0f;
+    float farBackgroundScrollBefore = 0.0f;
 };
 
 extern KlungosDLC* g_klungosDLC; // the machine being played

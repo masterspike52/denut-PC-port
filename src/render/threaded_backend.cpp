@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <cstring>
@@ -24,13 +25,17 @@ namespace
 {
 constexpr size_t kAlignment = 16;
 constexpr size_t kBatchBytes = 64 << 10; // noted down before the thread gets it, a dozen draws or so
-constexpr size_t kKeptBytes = 1 << 20;   // batches that had to grow beyond this aren't used again
+constexpr size_t kKeptBytes = 4 * kBatchBytes; // batches that had to grow beyond this aren't used again
+constexpr size_t kMostKept = 96;
 constexpr size_t kMostQueued = 64 << 20;
 constexpr uint64_t kMostPresentsAhead = 1;
 constexpr uint32_t kMappedBytes = 4 << 20; // of each buffer that uploads are written into
 constexpr uint32_t kMostMappedUpload = kMappedBytes / 4;
 constexpr size_t kMostPartsTogether = 64;
-constexpr uint32_t kMappedAtStart = 24; // enough for the frames under way, as making more takes a wait
+constexpr uint32_t kMappedAtStart = 8;
+constexpr size_t kFewestSpareMapped = 2; // below it another is made, as running out takes a wait
+constexpr size_t kMostSpareMapped = 5;   // when there were always more in kSpareMappedTime, one goes
+constexpr std::chrono::seconds kSpareMappedTime{2};
 
 // Handles given out are a slot's index plus one below its generation. The highest bit is for those without a slot.
 constexpr uint32_t kIndexBits = 20;
@@ -363,6 +368,7 @@ public:
     TextureId CreateTexture(const TextureDesc& desc) override;
     void DestroyTexture(TextureId texture) override;
     BufferId CreateBuffer(uint32_t size) override;
+    BufferId CreateFixedBuffer(uint32_t size) override;
     void DestroyBuffer(BufferId buffer) override;
     ShaderCode TakesCode() const override { return m_backend->TakesCode(); }
     ShaderId CreateShader(Stage stage, std::span<const uint8_t> bytecode) override;
@@ -383,6 +389,7 @@ public:
     void WriteTexture(TextureId texture, uint32_t slice, uint32_t level, const void* data, uint32_t rowPitch,
                       uint32_t slicePitch) override;
     void WriteBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size) override;
+    void FillBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size) override;
     BufferSlice Upload(UploadKind kind, const void* data, uint32_t size) override;
 
     bool ReadTexture(TextureId texture, uint32_t slice, uint32_t level, void* out, uint32_t rowPitch) override;
@@ -446,6 +453,7 @@ private:
     ReadId AddRead(uint32_t rowBytes, uint32_t rows, Read** read);
     bool NextMapped(MappedSpace& space);
     void AddFull(const MappedBuffer& full);
+    void KeepSpareMapped();
 
     // On any thread.
     Batch TakeBatch();
@@ -479,6 +487,8 @@ private:
     uint32_t m_uploadCount = 0; // since the last submit, of those that aren't mapped
     MappedSpace m_mapped;
     bool m_maps = false;
+    size_t m_fewestSpareMapped = SIZE_MAX; // since then
+    std::chrono::steady_clock::time_point m_spareMappedSince = std::chrono::steady_clock::now();
     uint64_t m_presentsAsked = 0;
     uint32_t m_width = 0;
     uint32_t m_height = 0;
@@ -680,7 +690,7 @@ void ThreadedBackend::Work()
         for (Batch& batch : batches)
         {
             m_queuedBytes -= batch.used;
-            if (batch.size > kKeptBytes)
+            if (batch.size > kKeptBytes || m_free.size() >= kMostKept)
                 continue;
             batch.used = 0;
             batch.isPart = false;
@@ -731,6 +741,15 @@ BufferId ThreadedBackend::CreateBuffer(uint32_t size)
     return id;
 }
 
+BufferId ThreadedBackend::CreateFixedBuffer(uint32_t size)
+{
+    const BufferId id = m_buffers.Add(size);
+    if (id != BufferId::None)
+        Add([id, size](ThreadedBackend& self, std::byte*)
+            { self.m_madeBuffers.Set(id, self.m_backend->CreateFixedBuffer(size)); });
+    return id;
+}
+
 void ThreadedBackend::DestroyBuffer(BufferId buffer)
 {
     if (m_buffers.Remove(buffer))
@@ -745,15 +764,8 @@ ShaderId ThreadedBackend::CreateShader(Stage stage, std::span<const uint8_t> byt
     const ShaderId id = m_shaders.Add(true);
     if (id == ShaderId::None)
         return id;
-    const size_t size = bytecode.size();
-    std::byte* const copy = Add(
-        [id, stage, size](ThreadedBackend& self, std::byte* code)
-        {
-            self.m_madeShaders.Set(id,
-                                   self.m_backend->CreateShader(stage, {reinterpret_cast<const uint8_t*>(code), size}));
-        },
-        size);
-    std::memcpy(copy, bytecode.data(), size);
+    Add([id, stage, bytecode](ThreadedBackend& self, std::byte*)
+        { self.m_madeShaders.Set(id, self.m_backend->CreateShader(stage, bytecode)); });
     return id;
 }
 
@@ -913,6 +925,16 @@ void ThreadedBackend::WriteBuffer(BufferId buffer, uint32_t offset, const void* 
     std::memcpy(copy, data, size);
 }
 
+void ThreadedBackend::FillBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size)
+{
+    if (!data || !size)
+        return;
+    std::byte* const copy = Add([buffer, offset, size](ThreadedBackend& self, std::byte* bytes)
+                                { self.m_backend->FillBuffer(self.m_madeBuffers.Find(buffer), offset, bytes, size); },
+                                size);
+    std::memcpy(copy, data, size);
+}
+
 MappedBuffer ThreadedBackend::MakeMapped()
 {
     const MappedBuffer real = m_backend->CreateMappedBuffer(kMappedBytes);
@@ -962,6 +984,46 @@ bool ThreadedBackend::NextMapped(MappedSpace& space)
     if (!TakeMapped(space))
         space = {MakeMapped()};
     return space.buffer.memory != nullptr;
+}
+
+// Once a picture. The spare ones are taken from the back, so those at the front are the ones nothing needs.
+void ThreadedBackend::KeepSpareMapped()
+{
+    if (!m_maps)
+        return;
+    const auto now = std::chrono::steady_clock::now();
+    size_t count = 0;
+    BufferId unused = BufferId::None;
+    {
+        const std::lock_guard lock(m_mutex);
+        count = m_mappedFree.size();
+        m_fewestSpareMapped = std::min(m_fewestSpareMapped, count);
+        if (now - m_spareMappedSince >= kSpareMappedTime)
+        {
+            m_spareMappedSince = now;
+            if (std::exchange(m_fewestSpareMapped, SIZE_MAX) > kMostSpareMapped)
+            {
+                unused = m_mappedFree.front().buffer;
+                m_mappedFree.erase(m_mappedFree.begin());
+            }
+        }
+    }
+    DestroyBuffer(unused);
+    if (count >= kFewestSpareMapped)
+        return;
+    const BufferId id = m_buffers.Add(kMappedBytes);
+    if (id == BufferId::None)
+        return;
+    Add(
+        [id](ThreadedBackend& self, std::byte*)
+        {
+            const MappedBuffer real = self.m_backend->CreateMappedBuffer(kMappedBytes);
+            if (!real.memory)
+                return;
+            self.m_madeBuffers.Set(id, real.buffer);
+            const std::lock_guard lock(self.m_mutex);
+            self.m_mappedFree.push_back({id, real.memory});
+        });
 }
 
 BufferSlice ThreadedBackend::Upload(UploadKind kind, const void* data, uint32_t size)
@@ -1189,7 +1251,7 @@ void ThreadedBackend::PlayParts(std::span<const Batch> parts)
 bool ThreadedBackend::MakeReal(PipelineState* pipeline) const
 {
     bool isWhole = true;
-    for (ShaderId* const shader : {&pipeline->vertex, &pipeline->geometry, &pipeline->pixel})
+    for (ShaderId* const shader : {&pipeline->vertex, &pipeline->pixel})
     {
         const ShaderId real = m_madeShaders.Find(*shader);
         isWhole &= (real == ShaderId::None) == (*shader == ShaderId::None);
@@ -1287,6 +1349,7 @@ void ThreadedBackend::BeginPicture(int64_t time)
 
 void ThreadedBackend::Present(uint32_t syncInterval, int64_t showAt)
 {
+    KeepSpareMapped();
     Add(
         [syncInterval, showAt](ThreadedBackend& self, std::byte*)
         {

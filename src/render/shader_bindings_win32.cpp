@@ -7,60 +7,16 @@
 #include <wrl/client.h>
 
 #include <algorithm>
-#include <charconv>
 #include <cstring>
-#include <iterator>
 #include <string_view>
+
+#include "render/shader_names.h"
 
 namespace render
 {
 namespace
 {
 using Microsoft::WRL::ComPtr;
-
-constexpr const char* kUsageSemantics[] = {"POSITION", "BLENDWEIGHT", "BLENDINDICES", "NORMAL",     "PSIZE",
-                                           "TEXCOORD", "TANGENT",     "BINORMAL",     "TESSFACTOR", "POSITIONT",
-                                           "COLOR",    "FOG",         "DEPTH",        "SAMPLE"};
-constexpr std::string_view kTessellator = "REGISTER";
-constexpr std::string_view kElement = "element_";
-constexpr std::string_view kMemory = "memory";
-constexpr uint32_t kFirstElementSlot = 96;
-constexpr uint32_t kFetches = 32;
-
-uint32_t Number(std::string_view text)
-{
-    uint32_t value = 0;
-    std::from_chars(text.data(), text.data() + text.size(), value);
-    return value;
-}
-
-bool FindUsage(std::string_view semantic, uint32_t* usage)
-{
-    const auto* const found = std::find(std::begin(kUsageSemantics), std::end(kUsageSemantics), semantic);
-    *usage = static_cast<uint32_t>(found - std::begin(kUsageSemantics));
-    return found != std::end(kUsageSemantics);
-}
-
-SamplerUse SamplerOf(std::string_view name, uint8_t slot)
-{
-    SamplerUse use{slot, slot};
-    for (size_t at = name.find('_'); at != std::string_view::npos; at = name.find('_'))
-    {
-        name.remove_prefix(at + 1);
-        const std::string_view word = name.substr(0, name.find('_'));
-        if (word == "point" || word == "linear")
-            use.mag = use.min = word == "linear";
-        else if (word == "mippoint" || word == "miplinear")
-            use.mip = word == "miplinear";
-        else if (word == "volumelinear")
-            use.volume = 1;
-        else if (word.starts_with("aniso"))
-            use.anisotropy = static_cast<int8_t>(Number(word.substr(5)));
-        else if (word.size() > 1 && word[0] == 't' && word.find_first_not_of("0123456789", 1) == std::string_view::npos)
-            use.constant = static_cast<uint8_t>(Number(word.substr(1)));
-    }
-    return use;
-}
 
 ViewKind ViewOf(const D3D11_SHADER_INPUT_BIND_DESC& texture)
 {
@@ -81,20 +37,6 @@ ViewKind ViewOf(const D3D11_SHADER_INPUT_BIND_DESC& texture)
     }
 }
 
-void AddRawView(std::string_view name, uint32_t slot, ShaderBindings* out)
-{
-    if (!name.starts_with(kElement))
-    {
-        out->streams.push_back({slot, slot - kFirstRawSlot});
-        return;
-    }
-    name.remove_prefix(kElement.size());
-    const size_t letters = std::min(name.find_first_of("0123456789"), name.size());
-    ElementUse use{slot, slot - kFirstElementSlot, 0, Number(name.substr(letters))};
-    if (FindUsage(name.substr(0, letters), &use.usage))
-        out->elements.push_back(use);
-}
-
 void AddResource(const D3D11_SHADER_INPUT_BIND_DESC& resource, ShaderBindings* out)
 {
     const std::string_view name = resource.Name;
@@ -107,13 +49,13 @@ void AddResource(const D3D11_SHADER_INPUT_BIND_DESC& resource, ShaderBindings* o
             out->samplers.push_back(SamplerOf(name, place));
             break;
         case D3D_SIT_TEXTURE:
-            out->textures.push_back({place, static_cast<uint8_t>(slot % kFetches), ViewOf(resource)});
+            out->textures.push_back(TextureOf(place, ViewOf(resource)));
             break;
         case D3D_SIT_BYTEADDRESS:
             AddRawView(name, slot, out);
             break;
         case D3D_SIT_UAV_RWBYTEADDRESS:
-            out->memory.push_back({slot, Number(name.substr(kMemory.size()))});
+            out->memory.push_back(MemoryOf(name, slot));
             break;
         default:
             break;
@@ -158,6 +100,8 @@ uint32_t CountFloatConstants(std::span<const uint8_t> code)
 }
 } // namespace
 
+const ShaderCode kDescribedCode = ShaderCode::Dxbc;
+
 bool ReadShaderBindings(std::span<const uint8_t> code, ShaderBindings* out)
 {
     ComPtr<ID3D11ShaderReflection> reflection;
@@ -175,25 +119,17 @@ bool ReadShaderBindings(std::span<const uint8_t> code, ShaderBindings* out)
     }
 
     const bool vertex = D3D11_SHVER_GET_TYPE(desc.Version) == D3D11_SHVER_VERTEX_SHADER;
-    for (UINT i = 0; i < desc.InputParameters; ++i)
+    for (UINT i = 0; vertex && i < desc.InputParameters; ++i)
     {
         D3D11_SIGNATURE_PARAMETER_DESC parameter;
         if (FAILED(reflection->GetInputParameterDesc(i, &parameter)))
             continue;
         const std::string_view semantic = parameter.SemanticName;
         VertexInput input{std::string(semantic), parameter.SemanticIndex, 0};
-        if (!vertex)
-        {
-            out->pointCoordinates |= semantic == "POINTCOORD";
-        }
-        else if (semantic == kTessellator)
-        {
+        if (semantic == kTessellatorSemantic)
             out->tessellated = true;
-        }
         else if (FindUsage(semantic, &input.usage))
-        {
             out->inputs.push_back(std::move(input));
-        }
     }
     for (UINT i = 0; i < desc.OutputParameters; ++i)
     {
@@ -201,7 +137,6 @@ bool ReadShaderBindings(std::span<const uint8_t> code, ShaderBindings* out)
         if (FAILED(reflection->GetOutputParameterDesc(i, &parameter)))
             continue;
         out->pointSize |= std::string_view(parameter.SemanticName) == "POINTSIZE";
-        out->cullDistance |= parameter.SystemValueType == D3D_NAME_CULL_DISTANCE;
         if (!vertex && parameter.SystemValueType == D3D_NAME_TARGET)
             out->targets |= 1u << parameter.SemanticIndex;
     }

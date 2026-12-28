@@ -260,7 +260,7 @@ uint32_t AsyncCore_MountDevice(AsyncCore* core, IoDevice* device, const char* na
     }
 
     if (name)
-        strcpy_s(slot.name, sizeof(slot.name), name);
+        String_CopyTruncated(slot.name, sizeof(slot.name), name);
     slot.device = device;
     return 0;
 }

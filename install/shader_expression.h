@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <iterator>
 #include <map>
 #include <span>
@@ -100,7 +101,7 @@ private:
     // What it is where a test is known to be true (side 1) or false (side 2).
     ExpressionId Under(ExpressionId id, ExpressionId test, size_t side, int depth = 3);
 
-    std::vector<Expression> m_all;
+    std::deque<Expression> m_all; // which never moves those that it has when more are added, as they're referred to
     std::map<std::string, ExpressionId> m_known;
     std::map<ExpressionId, uint32_t> m_names;
 };

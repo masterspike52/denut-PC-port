@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=denut
+Comment=A port of Banjo-Kazooie: Nuts & Bolts
+Exec=denut
+Icon=denut
+Terminal=false
+Categories=Game;
+PrefersNonDefaultGPU=true
+Actions=install;
+
+[Desktop Action install]
+Name=Install or repack
+Exec=denut --install

@@ -6,7 +6,7 @@ NOTICE
 
 * there is nothing wrong with the RexGlue-SDK, i'm choosing to do the decomp out of choice and nothing more.
  
-* this is fully buildable on windows and playable. however it is not fully tested
+* this is fully buildable on windows and playable. however it is not fully tested. linux builds too, but is less tested than windows. the mac version has never been run on a real mac
 
 How to build
 -----------------------------------------
@@ -41,12 +41,13 @@ out\build\denut_install.exe
 this opens the installer's window. choose the disc image, the title update and the dlc if you have it, then INSTALL. it extracts them into the `assets`, `update` and `dlc` folders and unpacks the game's assets into `content`, which is what the game loads. you can stop it at any time, and INSTALL carries on from where it was.
 
 when that's done it asks whether to pack the assets again:
-* **PACK THEM** puts what the game loads into one file, `content\assets.pack` (about 1.1 GB), which the game reads into memory in the background while it runs. worlds load a lot faster that way, so it's recommended if the game is on a hard drive
+* **PACK THEM, LOAD WHEN NEEDED** puts what the game loads into `content\packs`, a pack for each world (about 1.1 GB in all, none over 500 MB). a pack is only loaded into memory once the game needs it. worlds load a lot faster than from the separate files, most of all if the game is on a hard drive
+* **PACK THEM, KEEP ALL IN MEMORY** makes the same packs, but the game loads all of them into memory as it starts. worlds load the fastest that way, for pcs with 8 GB of memory or more
 * **LEAVE THEM UNPACKED** makes the game load the separate files. it takes less room, but loading takes longer
 
-to change your mind later, run the installer and INSTALL again. it only checks what's already there, then asks again.
+to pack later, or to change your mind, run the installer and choose REPACK. it packs what's already installed, without installing again, and can also remove the packs. it only works once INSTALL has finished.
 
-if you packed the assets and change a file in `content` yourself, the game only sees it after you pack its type again. the type is the name of the folder the file is in. for textures that's:
+if you packed the assets and change a file in `content` yourself, the game only sees it after a REPACK. it's quicker to pack only the file's type again, which is the name of the folder it's in. for textures that's:
 
 ```
 out\build\denut_install.exe --only-pack --redo texture
@@ -68,7 +69,7 @@ run `denut.exe`, which ends up in the `denut-PC-port` folder. it needs the `cont
 
 it needs a graphics card that supports D3D12 or Vulkan 1.4. BACKEND at the end of the graphics options picks which one it uses, from the next start on. if the one you picked doesn't work on your pc, the game uses the other one.
 
-RESOLUTION (720p, 1080p, 1440p or 4K) and WIDESCREEN (16:9, or 21:9 for ultrawide monitors) are in the graphics options (under display settings), and change right away. F11 makes the game full screen, where the picture takes the shape of your monitor.
+RESOLUTION (720p, 1080p, 1440p or 4K) and WIDESCREEN (16:9, or 21:9 for ultrawide monitors) are in the graphics options (under display settings), and change right away. the game starts in full screen, where the picture takes the shape of your monitor. FULL SCREEN in the same options turns that off, and so do F11 and Alt+Enter. the game remembers what you picked.
 
 the same page has these, and they change right away too:
 * FIELD OF VIEW: up to 150% of the game's own
@@ -85,8 +86,83 @@ the same page has these, and they change right away too:
 
 if the game gets slow, turn SCREEN-SPACE REFLECTIONS, AMBIENT OCCLUSION, SHADOW SOFTNESS and MSAA down first.
 
+**Recording or streaming with OBS**
+
+use a Game Capture source. Window Capture only works with its method set to "Windows 10 (1903 and up)", as the older BitBlt method can't see the game's picture. if the recording stutters, run OBS as administrator, so that it still gets its turn when the game keeps the graphics card busy.
+
+**Linux**
+
+on linux the game and its installer are one file, `denut-x86_64.AppImage`. put it in a folder of its own that you can write to, make it executable (`chmod +x denut-x86_64.AppImage`) and start it. the first time it opens the installer, with the same choices as in step 2. start it again after that and the game runs. `content` and `user` (your saves and settings) end up next to the file.
+
+to get back into the installer, for example to repack, start it with `--install` from a terminal. with more options behind that, it does everything without a window: `./denut-x86_64.AppImage --install --help` lists them.
+
+it needs a 64-bit intel or amd processor, a graphics driver with Vulkan 1.4 (it always uses Vulkan there) and a system as new as ubuntu 24.04, fedora 39 or debian 13.
+
+to build it yourself on ubuntu or debian:
+
+```
+sudo apt install build-essential clang cmake ninja-build make squashfs-tools libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libdbus-1-dev libibus-1.0-dev libudev-dev libdrm-dev libgbm-dev
+```
+
+* get the <a href="https://vulkan.lunarg.com/sdk/home#linux">Vulkan SDK</a> for linux, unpack it and load its `setup-env.sh` with `source` in the terminal you build in
+* the first build also downloads SDL and FFmpeg
+
+```
+cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build out/linux --target denut_install
+out/linux/denut_install
+cmake --build out/linux --target denut_appimage
+```
+
+as in step 3, install the game first so that the shaders for its models get built too.
+
+**Mac**
+
+untested. there's a Metal backend for it, but nobody has built or run the game on a real mac yet, so expect problems and please report them.
+
+the game needs macOS 13.3 or newer. it's built for intel macs, and ones with apple's own processors (M1 and later) run it through Rosetta.
+
+to build it you need:
+* Xcode 16.3 or newer, the whole app and not only its command line tools. open it once so that it finishes installing
+* `cmake` and `ninja`, for example from <a href="https://brew.sh">Homebrew</a>: `brew install cmake ninja`
+* the <a href="https://vulkan.lunarg.com/sdk/home#mac">Vulkan SDK</a> for mac (the standard install is enough). the game doesn't use Vulkan there, but its shaders are translated with it
+* the game's own files, as in "What you need" at the top
+
+**1.** do these once, in the Terminal app. the first has macOS use the whole Xcode. the second is only for Xcode 26 and newer, where the Metal compiler is a separate download. the third is only for macs with apple's own processors, as the build already needs Rosetta.
+
+```
+sudo xcode-select -s /Applications/Xcode.app
+xcodebuild -downloadComponent MetalToolchain
+softwareupdate --install-rosetta
+```
+
+**2.** get the code, and load the Vulkan SDK. put the version you installed in place of `<version>`, and load it again whenever you open a new terminal to build in.
+
+```
+git clone https://github.com/masterspike52/denut-PC-port.git
+cd denut-PC-port
+source ~/VulkanSDK/<version>/setup-env.sh
+```
+
+**3.** build the installer and run it. it's the same as in step 2 for windows. if you already installed the game on another pc, you can copy the `content` folder from there into `denut-PC-port` instead, and only run the first line.
+
+```
+cmake -S . -B out/mac -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build out/mac --target denut_install
+out/mac/denut_install
+```
+
+**4.** build the game and start it. do this after step 3, so that the shaders for its models get built too. they take a long time the first time.
+
+```
+cmake --build out/mac --target denut
+./denut
+```
+
+if the build stops, send the first error it shows and what's around it. if the game crashes, send the report that macOS shows, which is also in the Console app under Crash Reports. say which mac, macOS version and Xcode version you have too.
+
 **If something goes wrong**
-* *"The content folder next to denut.exe is missing"*: run `denut_install.exe` from step 2
+* *"The content folder next to denut is missing"*: run the installer from step 2
 * *cmake can't find `DENUT_FXC`*: the Windows SDK is missing, or you're not in the "x64 Native Tools Command Prompt"
 * *"The Vulkan SDK is missing"*: install it, then open a new prompt so that it's found
 * *"denut builds as x64 only"*: you opened the x86 prompt, use the x64 one. delete `out\build` before trying again
@@ -99,7 +175,7 @@ Whats the difference between denut and renut?
 -----------------------------------------------------
 renut is a recompilation of banjo-kazooie: nuts and bolts created with rexglue in which most of the code is recompiled code which is unreadable by humans and heavy. its also limited to what recomps are limited to such as memory limits and such. 
 
-denut pc port is a pc port built on the decompilation of the game, the code is fully readable and compiles into an exe that runs (not fully tested and only works on windows at this time.)
+denut pc port is a pc port built on the decompilation of the game, the code is fully readable and compiles into an exe that runs (not fully tested, and only for windows and linux at this time.)
 
 Which one is better?
 ------------------------------------
@@ -109,7 +185,7 @@ the decomp pc port will be better in the end because the code will be much faste
 What's the plan?
 -------------------------------------------
 1. make sure denut works fully at high framerates using D3D12 and Vulkan
-2. add more backends like Metal and OpenGL
+2. get the Metal backend tested on real macs, and maybe add more like OpenGL
 3. catch it up with renut in which things like online, modding, graphical quality, and other things work.
 
 What can the decomp do the recomp cant?

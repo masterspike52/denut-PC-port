@@ -16,38 +16,39 @@ float4 White() : SV_Target0
     return Tested(1.0);
 }
 
-float4 PosVelAccel(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 PosVelAccel(PixelInput input) : SV_Target0
 {
-    return Tested(ImageAt(place) * float4(LightOn(input.texcoord0.x), input.texcoord0.w));
+    return Tested(ImageAt(PointPlace(input)) * float4(LightOn(input.texcoord0.x), input.texcoord0.w));
 }
 
-float4 Theta(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 Theta(PixelInput input) : SV_Target0
 {
-    return Tested(ImageAt(Turned(place, input.texcoord0.xyz)) *
+    return Tested(ImageAt(Turned(PointPlace(input), input.texcoord0.xyz)) *
                   float4(LightOn(input.texcoord1.x), input.texcoord0.w));
 }
 
-float4 ThetaColoured(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 ThetaColoured(PixelInput input) : SV_Target0
 {
     const float4 lit = input.texcoord0.w * c[196] + c[195];
-    return Tested(ImageAt(Turned(place, input.texcoord0.xyz)) * lit * input.colour0);
+    return Tested(ImageAt(Turned(PointPlace(input), input.texcoord0.xyz)) * lit * input.colour0);
 }
 
-float4 PosVelAccelSoftEdged(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 PosVelAccelSoftEdged(PixelInput input) : SV_Target0
 {
-    const float4 colour = ImageAt(place) * float4(LightOn(input.texcoord0.z), input.texcoord0.y);
+    const float4 colour = ImageAt(PointPlace(input)) * float4(LightOn(input.texcoord0.z), input.texcoord0.y);
     return Tested(colour * float4(1.0, 1.0, 1.0, SoftEdge(input.position, input.texcoord0.x)));
 }
 
-float4 ThetaSoftEdged(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 ThetaSoftEdged(PixelInput input) : SV_Target0
 {
     const float3 turn = float3(-input.texcoord0.y, input.texcoord0.yz);
-    const float4 colour = ImageAt(Turned(place, turn)) * float4(LightOn(input.texcoord1.x), input.texcoord0.w);
+    const float4 colour =
+        ImageAt(Turned(PointPlace(input), turn)) * float4(LightOn(input.texcoord1.x), input.texcoord0.w);
     return Tested(colour * float4(1.0, 1.0, 1.0, SoftEdge(input.position, input.texcoord0.x)));
 }
 
-float4 ThetaColouredSoftEdged(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 ThetaColouredSoftEdged(PixelInput input) : SV_Target0
 {
-    const float4 colour = ImageAt(Turned(place, input.texcoord0.xyz)) * input.colour0;
+    const float4 colour = ImageAt(Turned(PointPlace(input), input.texcoord0.xyz)) * input.colour0;
     return Tested(colour * float4(LightOn(input.texcoord1.x), SoftEdge(input.position, input.texcoord0.w)));
 }

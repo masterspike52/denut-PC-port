@@ -50,7 +50,7 @@ public:
         {
             if (slot.first)
                 insert_or_assign(slot.first, std::move(slot.second));
-            slot = {};
+            slot = value_type{};
         }
         other.m_count = 0;
     }
@@ -64,7 +64,7 @@ public:
         {
             if (!slot.first || !condition(slot))
                 continue;
-            slot = {};
+            slot = value_type{};
             --m_count;
         }
         if (m_count != before) // what's behind an empty slot now wouldn't be found

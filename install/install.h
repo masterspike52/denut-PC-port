@@ -22,7 +22,9 @@ struct Options
     std::vector<std::string> redo; // asset types to convert again
     unsigned jobs = 1;
     bool onlyPack = false; // extracts and converts nothing
-    bool pack = true;      // false leaves no pack, so the game loads the converted files themselves
+    bool pack = true;      // false leaves no packs, so the game loads the converted files themselves
+    bool packsAnew = false; // also what the packs have already, for files that were changed by hand
+    bool keepsAll = false; // the game then reads all packs into memory, not only those it needs
 };
 
 unsigned DefaultJobs();
@@ -32,6 +34,9 @@ unsigned DefaultJobs();
 bool Extract(const Options& options, Monitor& monitor, std::string* why); // into the game, update and dlc folders
 bool Convert(const Options& options, Monitor& monitor, std::string* why); // what's new or has changed
 bool Pack(const Options& options, Monitor& monitor, std::string* why);
+
+bool IsConverted(const std::filesystem::path& content); // all of it once, so that it can be packed
+bool HasPacks(const std::filesystem::path& content);
 
 // All of it. The process's exit code.
 int Install(const Options& options);

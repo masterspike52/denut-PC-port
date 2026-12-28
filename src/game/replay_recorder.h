@@ -89,12 +89,12 @@ struct ReplaySave
     uint8_t isOnline;           // 0x1C, g_isOnline when the save was asked for
     uint64_t ownerXuid;         // 0x20, from the first player's profile
     uint8_t unk28;
-    AssetId assetId;         // 0x2C, the asset the save writes
-    char assetName[0x200];   // 0x30, its name
-    wchar_t storageTag[256]; // 0x230, the storage tag
-    wchar_t title[64];       // 0x430, the title
-    int32_t state;           // 0x4B0, 1 asked, 2 writing, 3 written
-    uint8_t succeeded;       // 0x4B4, set when the write succeeded
+    AssetId assetId;          // 0x2C, the asset the save writes
+    char assetName[0x200];    // 0x30, its name
+    char16_t storageTag[256]; // 0x230, the storage tag
+    char16_t title[64];       // 0x430, the title
+    int32_t state;            // 0x4B0, 1 asked, 2 writing, 3 written
+    uint8_t succeeded;        // 0x4B4, set when the write succeeded
     void (*callback)(bool succeeded, void* arg); // 0x4B8, told when it's done
     void* callbackArg;     // 0x4BC, its arg
     D3DXBuffer* thumbnail; // 0x4C0, the thumbnail
@@ -116,7 +116,7 @@ struct ReplaySaveHeader
     uint8_t isOnline; // 0x20
     uint8_t unk21[7];
     uint64_t ownerXuid;    // 0x28
-    wchar_t title[64];     // 0x30
+    char16_t title[64];    // 0x30
     char signature[64];    // 0xB0, "Head.Of.Server"
     uint32_t needsDlc[16]; // 0xF0, the first set when the level is dlc_singleplayertesttrack
 };
@@ -142,7 +142,7 @@ void WorldHook4_util_82528500(LevelScript* script); // 0x82528500, likewise
 void Replay_GetSavingTexts(char16_t* saving, char16_t* done, char16_t* failed, char16_t* notAllowed,
                            int32_t capacity); // 0x82528608
 uint32_t Replay_CalcRecordingSize();          // 0x82528780, the bytes a save of the recording needs
-bool Replay_SaveRecording(const AssetId* id, const char* name, const wchar_t* tag, const wchar_t* title, uint8_t isGameReplay,
+bool Replay_SaveRecording(const AssetId* id, const char* name, const char16_t* tag, const char16_t* title, uint8_t isGameReplay,
                           uint32_t rating, const uint32_t* gameAsset, float result,
                           void (*callback)(bool succeeded, void* arg), void* arg); // 0x82528858
 void UsesStr_Input_Replay_Name_helper(LevelScript* script); // 0x82528AC0
@@ -237,7 +237,7 @@ void DataRef_helper_8252DF40(LevelScript* script, Entity* entity); // 0x8252DF40
 Matrix44* avatar_util_82349A98(Matrix44* out, const Entity_758* entry); // 0x82349A98, boneFrame without offsetMatrix
 // The name copy stops at 256 bytes; a null gameAsset means 0.
 bool UsesStr_Replay_helper_8252B440(ReplaySave* save, LevelScript* script, const AssetId* id, const char* name,
-                                    const wchar_t* tag, const wchar_t* title, uint8_t isGameReplay, uint32_t rating,
+                                    const char16_t* tag, const char16_t* title, uint8_t isGameReplay, uint32_t rating,
                                     const uint32_t* gameAsset, float result, void (*callback)(bool succeeded, void* arg),
                                     void* arg); // 0x8252B440
 

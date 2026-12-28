@@ -11,6 +11,7 @@
 namespace render
 {
 constexpr int8_t kFetchDecides = -1;
+constexpr const char kTessellatorSemantic[] = "REGISTER";
 
 // SamplerState <name>_<what it overrides> : register(s<fetch constant % 16>). The overrides are point, linear, mippoint,
 // miplinear, volumelinear and aniso<samples>, and t<n> for a sampler that isn't in its own constant's register.
@@ -73,12 +74,11 @@ struct ShaderBindings
     std::vector<StreamUse> streams;
     std::vector<ElementUse> elements;
     std::vector<MemoryUse> memory;
-    bool pointSize = false;
-    bool cullDistance = false;
+    bool pointSize = false; // the vertex shader makes a square of each point, see vertex.hlsli
     bool tessellated = false;
-    bool pointCoordinates = false;
     uint32_t targets = 0; // a bit for each colour a pixel shader writes
 };
 
+extern const ShaderCode kDescribedCode; // the kind that ReadShaderBindings takes on this system
 bool ReadShaderBindings(std::span<const uint8_t> code, ShaderBindings* out);
 } // namespace render

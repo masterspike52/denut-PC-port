@@ -37,6 +37,7 @@ constexpr uint32_t kBundleVersion = 1; // of the bundles' own json
 constexpr size_t kMaxPackageName = 40;   // the game keeps 41 characters and a null
 constexpr uint32_t kAchievementCount = 60;
 constexpr unsigned kMaxDefaultJobs = 4;
+constexpr std::string_view kUnfinishedFile = "unfinished"; // in the content folder until its first conversion is done
 constexpr uint64_t kContentBytes = uint64_t{6} << 30; // what the converted files and the pack take, with some to spare
 
 struct InputFile
@@ -232,7 +233,8 @@ public:
         std::stable_sort(files.begin(), files.end(),
                          [](const InputFile& a, const InputFile& b) { return a.size > b.size; });
 
-        index.Load(options.out / assets::kIndexFile);
+        if (!index.Load(options.out / assets::kIndexFile))
+            WriteWhole(options.out / kUnfinishedFile, "", 0);
         for (const assets::ContentRow& row : index.Rows())
         {
             if (assets::AssetStem(row) != HexId(row.id))
@@ -264,7 +266,11 @@ public:
         std::printf("%u assets converted, %u failed\n", converted.load(), failed.load());
         for (const auto& [type, count] : unconverted)
             std::printf("%u %s assets left out: nothing converts them yet\n", count, type.c_str());
-        return wrote && !monitor.IsStopping();
+        const bool isDone = wrote && !monitor.IsStopping();
+        std::error_code error;
+        if (isDone && options.only.empty())
+            fs::remove(options.out / kUnfinishedFile, error);
+        return isDone;
     }
 
 private:
@@ -635,13 +641,19 @@ bool Convert(const Options& options, Monitor& monitor, std::string* why)
 
 bool Pack(const Options& options, Monitor& monitor, std::string* why)
 {
-    if (options.pack)
-        return WritePack(options.out, options.redo, options.jobs, monitor, why);
+    return options.pack ? WritePacks(options, monitor, why) : RemovePacks(options.out, why);
+}
+
+bool IsConverted(const fs::path& content)
+{
     std::error_code error;
-    fs::remove(options.out / assets::kPackFile, error);
-    if (error)
-        *why = "can't remove the old pack while denut is running";
-    return !error;
+    return fs::exists(content / assets::kIndexFile, error) && !fs::exists(content / kUnfinishedFile, error);
+}
+
+bool HasPacks(const fs::path& content)
+{
+    std::error_code error;
+    return fs::exists(content / assets::kPackFolder / assets::kPackIndex, error);
 }
 
 int Install(const Options& options)
@@ -650,8 +662,10 @@ int Install(const Options& options)
     std::string why;
     try
     {
+        if (options.onlyPack && !IsConverted(options.out))
+            why = "nothing is installed that could be packed";
         const bool isReady =
-            options.onlyPack || (Extract(options, monitor, &why) && Convert(options, monitor, &why));
+            options.onlyPack ? why.empty() : (Extract(options, monitor, &why) && Convert(options, monitor, &why));
         if (isReady && Pack(options, monitor, &why))
             return monitor.Problems() ? 1 : 0;
     }

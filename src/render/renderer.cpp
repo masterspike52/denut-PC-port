@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "assets/asset_data.h"
 #include "platform/low_heap.h"
 #include "platform/platform.h"
 #include "platform/window.h"
@@ -30,6 +31,7 @@
 #include "render/quality.h"
 #include "render/render_states.h"
 #include "render/scene_effects.h"
+#include "render/shader_code.h"
 #include "render/shader_library.h"
 #include "render/shader_resources.h"
 #include "render/sharing.h"
@@ -58,8 +60,6 @@ namespace
 constexpr const char* kTitle = "Banjo-Kazooie: Nuts & Bolts";
 constexpr uint32_t kBaseRate = 60; // the frame rate a swap interval of 1 stands for
 constexpr uint32_t kMostSyncIntervals = 4;
-constexpr uint32_t kHeldInterval = 2; // 30 frames a second
-constexpr int32_t kHeldFrames = 2;    // so that a swap that comes before the next asking is held too
 constexpr int64_t kAgesPerSecond = 30;
 constexpr int64_t kCountsPerSecond = 2; // how often the shown frame rate changes
 constexpr uint32_t kAlphaGreater = 4;
@@ -76,10 +76,11 @@ constexpr uint32_t kFloat = 41;       // DXGI_FORMAT_R32_FLOAT
 constexpr uint32_t kThreeFloats = 6;  // DXGI_FORMAT_R32G32B32_FLOAT
 constexpr uint32_t kWholeSize = UINT32_MAX;
 constexpr uint32_t kBoneStream = 10; // of the models' vertex shaders, after the vertices and the shapes
+constexpr uint32_t kNearShadows = 13; // the slot of the first shadow map in the models' pixel shaders
 constexpr uint32_t kModelRegisters = 123; // the models' vertex shaders read some up to the world matrix's last row
-constexpr uint32_t kTopologies[] = {0, 1, 2, 3, 4, 4, 5, 0, 4, 0, 0, 0, 0, 4, 4, 0, 0, 4, 4}; // by D3DPRIMITIVETYPE
+// By D3DPRIMITIVETYPE. A rectangle is a strip, as D3DDevice_DrawVerticesUP adds its fourth corner.
+constexpr uint32_t kTopologies[] = {0, 1, 2, 3, 4, 4, 5, 0, 5, 0, 0, 0, 0, 4, 4, 0, 0, 4, 4};
 
-std::atomic<int32_t> g_heldFrames{0};
 std::atomic<bool> g_showsPicturesBetween{false};
 std::atomic<uint32_t> g_picturesAhead{0};
 
@@ -220,17 +221,13 @@ uint32_t RegistersOf(const ModelVertexData& model)
     return std::min(end, kFloatRegisters);
 }
 
-// What a primitive needs between its vertex and pixel shaders, or nothing.
-std::string_view GeometryShaderOf(const DrawState& state, uint32_t primitive)
+// Points whose vertex shader makes a square of each: an instance of four corners that all get the one vertex.
+void MakeSquares(DrawCall* draw)
 {
-    const Program& vertex = *state.vertex.program;
-    if (primitive == kRectangleList)
-        return vertex.cullDistance ? "geometry.CulledRectangles" : "geometry.Rectangles";
-    if (primitive != kPointList)
-        return {};
-    if (vertex.pointSize)
-        return "geometry.SizedPoints";
-    return state.pixel.program && state.pixel.program->pointCoordinates ? "geometry.Points" : std::string_view{};
+    draw->instances = draw->count;
+    draw->count = 4;
+    draw->pipeline.instanced = 1;
+    draw->pipeline.topology = static_cast<uint8_t>(kTopologies[kTriangleStrip]);
 }
 
 // Whether a draw over its whole viewport gives each pixel of a depth, which is as large as the texture, its value.
@@ -405,7 +402,7 @@ public:
         const Program& general = *FindProgram("model");
         for (const bool isTested : {false, true})
             m_backend->HurryPixelShader(general.Code(m_backend->TakesCode(), isTested), true);
-        UnpackMaterials(m_backend->TakesCode());
+        OpenMaterials(m_backend->TakesCode());
         uint32_t firstCount = 0;
         const std::vector<std::span<const uint8_t>> pixels = AllPixelShaders(m_backend->TakesCode(), &firstCount);
         m_backend->WarmPixelShaders(m_caches.shaders.Get("model_vertex"), pixels, firstCount);
@@ -580,7 +577,10 @@ bool DrawMaker::SetIndices(const DrawState& state, const DrawParameters& paramet
 
     draw->baseVertex = parameters.baseVertex;
     *range = {0, kWholeSize};
-    if (ReadsChangingVertices(state))
+    const bool readsVertices = ReadsChangingVertices(state);
+    if (buffer.revision && (readsVertices || GeometryCache::NeedsTriangles(parameters.primitive)))
+        assets::AssetData_Keep(source);
+    if (readsVertices)
     {
         uint32_t least = UINT32_MAX;
         uint32_t most = 0;
@@ -782,7 +782,7 @@ void DrawMaker::AddModels(const DrawCommand& command, PixelDrawConstants* pixelC
         ShineMaterial own;
         if (model.isShiny || (kept.materialFrom && WorkOutShine(*kept.materialFrom, *kept.material, &own)))
         {
-            draw.pixelConstants = UploadRepeated(m_shineMaterial, model.isShiny ? &model.shine : &own, sizeof(own));
+            draw.pixelConstants = UploadRepeated(m_shineMaterial, model.isShiny ? model.shine.get() : &own, sizeof(own));
             m_shinyModels.push_back(draw);
         }
     }
@@ -1029,9 +1029,8 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
         if (pixel->general)
             draw.generalPixel = m_shaders.Get(*pixel->general, alphaFunc != kAlphaAlways);
     }
-    const std::string_view geometry = writes ? GeometryShaderOf(state, parameters.primitive) : std::string_view{};
-    if (!geometry.empty())
-        pipeline.geometry = m_shaders.Get(geometry);
+    if (parameters.primitive == kPointList && vertex->pointSize)
+        MakeSquares(&draw);
     if (pipeline.vertex == ShaderId::None || (pixel && writes && pipeline.pixel == ShaderId::None))
         return;
     pipeline.layout = m_shaders.Layout(m_layout, pipeline.vertex);
@@ -1047,7 +1046,12 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
         std::memcpy(vertexConstants.motion, state.motion, sizeof(vertexConstants.motion));
     pixelConstants.alphaReference = alphaReference;
     pixelConstants.alphaTest = alphaFunc;
-    pixelConstants.shadowSoftness = static_cast<uint32_t>(g_shadowSoftness.load(std::memory_order_relaxed));
+    // Only with a shadow map, as without one the softer edges' shader would divide by its size of zero.
+    const auto isShadows = [](const TextureBinding& binding)
+    { return binding.stage == Stage::Pixel && binding.slot == kNearShadows && binding.texture != TextureId::None; };
+    const ShadowSoftness softness = g_shadowSoftness.load(std::memory_order_relaxed);
+    if (softness != ShadowSoftness::Game && std::ranges::any_of(m_textureBindings, isShadows))
+        pixelConstants.shadowSoftness = static_cast<uint32_t>(softness);
     pixelConstants.smoothsCutOuts = pipeline.samples > 1 && !pipeline.blend[0].enable &&
                                     (alphaFunc & kAlphaBounds) == kAlphaGreater &&
                                     g_smoothsCutOuts.load(std::memory_order_relaxed);
@@ -1056,8 +1060,6 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     vertexSlices[1] = UploadRepeated(m_vertexDraw, &vertexConstants, sizeof(vertexConstants));
     if (const ModelVertexData* const model = ModelOf(state))
         vertexSlices[kMaterialBuffer] = UploadRepeated(m_model, model, sizeof(*model));
-    if (pipeline.geometry != ShaderId::None)
-        draw.constants[static_cast<uint32_t>(Stage::Geometry)][1] = vertexSlices[1];
     if (pipeline.pixel != ShaderId::None)
     {
         BufferSlice (&pixelSlices)[kConstantSlots] = draw.constants[static_cast<uint32_t>(Stage::Pixel)];
@@ -1233,6 +1235,8 @@ void Renderer::EndFrame()
     m_caches.effects.EndFrame(ages);
     m_caches.geometry.EndFrame(ages);
     m_caches.models.EndFrame(ages);
+    if (ages)
+        DropUnusedShaderCode();
 }
 
 const FrameTimes& Renderer::CountFrame()
@@ -1330,27 +1334,37 @@ void Renderer::Forget()
 std::atomic<uint32_t> g_windowWidth{1280};
 std::atomic<uint32_t> g_windowHeight{720};
 
-std::atomic<BackendKind> g_backend{BackendKind::D3D12}; // the wanted one until there is one
-std::atomic<uint32_t> g_failedBackends{0};              // a bit for each
+// The wanted one until there is one.
+std::atomic<BackendKind> g_backend{kBackendKinds[0]};
+std::atomic<uint32_t> g_failedBackends{0}; // a bit for each
 
 std::unique_ptr<Backend> CreateBackend(BackendKind kind, void* window, uint32_t width, uint32_t height, std::string* why)
 {
-    if (kind == BackendKind::Vulkan)
-        return CreateVulkanBackend(window, width, height, why);
+    switch (kind)
+    {
 #ifdef _WIN32
-    return CreateD3D12Backend(window, width, height, why);
-#else
-    *why = "Direct3D 12: only Windows has it";
-    return nullptr;
+    case BackendKind::D3D12:
+        return CreateD3D12Backend(window, width, height, why);
 #endif
+#ifndef __APPLE__
+    case BackendKind::Vulkan:
+        return CreateVulkanBackend(window, width, height, why);
+#endif
+#ifdef DENUT_METAL
+    case BackendKind::Metal:
+        return CreateMetalBackend(window, width, height, why);
+#endif
+    default:
+        return nullptr;
+    }
 }
 
 std::unique_ptr<Backend> MakeBackend(void* window, uint32_t width, uint32_t height)
 {
-    const BackendKind wanted = g_backend;
-    const BackendKind other = wanted == BackendKind::Vulkan ? BackendKind::D3D12 : BackendKind::Vulkan;
+    std::vector<BackendKind> kinds(std::begin(kBackendKinds), std::end(kBackendKinds));
+    std::ranges::stable_partition(kinds, [](BackendKind kind) { return kind == g_backend; }); // the wanted one first
     std::string reasons;
-    for (const BackendKind kind : {wanted, other})
+    for (const BackendKind kind : kinds)
     {
         std::string why;
         std::unique_ptr<Backend> backend = CreateBackend(kind, window, width, height, &why);
@@ -1362,7 +1376,7 @@ std::unique_ptr<Backend> MakeBackend(void* window, uint32_t width, uint32_t heig
         g_failedBackends |= 1u << static_cast<uint32_t>(kind);
         reasons += "\n\n" + why;
     }
-    platform::FailWithMessage(("Neither Direct3D 12 nor Vulkan could be started." + reasons).c_str());
+    platform::FailWithMessage(("The game can't draw on this computer." + reasons).c_str());
 }
 
 // Only used on the draw thread once it's there, and never destroyed: that thread and the window's can outlast main.
@@ -1406,11 +1420,6 @@ void Show(Renderer& renderer, const D3DTexture& frontBuffer, uint32_t interval)
     static int64_t next = 0;
     if (renderer.SkipHidden())
         return;
-    if (g_heldFrames > 0)
-    {
-        --g_heldFrames;
-        interval = std::max(interval, kHeldInterval);
-    }
     uint32_t syncInterval = 0;
     if (interval)
     {
@@ -1448,7 +1457,7 @@ void SetWantedWindowSize(uint32_t width, uint32_t height)
 
 void SetWantedBackend(BackendKind kind)
 {
-    if (!g_renderer)
+    if (!g_renderer && std::ranges::find(kBackendKinds, kind) != std::end(kBackendKinds))
         g_backend = kind;
 }
 
@@ -1465,7 +1474,8 @@ bool HasBackendFailed(BackendKind kind)
 void ReadAhead()
 {
     // Vulkan's materials come last in the exe, so that Direct3D's start can do without them.
-    ReadProgramAhead(g_backend == BackendKind::Vulkan ? kMaterialVulkanShadersResource : kMaterialShadersResource);
+    static_assert(static_cast<int>(BackendKind::Metal) == static_cast<int>(ShaderCode::Metal));
+    ReadProgramAhead(MaterialsResource(static_cast<ShaderCode>(g_backend.load())));
 }
 
 void Start()
@@ -1585,11 +1595,6 @@ void BeginPicture(int64_t time)
 bool ShowsPicturesBetween()
 {
     return g_showsPicturesBetween.load(std::memory_order_relaxed);
-}
-
-void HoldFrameRate()
-{
-    g_heldFrames = kHeldFrames;
 }
 
 void Swap(const D3DTexture& frontBuffer, uint32_t interval)

@@ -8,8 +8,8 @@
 #include <span>
 #include <string>
 
-// The little of a graphics API that the renderer needs, with a Direct3D 12 and a Vulkan version. Calls come from one
-// thread at a time and take effect in order. Numbers for formats and states are Direct3D's.
+// The little of a graphics API that the renderer needs, with versions for Direct3D 12, Vulkan and Metal. Calls come from
+// one thread at a time and take effect in order; numbers for formats and states are Direct3D's.
 namespace render
 {
 using Format = uint32_t; // a DXGI_FORMAT
@@ -94,18 +94,18 @@ enum class ViewKind : uint8_t
 enum class Stage : uint8_t
 {
     Vertex,
-    Geometry,
     Pixel,
 };
-constexpr uint32_t kStageCount = 3;
+constexpr uint32_t kStageCount = 2;
 
 // What a backend's shaders are compiled to.
 enum class ShaderCode : uint8_t
 {
     Dxbc, // Shader Model 5 bytecode
     Spirv,
+    Metal, // see metal_shader.h
 };
-constexpr uint32_t kShaderCodeCount = 2;
+constexpr uint32_t kShaderCodeCount = 3;
 
 constexpr uint32_t kMaxTargets = 4;
 constexpr uint32_t kMaxVertexBuffers = 16;
@@ -161,6 +161,8 @@ struct BufferSlice
     BufferId buffer;
     uint32_t offset;
     uint32_t size;
+
+    bool operator==(const BufferSlice&) const = default;
 };
 
 struct VertexBufferBinding
@@ -212,9 +214,8 @@ struct StencilFace
 struct PipelineState
 {
     ShaderId vertex;
-    ShaderId geometry; // or None
-    ShaderId pixel;    // or None, to write depth only
-    LayoutId layout;   // or None for a vertex shader without inputs
+    ShaderId pixel;  // or None, to write depth only
+    LayoutId layout; // or None for a vertex shader without inputs
 
     BlendTarget blend[kMaxTargets];
     Format targets[kMaxTargets]; // 0 for none, as with depthTarget
@@ -234,7 +235,8 @@ struct PipelineState
     uint8_t stencilEnable;
     uint8_t stencilReadMask;
     uint8_t stencilWriteMask;
-    uint8_t unused[2];
+    uint8_t instanced; // vertex buffers have a vertex for each instance
+    uint8_t unused;
     StencilFace front;
     StencilFace back;
 };
@@ -302,6 +304,7 @@ struct DrawCall
     uint32_t count; // of indices, or of vertices without them
     uint32_t first; // index or vertex; SV_VertexID starts at 0 whatever it and baseVertex are
     int32_t baseVertex;
+    uint32_t instances = 1;
     bool waits; // for its pipeline to be made, instead of being left out until then
     bool together; // left out until the pipelines of all the draws that have this set are made
     ShaderId generalPixel; // draws the same as the pipeline's pixel shader, for until that pipeline is made, or None
@@ -380,14 +383,16 @@ public:
     virtual TextureId CreateTexture(const TextureDesc& desc) = 0; // zeroed
     virtual void DestroyTexture(TextureId texture) = 0;
     virtual BufferId CreateBuffer(uint32_t size) = 0; // for vertices, indices, reading and writing as raw memory
+    virtual BufferId CreateFixedBuffer(uint32_t size) = 0; // the same, but only FillBuffer writes to it
     virtual void DestroyBuffer(BufferId buffer) = 0;
     virtual ShaderCode TakesCode() const { return ShaderCode::Dxbc; } // the kind all its bytecode has to be
+    // The bytecode has to stay where it is, and may be read later, while there's a ShaderCodeUse for it.
     virtual ShaderId CreateShader(Stage stage, std::span<const uint8_t> bytecode) = 0;
     virtual void DestroyShader(ShaderId shader) = 0;
     // Kept for good; shader is one whose inputs it feeds. Nothing is drawn with one that lacks any of them.
     virtual LayoutId CreateLayout(std::span<const LayoutElement> elements, ShaderId shader) = 0;
     // The driver takes long over a pixel shader it hasn't had yet, so this gives it them in the background: the first ones
-    // at full speed. The bytecode, for a vertex shader that feeds it, has to stay where it is.
+    // at full speed. They're for a vertex shader that feeds them.
     virtual void WarmPixelShaders(ShaderId, std::span<const std::span<const uint8_t>>, uint32_t /*firstCount*/) {}
     // Has it go before those that aren't on their way yet, as it'll be drawn with soon, or only after the other hurried
     // ones when it may not be. Any thread can call it.
@@ -408,8 +413,10 @@ public:
     virtual void WriteTexture(TextureId texture, uint32_t slice, uint32_t level, const void* data, uint32_t rowPitch,
                               uint32_t slicePitch) = 0;
     virtual void WriteBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size) = 0;
+    // No draw that the GPU hasn't finished may read that part, also of those given to the backend before this.
+    virtual void FillBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size) = 0;
 
-    // Kept for good. What a draw reads of it has to stay as it is until the submit after that draw has finished.
+    // Kept until it's destroyed. What a draw reads of it has to stay as it is until the submit after that draw has finished.
     virtual MappedBuffer CreateMappedBuffer(uint32_t /*size*/) { return {}; }
     virtual uint64_t LastSubmit() const { return 0; }
     virtual bool HasFinished(uint64_t /*submit*/) const { return true; }
@@ -480,7 +487,8 @@ public:
 
 constexpr Format kBackBufferFormat = 87; // B8G8R8A8_UNORM
 
-// Null, with the reason in why, when the machine can't run it. window is a HWND.
+// Null, with the reason in why, when the machine can't run it. window is a HWND, or an SDL_Window elsewhere.
 std::unique_ptr<Backend> CreateD3D12Backend(void* window, uint32_t width, uint32_t height, std::string* why);
 std::unique_ptr<Backend> CreateVulkanBackend(void* window, uint32_t width, uint32_t height, std::string* why);
+std::unique_ptr<Backend> CreateMetalBackend(void* window, uint32_t width, uint32_t height, std::string* why);
 } // namespace render

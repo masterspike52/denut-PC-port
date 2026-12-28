@@ -43,6 +43,7 @@ struct KlungosArcadeSprite
     float colour[4];             // 0xD8, the colour
     KlungosArcadeSprite* parent; // 0xE8, the parent
     std::vector<KlungosArcadeSprite*> children; // 0xEC, the children
+    KlungoPlace before; // port-only
 };
 
 // 0x8244C348
@@ -237,6 +238,11 @@ struct EntitySceneControlBanjoXKlungosArcade
     float projectileSpeed;   // 0x11C, levelBoss's
     uint32_t levelWonDialog; // 0x120, the dialog a won level queues
     uint32_t crashDialog;    // 0x124, the dialog a crash queues
+    // Port-only from here: the ticks, the buttons pressed since the last one, and the scrolls before it.
+    KlungoTicks ticks;
+    uint32_t pressedSinceTick;
+    float scrollXBefore;
+    float backgroundScrollBefore;
 };
 
 extern EntitySceneControlBanjoXKlungosArcade* g_klungosArcade; // the arcade being played
@@ -498,7 +504,7 @@ struct KlungosDLCCredits : UIScene
     void* titleText = nullptr;        // 0xE0, the scroll's "titleText"
     void* creditsTexts[16] = {};      // 0xE4, the scroll's "creditsText1" to "creditsText16"
     void* theEndWindow = nullptr;     // 0x124, the window's "TheEndWindow"
-    int32_t stepFrames = 0;           // 0x128, the frames counted in the current step
+    float stepTime = 0.0f;            // 0x128, the time in the current step, which the Xbox counts in frames
     uint8_t unk12C[4];
     int32_t overlayFrames = 195;   // 0x130, the frames the overlays show before the dialog
     int32_t fadeDelayFrames = 30;  // 0x134, the frames after the dialog before everything fades

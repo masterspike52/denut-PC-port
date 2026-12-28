@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -33,7 +34,7 @@ public:
     CommandRecorder& operator=(const CommandRecorder&) = delete;
     ~CommandRecorder() { Stop(); }
 
-    bool Start(Device& device);
+    bool Start(Device& device, std::function<void()> willShow); // see PictureQueue
     void Stop(); // once everything has been given to the queue
     bool IsStarted() const { return !m_threads.empty(); }
     const PictureQueue<Device>& Pictures() const { return m_pictures; }
@@ -113,9 +114,9 @@ private:
 };
 
 template <typename Device>
-bool CommandRecorder<Device>::Start(Device& device)
+bool CommandRecorder<Device>::Start(Device& device, std::function<void()> willShow)
 {
-    if (!m_pictures.Start(device))
+    if (!m_pictures.Start(device, std::move(willShow)))
         return false;
     m_device = &device;
     m_part = std::make_unique<Part>();

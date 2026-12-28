@@ -1,10 +1,10 @@
 #include "game/achievements.h"
 
 #include <cstring>
-#include <cwchar>
 
 #include "core/frame_timer.h"
 #include "core/memory.h"
+#include "core/string_util.h"
 #include "game/engine.h"
 #include "game/game_flag_names.h"
 #include "game/ingame_view.h"
@@ -45,11 +45,10 @@ uint32_t OnlineFileState()
 }
 
 // Inlined twice: true when the named file's 8-byte records hold the key.
-bool FileListsKey(const wchar_t* format, uint64_t key)
+bool FileListsKey(const char16_t* format, uint64_t key)
 {
-    wchar_t name[261];
-    std::swprintf(name, 260, format, 4);
-    name[260] = 0;
+    char16_t name[261];
+    WString_Printf(name, 261, format, 4);
     void* data = nullptr;
     uint32_t size = 0;
     if (!OnlineServices_GetFile(OnlineServices_Get(), name, &data, &size))
@@ -133,9 +132,9 @@ int32_t UserStatusCache_Query(UserStatusCache* cache, uint64_t key)
     if (fileState == 0)
     {
         status = 0;
-        if (FileListsKey(L"BannedUserListV%.3i.OSInfo", key))
+        if (FileListsKey(u"BannedUserListV%.3i.OSInfo", key))
             status = 1;
-        if (FileListsKey(L"SuperUserListV%.3i.OSInfo", key))
+        if (FileListsKey(u"SuperUserListV%.3i.OSInfo", key))
             status = 2;
     }
 

@@ -32,39 +32,39 @@ float4 ImageAt(Frames frames)
     return lerp(current, next, frames.between);
 }
 
-float4 FourFrameTheta(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 FourFrameTheta(PixelInput input) : SV_Target0
 {
-    float4 colour = ImageAt(PlaceFrames(place, input.texcoord0.xyz, input.texcoord1));
+    float4 colour = ImageAt(PlaceFrames(PointPlace(input), input.texcoord0.xyz, input.texcoord1));
     colour.w *= input.texcoord0.w;
     return Tested(colour);
 }
 
-float4 FourFrameThetaColoured(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 FourFrameThetaColoured(PixelInput input) : SV_Target0
 {
-    return Tested(ImageAt(PlaceFrames(place, input.texcoord0.xyz, input.texcoord1)) * input.colour0);
+    return Tested(ImageAt(PlaceFrames(PointPlace(input), input.texcoord0.xyz, input.texcoord1)) * input.colour0);
 }
 
-float4 FourFrameThetaSoftEdged(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 FourFrameThetaSoftEdged(PixelInput input) : SV_Target0
 {
     const float3 turn = float3(-input.texcoord0.y, input.texcoord0.yz);
-    float4 colour = ImageAt(PlaceFrames(place, turn, input.texcoord1));
+    float4 colour = ImageAt(PlaceFrames(PointPlace(input), turn, input.texcoord1));
     colour.w *= input.texcoord0.w * SoftEdge(input.position, input.texcoord0.x);
     return Tested(colour);
 }
 
-float4 FourFrameThetaColouredSoftEdged(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 FourFrameThetaColouredSoftEdged(PixelInput input) : SV_Target0
 {
     const float3 turn = float3(-input.texcoord0.y, input.texcoord0.yz);
-    float4 colour = ImageAt(PlaceFrames(place, turn, input.texcoord1)) * input.colour0;
+    float4 colour = ImageAt(PlaceFrames(PointPlace(input), turn, input.texcoord1)) * input.colour0;
     colour.w *= SoftEdge(input.position, input.texcoord0.x);
     return Tested(colour);
 }
 
 // The game takes these normals as they are in the texture, without making them go from -1 to 1.
-float4 FourFrameNormalMappedSoftEdgedTheta(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 FourFrameNormalMappedSoftEdgedTheta(PixelInput input) : SV_Target0
 {
     const float3 turn = float3(-input.texcoord0.y, input.texcoord0.yz);
-    const Frames frames = PlaceFrames(place, turn, input.texcoord1);
+    const Frames frames = PlaceFrames(PointPlace(input), turn, input.texcoord1);
     const float3 current = Arranged(normals.Sample(normalSampler_linear, frames.current), 2).xyz;
     const float3 next = Arranged(normals.Sample(normalSampler_linear, frames.next), 2).xyz;
     const float3 normal = Normalized(lerp(current, next, frames.between));

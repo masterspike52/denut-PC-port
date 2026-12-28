@@ -32,7 +32,8 @@ private:
 
     std::filesystem::path folder;
     WaveBankLayout layout;
-    std::ifstream pack;
-    uint64_t restAt = 0; // in the pack, of what comes after the head, or 0 when that's in the waves' own files
+    std::ifstream pack; // that has what comes after the head, if one does
+    size_t packFile = 0;
+    uint64_t restAt = 0; // in that pack, or 0 when it's in the waves' own files
 };
 } // namespace assets

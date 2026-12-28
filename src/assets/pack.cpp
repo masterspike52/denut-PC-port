@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace assets
 {
@@ -41,26 +42,67 @@ uint64_t PackStamp(const ContentRow& row)
     return Hash(row.stamp, Hash(row.source, kHashStart ^ row.version));
 }
 
-bool PackTable::Load(const std::filesystem::path& file)
+bool PackTable::Load(const std::filesystem::path& content)
 {
+    folder = content / kPackFolder;
+    files.clear();
     entries.clear();
-    std::ifstream stream(file, std::ios::binary | std::ios::ate);
+    std::ifstream stream(folder / kPackIndex, std::ios::binary | std::ios::ate);
     if (!stream)
         return false;
     const auto end = static_cast<uint64_t>(stream.tellg());
-    PackHeader header;
+    PackIndex index;
     stream.seekg(0);
-    if (!stream.read(reinterpret_cast<char*>(&header), sizeof(header)) || header.magic != kPackMagic ||
-        header.version != kPackVersion || header.entries > end ||
-        header.entryCount != (end - header.entries) / sizeof(PackEntry))
+    if (!stream.read(reinterpret_cast<char*>(&index), sizeof(index)) || index.magic != kPackMagic ||
+        index.version != kPackVersion)
         return false;
-    entries.resize(static_cast<size_t>(header.entryCount));
-    stream.seekg(static_cast<std::streamoff>(header.entries));
-    const auto bytes = static_cast<std::streamsize>(entries.size() * sizeof(PackEntry));
-    if (stream.read(reinterpret_cast<char*>(entries.data()), bytes))
+    const uint64_t fileBytes = uint64_t{index.fileCount} * sizeof(PackFile);
+    const uint64_t entryBytes = uint64_t{index.entryCount} * sizeof(PackEntry);
+    if (end != sizeof(index) + fileBytes + entryBytes)
+        return false;
+    files.resize(index.fileCount);
+    entries.resize(index.entryCount);
+    keepsAll = index.keepsAll != 0;
+    const auto isNamed = [](const PackFile& file) { return !file.name[sizeof(file.name) - 1]; };
+    const auto isPlaced = [&](const PackEntry& entry) { return entry.file < files.size(); };
+    if (stream.read(reinterpret_cast<char*>(files.data()), static_cast<std::streamsize>(fileBytes)) &&
+        stream.read(reinterpret_cast<char*>(entries.data()), static_cast<std::streamsize>(entryBytes)) &&
+        std::all_of(files.begin(), files.end(), isNamed) && std::all_of(entries.begin(), entries.end(), isPlaced))
         return true;
+    files.clear();
     entries.clear();
     return false;
+}
+
+std::filesystem::path PackTable::PathOf(size_t file) const
+{
+    return folder / files[file].name;
+}
+
+bool PackTable::Open(size_t file, std::ifstream* out) const
+{
+    std::ifstream stream(PathOf(file), std::ios::binary);
+    PackHeader header;
+    if (!stream.read(reinterpret_cast<char*>(&header), sizeof(header)) || header.magic != kPackMagic ||
+        header.version != kPackVersion || header.id != files[file].id)
+        return false;
+    *out = std::move(stream);
+    return true;
+}
+
+bool WritePackIndex(const std::filesystem::path& file, std::span<const PackFile> files,
+                    std::span<const PackEntry> entries, bool keepsAll)
+{
+    const PackIndex index = {kPackMagic, kPackVersion, static_cast<uint32_t>(files.size()),
+                             static_cast<uint32_t>(entries.size()), keepsAll ? 1u : 0u};
+    std::vector<uint8_t> bytes;
+    Append(std::span(&index, 1), &bytes);
+    Append(files, &bytes);
+    Append(entries, &bytes);
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    out.close();
+    return bool(out);
 }
 
 const PackEntry* PackTable::Find(const ContentRow& row) const

@@ -4,7 +4,6 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
-#include <cwchar>
 #include <unordered_set>
 
 #include "core/array.h"
@@ -16,6 +15,7 @@
 #include "core/io/io_command.h"
 #include "core/jobs.h"
 #include "core/memory.h"
+#include "core/string_util.h"
 #include "core/thread_registry.h"
 #include "game/animation.h"
 #include "game/asset_handlers.h"
@@ -604,7 +604,7 @@ void TakeThumbnail(LevelScript* script)
 
 // 0x82528858. Stops the current script's recording and hands it to its save; false when the first player isn't
 // signed in to Live or the script doesn't record.
-bool Replay_SaveRecording(const AssetId* id, const char* name, const wchar_t* tag, const wchar_t* title, uint8_t isGameReplay,
+bool Replay_SaveRecording(const AssetId* id, const char* name, const char16_t* tag, const char16_t* title, uint8_t isGameReplay,
                           uint32_t rating, const uint32_t* gameAsset, float result,
                           void (*callback)(bool succeeded, void* arg), void* arg)
 {
@@ -621,8 +621,8 @@ bool Replay_SaveRecording(const AssetId* id, const char* name, const wchar_t* ta
         TakeThumbnail(script);
     if (isGameReplay && (!gameAsset || !*gameAsset))
         gameAsset = &script->challengeAsset;
-    wchar_t text[128];
-    wcsncpy_s(text, 128, tag, 127);
+    char16_t text[128];
+    WString_CopyN(text, 128, tag, 127);
     UsesStr_Replay_helper_8252B440(script->replaySave, script, id, name, text, title, isGameReplay, rating, gameAsset, result, callback,
                                    arg);
     return true;
@@ -667,8 +667,8 @@ bool Class82159308_util_helper_825289C8(const AssetId* id, const char* name, con
     if (!g_session.hasFirstPlayer)
         return false;
     AssetNames_Register(name);
-    wchar_t text[128];
-    wcsncpy_s(text, 128, reinterpret_cast<const wchar_t*>(tag), 127);
+    char16_t text[128];
+    WString_CopyN(text, 128, tag, 127);
     if (g_savedReplay)
     {
         Mem_Free(g_savedReplay);
@@ -828,7 +828,7 @@ void WorldHook2_util_82530D80(LevelScript* script)
 
 // 0x8252B440. Fills in the save, copies the script's thumbnail and holds the recording from its first keyframe on.
 bool UsesStr_Replay_helper_8252B440(ReplaySave* save, LevelScript* script, const AssetId* id, const char* name,
-                                    const wchar_t* tag, const wchar_t* title, uint8_t isGameReplay, uint32_t rating,
+                                    const char16_t* tag, const char16_t* title, uint8_t isGameReplay, uint32_t rating,
                                     const uint32_t* gameAsset, float result, void (*callback)(bool succeeded, void* arg),
                                     void* arg)
 {
@@ -857,8 +857,8 @@ bool UsesStr_Replay_helper_8252B440(ReplaySave* save, LevelScript* script, const
     }
     if (out == end)
         out[-1] = 0;
-    wcscpy_s(save->storageTag, 256, tag);
-    wcsncpy_s(save->title, 64, title, 63);
+    WString_CopyS(save->storageTag, 256, tag);
+    WString_CopyN(save->title, 64, title, 63);
     if (save->thumbnail)
     {
         save->thumbnail->Release();
@@ -906,8 +906,7 @@ bool UsesStr_Head_Of_Server_8252B628(ReplaySave* save, const GameWorld* world,
     ReplaySaveHeader header{}; // the Xbox leaves the padding unset
     header.hasReplayData = 1;
     header.version = kReplaySaveVersion;
-    strncpy_s(header.signature, sizeof(header.signature), "Head.Of.Server", 63);
-    header.signature[63] = 0;
+    String_CopyTruncated(header.signature, sizeof(header.signature), "Head.Of.Server");
     header.sizesChecksum = Group825273F0();
     if (!game)
         game = &kNoGame;
@@ -918,7 +917,7 @@ bool UsesStr_Head_Of_Server_8252B628(ReplaySave* save, const GameWorld* world,
     header.level = world->assetId;
     header.isOnline = g_isOnline;
     header.ownerXuid = g_session.players[0]->xuid;
-    wcsncpy_s(header.title, 64, reinterpret_cast<const wchar_t*>(title), 63);
+    WString_CopyN(header.title, 64, title, 63);
     for (int i = 0; i < 16; ++i)
         header.needsDlc[i] = i == 0 ? Movie_SameAsset(&g_dlcTestTrackLevelId, &save->level) : 0;
 
@@ -978,8 +977,7 @@ bool UsesStr_Head_Of_Server(uintptr_t context, void** data, uint32_t* size)
     ReplaySaveHeader header{}; // the Xbox leaves the padding unset
     header.hasReplayData = 1;
     header.version = kReplaySaveVersion;
-    strncpy_s(header.signature, sizeof(header.signature), "Head.Of.Server", 63);
-    header.signature[63] = 0;
+    String_CopyTruncated(header.signature, sizeof(header.signature), "Head.Of.Server");
     header.sizesChecksum = Group825273F0();
     header.gameAsset = save->gameAsset;
     header.isGameReplay = save->isGameReplay;
@@ -988,7 +986,7 @@ bool UsesStr_Head_Of_Server(uintptr_t context, void** data, uint32_t* size)
     header.isOnline = save->isOnline;
     header.level = save->level;
     header.ownerXuid = save->ownerXuid;
-    wcsncpy_s(header.title, 64, save->title, 63);
+    WString_CopyN(header.title, 64, save->title, 63);
     for (int i = 0; i < 16; ++i)
         header.needsDlc[i] = i == 0 ? Movie_SameAsset(&g_dlcTestTrackLevelId, &save->level) : 0;
 
@@ -2276,8 +2274,7 @@ void WorldHook4_util_helper_8252D010(LevelScript* script)
             LevelScriptEvent44 name{};
             name.id = entry->id;
             name.index = i;
-            strncpy_s(name.name, sizeof(name.name), entry->sliderNames[i], sizeof(name.name) - 1);
-            name.name[sizeof(name.name) - 1] = 0;
+            String_CopyTruncated(name.name, sizeof(name.name), entry->sliderNames[i]);
             script->recorder->vf4(script, 44, &name);
             const struct
             {

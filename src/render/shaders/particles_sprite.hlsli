@@ -34,14 +34,14 @@ struct SpriteOutput
 {
     VertexOutput vertex;
     float pointSize : POINTSIZE;
-    float cullDistance : SV_CullDistance;
+    float cullDistance : CULL_DISTANCE;
 };
 
 // Of a particle that is dead.
 SpriteOutput Dropped()
 {
     SpriteOutput output = (SpriteOutput)0;
-    output.cullDistance = -1.0;
+    output.cullDistance = kCulled;
     return output;
 }
 

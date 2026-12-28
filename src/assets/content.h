@@ -2,7 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
-#include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <memory>
 #include <string>
@@ -40,15 +40,15 @@ private:
     friend std::shared_ptr<ContentLoad> Content_Load(uint32_t id, std::string container);
 
     const ContentRow* row = nullptr;   // null when it isn't installed
-    const PackEntry* packed = nullptr; // null when the pack doesn't have it
+    const PackEntry* packed = nullptr; // null when no pack has it
     std::atomic<uint32_t> status;
     LoadedAsset asset;
     bool taken = false;
 };
 
-// Reads the content folder's index and the pack's, before any other call.
+// Reads the content folder's index and the packs', before any other call.
 bool Content_Open();
-// Then reads what the title and the town need, and all other assets after that, before anything asks for them.
+// Then reads the packs that the title and the town need before anything asks for them, or all of them.
 void Content_ReadAhead(std::initializer_list<uint32_t> movies); // those first
 bool Content_Has(uint32_t id);
 bool Content_IsType(uint32_t id, std::string_view type); // the game's name for the asset type
@@ -61,10 +61,11 @@ std::string Content_GamePath(uint32_t id); // empty when it isn't installed
 
 struct PackedPlace
 {
-    std::filesystem::path file;
+    size_t file; // which of the packs
     uint64_t at;
     uint32_t bytes;
 };
-// Where the pack has such an asset, or the part of it that it keeps under another container's name.
+// Where the packs have such an asset, or the part of it that they keep under another container's name.
 bool Content_FindPacked(uint32_t id, std::string_view part, PackedPlace* out);
+bool Content_OpenPack(size_t file, std::ifstream* out);
 } // namespace assets

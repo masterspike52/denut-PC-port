@@ -1,4 +1,4 @@
-#include "pixel.hlsli"
+#include "point_place.hlsli"
 
 // Particles that are drawn as points and move what's behind them, as hot air does.
 
@@ -16,8 +16,9 @@ static float pixelsPerUnit = c[4].z; // the picture's lines / 720
 static float3 colour = c[5].xyz;
 static float3 highlightColour = c[6].xyz;
 
-float4 Distorted(PixelInput input, float2 place)
+float4 Distorted(PixelInput input)
 {
+    const float2 place = PointPlace(input);
     const float4 distorted = Arranged(distortion.Sample(distortionSampler, place), 0);
     const float2 middle = float2(input.texcoord1.x, -input.texcoord1.y) * 0.5 + 0.5;
     const float size = min(input.texcoord1.z, kLargestPoint * pixelsPerUnit);
@@ -28,14 +29,14 @@ float4 Distorted(PixelInput input, float2 place)
     return float4(behind.xyz * colour, input.texcoord0.w * distorted.w);
 }
 
-float4 Perturbation(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 Perturbation(PixelInput input) : SV_Target0
 {
-    return Tested(Distorted(input, place));
+    return Tested(Distorted(input));
 }
 
-float4 PerturbationHighlight(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 PerturbationHighlight(PixelInput input) : SV_Target0
 {
-    float4 result = Distorted(input, place);
-    result.xyz += Arranged(highlight.Sample(highlightSampler, place), 2).xyz * highlightColour;
+    float4 result = Distorted(input);
+    result.xyz += Arranged(highlight.Sample(highlightSampler, PointPlace(input)), 2).xyz * highlightColour;
     return Tested(result);
 }

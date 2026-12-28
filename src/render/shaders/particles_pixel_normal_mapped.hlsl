@@ -27,8 +27,9 @@ float3 Lit(float3 colour, float3 normal, float shade)
     return colour * DiffuseLight(normal, shade) * particleColour + Highlight(normal) * shade;
 }
 
-float4 NormalMapped(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 NormalMapped(PixelInput input) : SV_Target0
 {
+    const float2 place = PointPlace(input);
     const float4 colour = Arranged(image.Sample(imageSampler, place), 0);
     const float3 normal = UnpackNormal(Arranged(normals.Sample(normalSampler, place), 1).xy);
     return Tested(float4(Lit(colour.xyz, normal, 1.0), colour.w * input.texcoord0.w));
@@ -42,19 +43,19 @@ float4 SoftEdged(PixelInput input, float2 where, float alpha, float shade)
                          colour.w * alpha * SoftEdge(input.position, input.texcoord0.x)));
 }
 
-float4 NormalMappedSoftEdged(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 NormalMappedSoftEdged(PixelInput input) : SV_Target0
 {
-    return SoftEdged(input, place, input.texcoord0.y, 1.0);
+    return SoftEdged(input, PointPlace(input), input.texcoord0.y, 1.0);
 }
 
 // Half as light in a shadow, where its brightness is 0 rather than a half.
-float4 NormalMappedSoftEdgedShadowed(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 NormalMappedSoftEdgedShadowed(PixelInput input) : SV_Target0
 {
-    return SoftEdged(input, place, input.texcoord0.y, input.texcoord0.z + 0.5);
+    return SoftEdged(input, PointPlace(input), input.texcoord0.y, input.texcoord0.z + 0.5);
 }
 
-float4 NormalMappedSoftEdgedTheta(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 NormalMappedSoftEdgedTheta(PixelInput input) : SV_Target0
 {
     const float3 turn = float3(-input.texcoord0.y, input.texcoord0.yz);
-    return SoftEdged(input, Turned(place, turn), input.texcoord0.w, 1.0);
+    return SoftEdged(input, Turned(PointPlace(input), turn), input.texcoord0.w, 1.0);
 }

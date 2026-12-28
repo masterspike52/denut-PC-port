@@ -1,12 +1,14 @@
-#include "platform/pads_win32.h"
+#include "platform/pads.h"
 
+#include <windows.h>
 #include <cfgmgr32.h>
 #include <hidsdi.h>
+#include <xinput.h>
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
-#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <cwchar>
@@ -18,10 +20,15 @@
 #include <thread>
 #include <vector>
 
+// XInput's controllers, and PlayStation 4 and 5 ones. Those count only while there's no XInput pad, since programs that
+// make them look like Xbox pads leave the real ones visible.
 namespace platform::pads
 {
 namespace
 {
+static_assert(sizeof(XINPUT_STATE) == sizeof(PadInput) && sizeof(XINPUT_KEYSTROKE) == sizeof(Keystroke));
+static_assert(kNoKeystroke == ERROR_EMPTY && kPadNotConnected == ERROR_DEVICE_NOT_CONNECTED);
+
 constexpr USHORT kSony = 0x054C;
 constexpr USHORT kDualSense = 0x0CE6;
 constexpr USHORT kDualSenseEdge = 0x0DF2;
@@ -43,46 +50,7 @@ constexpr WORD kShoulderButtons[8] = {XINPUT_GAMEPAD_LEFT_SHOULDER, XINPUT_GAMEP
                                       XINPUT_GAMEPAD_BACK, XINPUT_GAMEPAD_START, XINPUT_GAMEPAD_LEFT_THUMB,
                                       XINPUT_GAMEPAD_RIGHT_THUMB}; // the two in the middle are the triggers
 constexpr WORD kFaceButtons[4] = {XINPUT_GAMEPAD_X, XINPUT_GAMEPAD_A, XINPUT_GAMEPAD_B, XINPUT_GAMEPAD_Y};
-constexpr WORD kUp = XINPUT_GAMEPAD_DPAD_UP;
-constexpr WORD kDown = XINPUT_GAMEPAD_DPAD_DOWN;
-constexpr WORD kLeft = XINPUT_GAMEPAD_DPAD_LEFT;
-constexpr WORD kRight = XINPUT_GAMEPAD_DPAD_RIGHT;
 constexpr WORD kDirections[8] = {kUp, kUp | kRight, kRight, kDown | kRight, kDown, kDown | kLeft, kLeft, kUp | kLeft};
-
-struct ButtonKey
-{
-    WORD button;
-    WORD key;
-};
-constexpr ButtonKey kButtonKeys[] = {
-    {XINPUT_GAMEPAD_A, VK_PAD_A},
-    {XINPUT_GAMEPAD_B, VK_PAD_B},
-    {XINPUT_GAMEPAD_X, VK_PAD_X},
-    {XINPUT_GAMEPAD_Y, VK_PAD_Y},
-    {XINPUT_GAMEPAD_RIGHT_SHOULDER, VK_PAD_RSHOULDER},
-    {XINPUT_GAMEPAD_LEFT_SHOULDER, VK_PAD_LSHOULDER},
-    {XINPUT_GAMEPAD_DPAD_UP, VK_PAD_DPAD_UP},
-    {XINPUT_GAMEPAD_DPAD_DOWN, VK_PAD_DPAD_DOWN},
-    {XINPUT_GAMEPAD_DPAD_LEFT, VK_PAD_DPAD_LEFT},
-    {XINPUT_GAMEPAD_DPAD_RIGHT, VK_PAD_DPAD_RIGHT},
-    {XINPUT_GAMEPAD_START, VK_PAD_START},
-    {XINPUT_GAMEPAD_BACK, VK_PAD_BACK},
-    {XINPUT_GAMEPAD_LEFT_THUMB, VK_PAD_LTHUMB_PRESS},
-    {XINPUT_GAMEPAD_RIGHT_THUMB, VK_PAD_RTHUMB_PRESS},
-};
-// From right, counterclockwise.
-constexpr WORD kLeftStickKeys[8] = {VK_PAD_LTHUMB_RIGHT, VK_PAD_LTHUMB_UPRIGHT, VK_PAD_LTHUMB_UP,
-                                    VK_PAD_LTHUMB_UPLEFT, VK_PAD_LTHUMB_LEFT, VK_PAD_LTHUMB_DOWNLEFT,
-                                    VK_PAD_LTHUMB_DOWN, VK_PAD_LTHUMB_DOWNRIGHT};
-constexpr WORD kRightStickKeys[8] = {VK_PAD_RTHUMB_RIGHT, VK_PAD_RTHUMB_UPRIGHT, VK_PAD_RTHUMB_UP,
-                                     VK_PAD_RTHUMB_UPLEFT, VK_PAD_RTHUMB_LEFT, VK_PAD_RTHUMB_DOWNLEFT,
-                                     VK_PAD_RTHUMB_DOWN, VK_PAD_RTHUMB_DOWNRIGHT};
-constexpr size_t kButtonKeyCount = std::size(kButtonKeys);
-constexpr size_t kKeyCount = kButtonKeyCount + 4; // and the two triggers and sticks
-constexpr float kStickPressed = 16384.0f;
-constexpr float kPi = 3.14159265f;
-constexpr ULONGLONG kFirstRepeatMs = 400;
-constexpr ULONGLONG kRepeatMs = 100;
 
 struct Device
 {
@@ -94,16 +62,14 @@ struct Device
     USHORT outputSize = 0;
 };
 
-// One of the four players' places. A key stays the same while it's held, for sticks until the direction changes.
+// One of the four players' places.
 struct Slot
 {
     bool isConnected = false;
     std::wstring path;
     XINPUT_STATE state{};
     XINPUT_VIBRATION vibration{};
-    WORD heldKeys[kKeyCount]{};
-    size_t lastKey = 0;
-    ULONGLONG repeatAt = 0;
+    Keystrokes keystrokes;
 };
 
 struct Pads
@@ -353,95 +319,59 @@ Pads& ThePads()
     }();
     return *pads;
 }
-
-WORD StickKey(SHORT x, SHORT y, const WORD (&keys)[8])
-{
-    const auto across = static_cast<float>(x);
-    const auto up = static_cast<float>(y);
-    if (std::hypot(across, up) < kStickPressed)
-        return 0;
-    const auto eighth = static_cast<int>(std::lround(std::atan2(up, across) * 4.0f / kPi));
-    return keys[eighth & 7];
-}
-
-// What has changed since the last time, one key a call, as XInput does it.
-bool NextKeystroke(Slot& slot, XINPUT_KEYSTROKE* keystroke)
-{
-    const XINPUT_GAMEPAD& pad = slot.state.Gamepad;
-    WORD keys[kKeyCount] = {};
-    for (size_t i = 0; i < kButtonKeyCount; ++i)
-        keys[i] = pad.wButtons & kButtonKeys[i].button ? kButtonKeys[i].key : 0;
-    keys[kButtonKeyCount] = pad.bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD ? VK_PAD_LTRIGGER : 0;
-    keys[kButtonKeyCount + 1] = pad.bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD ? VK_PAD_RTRIGGER : 0;
-    keys[kButtonKeyCount + 2] = StickKey(pad.sThumbLX, pad.sThumbLY, kLeftStickKeys);
-    keys[kButtonKeyCount + 3] = StickKey(pad.sThumbRX, pad.sThumbRY, kRightStickKeys);
-
-    const ULONGLONG now = ::GetTickCount64();
-    for (size_t i = 0; i < kKeyCount; ++i)
-    {
-        WORD& held = slot.heldKeys[i];
-        if (held == keys[i])
-            continue;
-        const bool isRelease = held != 0;
-        keystroke->VirtualKey = isRelease ? held : keys[i];
-        keystroke->Flags = isRelease ? XINPUT_KEYSTROKE_KEYUP : XINPUT_KEYSTROKE_KEYDOWN;
-        held = isRelease ? WORD{0} : keys[i];
-        if (!isRelease)
-        {
-            slot.lastKey = i;
-            slot.repeatAt = now + kFirstRepeatMs;
-        }
-        return true;
-    }
-    if (!slot.heldKeys[slot.lastKey] || now < slot.repeatAt)
-        return false;
-    keystroke->VirtualKey = slot.heldKeys[slot.lastKey];
-    keystroke->Flags = XINPUT_KEYSTROKE_KEYDOWN | XINPUT_KEYSTROKE_REPEAT;
-    slot.repeatAt = now + kRepeatMs;
-    return true;
-}
 } // namespace
 
-DWORD GetState(DWORD index, XINPUT_STATE* state)
+uint32_t GetState(uint32_t index, PadInput* state)
 {
     Pads& pads = ThePads();
     if (pads.hasXInputPad || index >= XUSER_MAX_COUNT)
-        return ::XInputGetState(index, state);
+    {
+        XINPUT_STATE native{};
+        const DWORD result = ::XInputGetState(index, &native);
+        *state = std::bit_cast<PadInput>(native);
+        return result;
+    }
     const std::lock_guard lock(pads.mutex);
     const Slot& slot = pads.slots[index];
-    *state = slot.state;
-    return slot.isConnected ? ERROR_SUCCESS : ERROR_DEVICE_NOT_CONNECTED;
+    *state = std::bit_cast<PadInput>(slot.state);
+    return slot.isConnected ? 0 : kPadNotConnected;
 }
 
-DWORD SetVibration(DWORD index, XINPUT_VIBRATION vibration)
+uint32_t SetVibration(uint32_t index, uint16_t left, uint16_t right)
 {
+    XINPUT_VIBRATION vibration = {left, right};
     Pads& pads = ThePads();
     if (pads.hasXInputPad || index >= XUSER_MAX_COUNT)
         return ::XInputSetState(index, &vibration);
     const std::lock_guard lock(pads.mutex);
     Slot& slot = pads.slots[index];
     slot.vibration = vibration;
-    return slot.isConnected ? ERROR_SUCCESS : ERROR_DEVICE_NOT_CONNECTED;
+    return slot.isConnected ? 0 : kPadNotConnected;
 }
 
-DWORD GetKeystroke(DWORD index, XINPUT_KEYSTROKE* keystroke)
+uint32_t GetKeystroke(uint32_t index, Keystroke* keystroke)
 {
     Pads& pads = ThePads();
     if (pads.hasXInputPad)
-        return ::XInputGetKeystroke(index, 0, keystroke);
+    {
+        XINPUT_KEYSTROKE native{};
+        const DWORD result = ::XInputGetKeystroke(index, 0, &native);
+        *keystroke = std::bit_cast<Keystroke>(native);
+        return result;
+    }
     const std::lock_guard lock(pads.mutex);
     *keystroke = {};
     bool isConnected = false;
     for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i)
     {
         Slot& slot = pads.slots[i];
-        if (!slot.isConnected || (index != XUSER_INDEX_ANY && index != i))
+        if (!slot.isConnected || (index != kAnyUser && index != i))
             continue;
         isConnected = true;
-        keystroke->UserIndex = static_cast<BYTE>(i);
-        if (NextKeystroke(slot, keystroke))
-            return ERROR_SUCCESS;
+        keystroke->userIndex = static_cast<uint8_t>(i);
+        if (slot.keystrokes.Next(std::bit_cast<PadInput>(slot.state), keystroke))
+            return 0;
     }
-    return isConnected ? ERROR_EMPTY : ERROR_DEVICE_NOT_CONNECTED;
+    return isConnected ? kNoKeystroke : kPadNotConnected;
 }
 } // namespace platform::pads

@@ -19,9 +19,8 @@ enum DescriptorSet : uint32_t
 // In kBufferSet.
 constexpr uint32_t kVertexConstants = 0;
 constexpr uint32_t kModelPlaceConstants = kConstantSlots; // the vertex shader's b3
-constexpr uint32_t kPictureConstants = 4;                 // b4 of the vertex and the geometry shader
-constexpr uint32_t kGeometryConstants = 5;
-constexpr uint32_t kPixelConstants = 8;
+constexpr uint32_t kPictureConstants = 4;                 // and its b4
+constexpr uint32_t kPixelConstants = 8;                   // those between are unused
 constexpr uint32_t kModelVertices = 11;
 constexpr uint32_t kModelBones = 12;
 constexpr uint32_t kStreams = 13; // from kFirstRawSlot
@@ -45,7 +44,7 @@ constexpr uint32_t kSamplesConstant = 0; // the specialization constant with how
 
 constexpr uint32_t ConstantsOf(Stage stage)
 {
-    return stage == Stage::Vertex ? kVertexConstants : stage == Stage::Geometry ? kGeometryConstants : kPixelConstants;
+    return stage == Stage::Vertex ? kVertexConstants : kPixelConstants;
 }
 
 // kBufferCount for a slot that no shader has.

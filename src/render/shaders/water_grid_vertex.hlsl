@@ -108,7 +108,7 @@ PatchOutput FineWater(QuadInput input)
     output.vertex.texcoord3.xyz = float3(ground * kNoiseScale + noiseOffset.xy, frac(noiseOffset.z));
     output.vertex.texcoord3.w = saturate(depth * 0.5 * heightToWorld.x);
     output.vertex.colour0.xyz = Arranged(colours.SampleLevel(colourSampler_linear, places.zw, 0.0), 6).xyz;
-    output.cullDistance = depth <= kLeastDepth ? -1.0 : 1.0;
+    output.cullDistance = depth <= kLeastDepth ? kCulled : 1.0;
     return output;
 }
 
@@ -133,7 +133,7 @@ PatchOutput CoarseWater(QuadInput input)
     output.vertex.texcoord1.w = saturate(depth * heightToWorld.x * 0.5) * noiseStrength;
     output.vertex.texcoord2 = float4(inView, saturate(around.x * opacityByHeight));
     output.vertex.colour0.xyz = Arranged(colours.SampleLevel(colourSampler_linear, places.zw, 0.0), 6).xyz;
-    output.cullDistance = depth <= kLeastDepth || isFine ? -1.0 : 1.0;
+    output.cullDistance = depth <= kLeastDepth || isFine ? kCulled : 1.0;
     return output;
 }
 

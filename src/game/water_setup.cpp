@@ -3,6 +3,7 @@
 #include <cstring>
 #include <initializer_list>
 
+#include "assets/asset_data.h"
 #include "core/array.h"
 #include "core/asset_id.h"
 #include "core/caff.h"
@@ -46,7 +47,9 @@ const uint8_t* SliceData(const TextureAsset* asset, uint32_t slice, uint32_t lev
 {
     D3DTexture* texture = nullptr;
     TextureResource_D3DTexture(asset, &texture);
-    return D3DTexture_LevelData(texture, slice, level);
+    const uint8_t* const data = D3DTexture_LevelData(texture, slice, level);
+    assets::AssetData_Keep(data);
+    return data;
 }
 
 const TextureAsset* GetTexture(const AssetId* id)

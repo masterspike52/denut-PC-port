@@ -26,6 +26,7 @@ constexpr DWORD kWindowStyle = WS_OVERLAPPEDWINDOW;
 constexpr LPARAM kRepeatedKey = 1 << 30;
 constexpr UINT kShowWindow = WM_APP;
 constexpr UINT kResizeWindow = WM_APP + 1; // to the width and height it comes with
+constexpr UINT kFitDisplay = WM_APP + 2;   // isFullScreen has changed
 
 struct Window
 {
@@ -35,8 +36,9 @@ struct Window
     HWND handle = nullptr;
     std::atomic<uint64_t> size{0}; // width in the high half
     std::atomic<bool> showsFrameRate{true};
-    std::atomic<bool> isFullScreen{false};
+    std::atomic<bool> isFullScreen{false}; // as asked for; the window follows with kFitDisplay
     std::atomic<bool> isDragged{false};
+    void (*fullScreenKeyHandler)(bool isFullScreen) = nullptr;
     float shape = 1.0f;            // width over height, as last asked for
     WINDOWPLACEMENT placement{};   // of the window before it filled the display
 };
@@ -87,24 +89,30 @@ RECT PlaceWindow(HMONITOR display, UINT dpi, uint32_t width, uint32_t height)
     return {left, top, left + insideWidth + borderWidth, top + insideHeight + borderHeight};
 }
 
+bool FillsDisplay(HWND window)
+{
+    return !(::GetWindowLongPtrW(window, GWL_STYLE) & kWindowStyle);
+}
+
 // One that's maximized stays so, unless another shape is asked for.
 void ResizeWindow(HWND window, uint32_t width, uint32_t height)
 {
     constexpr float kSameShape = 0.01f;
     Window& state = TheWindow();
+    const bool fillsDisplay = FillsDisplay(window);
     const float shape = static_cast<float>(width) / static_cast<float>(height);
     const bool isSameShape = std::fabs(shape / state.shape - 1.0f) < kSameShape;
     state.shape = shape;
     const HMONITOR display = ::MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
     const RECT place = PlaceWindow(display, ::GetDpiForWindow(window), width, height);
-    if (state.isFullScreen || (::IsZoomed(window) && isSameShape))
+    if (fillsDisplay || (::IsZoomed(window) && isSameShape))
     {
         MONITORINFO monitor{};
         monitor.cbSize = sizeof(monitor);
         WINDOWPLACEMENT placement = state.placement;
         placement.length = sizeof(placement);
         if (!::GetMonitorInfoW(display, &monitor) ||
-            (!state.isFullScreen && !::GetWindowPlacement(window, &placement)))
+            (!fillsDisplay && !::GetWindowPlacement(window, &placement)))
             return;
         // A placement is measured from the corner of the display's free part.
         placement.rcNormalPosition = place;
@@ -112,7 +120,7 @@ void ResizeWindow(HWND window, uint32_t width, uint32_t height)
                      monitor.rcMonitor.top - monitor.rcWork.top);
         if (!isSameShape)
             placement.showCmd = SW_SHOWNORMAL;
-        if (state.isFullScreen)
+        if (fillsDisplay)
             state.placement = placement;
         else
             ::SetWindowPlacement(window, &placement);
@@ -124,13 +132,16 @@ void ResizeWindow(HWND window, uint32_t width, uint32_t height)
                    SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
 }
 
-void ToggleFullScreen(HWND window)
+// Fills its display, or is as it was before that, whichever isFullScreen asks for.
+void FitDisplay(HWND window)
 {
-    WINDOWPLACEMENT& placement = TheWindow().placement;
+    Window& state = TheWindow();
+    WINDOWPLACEMENT& placement = state.placement;
     const auto style = static_cast<DWORD>(::GetWindowLongPtrW(window, GWL_STYLE));
-    if (!(style & WS_OVERLAPPEDWINDOW))
+    if (FillsDisplay(window) == state.isFullScreen)
+        return;
+    if (!state.isFullScreen)
     {
-        TheWindow().isFullScreen = false;
         ::SetWindowLongPtrW(window, GWL_STYLE, static_cast<LONG_PTR>(style | kWindowStyle));
         ::SetWindowPlacement(window, &placement);
         ::SetWindowPos(window, nullptr, 0, 0, 0, 0,
@@ -142,12 +153,23 @@ void ToggleFullScreen(HWND window)
     monitor.cbSize = sizeof(monitor);
     if (!::GetWindowPlacement(window, &placement) ||
         !::GetMonitorInfoW(::MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor))
+    {
+        state.isFullScreen = false;
         return;
+    }
     const RECT& area = monitor.rcMonitor;
-    TheWindow().isFullScreen = true;
     ::SetWindowLongPtrW(window, GWL_STYLE, static_cast<LONG_PTR>(style & ~kWindowStyle));
     ::SetWindowPos(window, HWND_TOP, area.left, area.top, area.right - area.left, area.bottom - area.top,
                    SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+}
+
+void ToggleFullScreen(HWND window)
+{
+    Window& state = TheWindow();
+    state.isFullScreen = !state.isFullScreen;
+    FitDisplay(window);
+    if (state.fullScreenKeyHandler)
+        state.fullScreenKeyHandler(state.isFullScreen);
 }
 
 LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wide, LPARAM narrow)
@@ -176,6 +198,9 @@ LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wide, LPARAM 
         return 0;
     case kResizeWindow:
         ResizeWindow(window, static_cast<uint32_t>(wide), static_cast<uint32_t>(narrow));
+        return 0;
+    case kFitDisplay:
+        FitDisplay(window);
         return 0;
     case WM_KEYDOWN:
         if (narrow & kRepeatedKey)
@@ -221,6 +246,8 @@ HWND MakeWindow(const std::wstring& title, uint32_t width, uint32_t height)
                                           place.right - place.left, place.bottom - place.top, nullptr, nullptr,
                                           description.hInstance, nullptr);
     RECT inside{};
+    if (window)
+        FitDisplay(window);
     if (window && ::GetClientRect(window, &inside)) // a hidden window gets no WM_SIZE
         TheWindow().size = uint64_t{static_cast<uint32_t>(inside.right)} << 32 | static_cast<uint32_t>(inside.bottom);
     return window;
@@ -247,6 +274,11 @@ void RunWindow(const std::wstring& title, uint32_t width, uint32_t height)
 }
 } // namespace
 
+int RunGame(int, char**, int (*game)())
+{
+    return game();
+}
+
 void* OpenGameWindow(const char* title, uint32_t width, uint32_t height)
 {
     Window& window = TheWindow();
@@ -268,9 +300,21 @@ void ResizeGameWindow(uint32_t width, uint32_t height)
     ::PostMessageW(static_cast<HWND>(GameWindow()), kResizeWindow, width, static_cast<LPARAM>(height));
 }
 
+void SetGameWindowFullScreen(bool isFullScreen)
+{
+    TheWindow().isFullScreen = isFullScreen;
+    if (void* const window = GameWindow())
+        ::PostMessageW(static_cast<HWND>(window), kFitDisplay, 0, 0);
+}
+
 bool IsGameWindowFullScreen()
 {
     return TheWindow().isFullScreen;
+}
+
+void SetFullScreenKeyHandler(void (*handler)(bool isFullScreen))
+{
+    TheWindow().fullScreenKeyHandler = handler;
 }
 
 bool IsGameWindowDragged()

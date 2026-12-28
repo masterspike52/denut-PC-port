@@ -1,3 +1,5 @@
+#include "stencil.hlsli"
+
 // What surfaces.cpp does with whole targets: fills, copies and the window's picture. render::PassConstants is b0.
 cbuffer PassConstants : register(b0)
 {
@@ -62,13 +64,13 @@ float4 Packed(float depth, uint stencil)
 float4 PackDepth(float4 position : SV_Position) : SV_Target0
 {
     const int3 place = int3(int2(position.xy) + offset.xy, 0);
-    return Packed(source.Load(place).x, stencilSource.Load(place).y);
+    return Packed(source.Load(place).x, stencilSource.Load(place).STENCIL);
 }
 
 float4 PackFirstDepth(float4 position : SV_Position) : SV_Target0
 {
     const int2 place = int2(position.xy) + offset.xy;
-    return Packed(sampledSource.Load(place, 0).x, sampledStencilSource.Load(place, 0).y);
+    return Packed(sampledSource.Load(place, 0).x, sampledStencilSource.Load(place, 0).STENCIL);
 }
 
 // Puts the text in the picture's top left corner, on a darker box. A letter has 3 dots across and 5 down, from the top

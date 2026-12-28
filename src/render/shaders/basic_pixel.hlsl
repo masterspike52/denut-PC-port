@@ -1,4 +1,4 @@
-#include "pixel.hlsli"
+#include "point_place.hlsli"
 
 // Textures and colours without lighting.
 
@@ -57,9 +57,9 @@ float4 TextureTimesColourAndConstant(PixelInput input) : SV_Target0
     return Tested(ImageAt(input.texcoord0.xy) * input.colour0 * colour);
 }
 
-float4 PointSprite(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 PointSprite(PixelInput input) : SV_Target0
 {
-    return Tested(ImageAt(place) * input.colour0);
+    return Tested(ImageAt(PointPlace(input)) * input.colour0);
 }
 
 // The game's textureconstantalpha, for the picture that a movie fades into. That one was for a volume, but got a flat one.

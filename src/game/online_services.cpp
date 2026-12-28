@@ -1,7 +1,6 @@
 #include "game/online_services.h"
 
 #include <cstring>
-#include <cwchar>
 
 #include "core/memory.h"
 #include "core/string_util.h"
@@ -51,20 +50,20 @@ void DeleteFiles(std::list<File*>& files)
 }
 
 // Inlined in OnlineServices_GetFile: a whole match against name when set, else a case-blind match of path's end.
-bool NameMatches(const OnlineUserFile* file, const wchar_t* name)
+bool NameMatches(const OnlineUserFile* file, const char16_t* name)
 {
-    if (!std::wcslen(name))
+    if (!*name)
         return false;
     if (!file->name.empty())
         return file->name.compare(name) == 0;
     if (file->path.empty())
         return false;
-    const wchar_t* const path = file->path.c_str();
-    const size_t length = std::wcslen(path);
-    const size_t nameLength = std::wcslen(name);
+    const char16_t* const path = file->path.c_str();
+    const size_t length = WString_Length(path);
+    const size_t nameLength = WString_Length(name);
     if (length < nameLength)
         return false;
-    return _wcsicmp(path + (length - nameLength), name) == 0;
+    return WString_CompareCaseless(path + (length - nameLength), name) == 0;
 }
 
 // Inlined three times: the player has the multiplayer privilege.
@@ -86,15 +85,10 @@ bool TimedOut(uint32_t started)
     const uint64_t deadline = static_cast<uint32_t>(started + kTimeoutMilliseconds);
     return deadline <= SystemClock_GetInstance()->GetMilliseconds();
 }
-
-const char16_t* Wide16(const std::wstring& text)
-{
-    return reinterpret_cast<const char16_t*>(text.c_str());
-}
 } // namespace
 
 // 0x824C35C8
-OnlineTitleFile::OnlineTitleFile(const wchar_t* pattern, uint32_t player) : namePattern(pattern), playerIndex(player)
+OnlineTitleFile::OnlineTitleFile(const char16_t* pattern, uint32_t player) : namePattern(pattern), playerIndex(player)
 {
     results = static_cast<XStorageEnumerateResults*>(Mem_Alloc(kTitleFileResultsSize));
     if (results)
@@ -113,7 +107,7 @@ OnlineTitleFile::~OnlineTitleFile()
 }
 
 // 0x824C3270. The data gets a spare zero byte past the file's size.
-OnlineUserFile::OnlineUserFile(const std::wstring& name, uint64_t owner, uint32_t size, uint32_t player)
+OnlineUserFile::OnlineUserFile(const std::u16string& name, uint64_t owner, uint32_t size, uint32_t player)
     : path(name), playerIndex(player), ownerXuid(owner)
 {
     std::memset(unk0C, 0, sizeof(unk0C));
@@ -204,7 +198,7 @@ uint32_t OnlineServices_GetUserFileState(OnlineServices* online)
 }
 
 // 0x824C38E0. Finds the unfinished file of finishedUserFiles the name matches; true with its data once it has some.
-bool OnlineServices_GetFile(OnlineServices* online, const wchar_t* name, void** data, uint32_t* size)
+bool OnlineServices_GetFile(OnlineServices* online, const char16_t* name, void** data, uint32_t* size)
 {
     *data = nullptr;
     *size = 0;
@@ -244,9 +238,8 @@ void UsesStr_V_3i_OSInfo(OnlineServices* online)
                 online->state = kOnlineServicesClosed;
                 continue;
             }
-            wchar_t pattern[kPathLength];
-            std::swprintf(pattern, kPathLength - 1, L"*V%.3i.OSInfo", 4);
-            pattern[kPathLength - 1] = 0;
+            char16_t pattern[kPathLength];
+            WString_Printf(pattern, kPathLength, u"*V%.3i.OSInfo", 4);
             online->pendingTitleFiles.push_back(new OnlineTitleFile(pattern, static_cast<uint32_t>(i)));
         }
         if (!online->pendingUserFiles.empty())
@@ -372,7 +365,7 @@ bool UsesStr_V_3i_OSInfo_helper(OnlineServices* online)
     }
     char16_t path[kPathLength];
     path[0] = 0;
-    WString_CopyN(path, kPathLength, Wide16(file->path), kPathLength);
+    WString_CopyN(path, kPathLength, file->path.c_str(), kPathLength);
     path[kPathLength - 1] = 0;
     if (!Group824C3C58(file->playerIndex))
     {
@@ -423,7 +416,7 @@ bool UsesStr_V_3i_OSInfo_helper_824C3408(OnlineServices* online)
         return false;
     }
     char16_t pattern[kPathLength] = {};
-    WString_CopyN(pattern, kPathLength, Wide16(title->namePattern), kPathLength - 1);
+    WString_CopyN(pattern, kPathLength, title->namePattern.c_str(), kPathLength - 1);
     if (!Group824C3C58(title->playerIndex))
     {
         Group824C2EE0(online, 1, 0);
@@ -457,26 +450,24 @@ bool UsesStr_V_3i_OSInfo_helper_824C3408(OnlineServices* online)
 void UsesStr_V_3i_OSInfo_helper_824C3AB8(OnlineUserFile* file)
 {
     file->isDownloaded = 1;
-    if (std::wcschr(file->path.c_str(), L'/'))
+    if (file->path.find(u'/') != std::u16string::npos)
     {
         // The Xbox leaves path[259] unset when the name is 259 characters or longer.
-        wchar_t path[kPathLength] = {};
-        std::wcsncpy(path, file->path.c_str(), kPathLength - 2);
-        path[kPathLength - 1] = 0;
-        for (wchar_t* c = path; *c; ++c)
+        char16_t path[kPathLength] = {};
+        WString_CopyN(path, kPathLength, file->path.c_str(), kPathLength - 2);
+        for (char16_t* c = path; *c; ++c)
         {
-            if (*c == L'/')
-                *c = L'\\';
+            if (*c == u'/')
+                *c = u'\\';
         }
         file->path = path;
     }
-    wchar_t name[kPathLength];
-    std::wcsncpy(name, file->path.c_str(), kPathLength - 1);
-    name[kPathLength - 1] = 0;
+    char16_t name[kPathLength];
+    WString_CopyN(name, kPathLength, file->path.c_str(), kPathLength - 1);
     size_t i = 0;
     for (uint32_t separators = 0; separators < kUserFileSeparators && name[i]; ++i)
     {
-        if (name[i] == L'\\')
+        if (name[i] == u'\\')
             ++separators;
     }
     file->name = name + i;

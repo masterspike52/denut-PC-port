@@ -2,22 +2,15 @@
 
 #include <windows.h>
 #include <mmsystem.h>
-#include <xinput.h>
 
 #include <float.h>
 
-#include "platform/low_heap.h"
-#include "platform/pads_win32.h"
-#include "platform/system_ui.h"
-
 #include <algorithm>
-#include <atomic>
-#include <condition_variable>
 #include <cstring>
-#include <deque>
-#include <mutex>
 #include <string>
 #include <vector>
+
+#include "platform/paths.h"
 
 namespace platform
 {
@@ -35,25 +28,7 @@ DWORD WINAPI ThreadTrampoline(LPVOID raw)
     delete static_cast<ThreadStart*>(raw);
     return start.entry(start.param);
 }
-
-// Stores the requested size in front of each block, padded to keep 16-byte alignment.
-struct alignas(16) HeapBlockHeader
-{
-    size_t size;
-};
-
-HeapBlockHeader* HeaderOf(const void* block)
-{
-    return const_cast<HeapBlockHeader*>(static_cast<const HeapBlockHeader*>(block)) - 1;
 }
-}
-
-struct BlockingQueue
-{
-    std::mutex mutex;
-    std::condition_variable ready;
-    std::deque<void*> items;
-};
 
 uint32_t CurrentThreadId()
 {
@@ -97,6 +72,11 @@ void SetCurrentThreadPriority(int32_t priority)
     ::SetThreadPriority(::GetCurrentThread(), priority);
 }
 
+int32_t CurrentThreadPriority()
+{
+    return ::GetThreadPriority(::GetCurrentThread());
+}
+
 void ResumeGameThread(void* thread)
 {
     ::ResumeThread(static_cast<HANDLE>(thread));
@@ -125,15 +105,6 @@ void SleepThread(uint32_t milliseconds)
 void EnableScreenSaver(bool enable)
 {
     ::SetThreadExecutionState(enable ? ES_CONTINUOUS : ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
-}
-
-void GetVideoMode(VideoMode* mode)
-{
-    mode->width = 1280;
-    mode->height = 720;
-    mode->interlaced = false;
-    mode->wideScreen = true;
-    mode->hiDef = true;
 }
 
 void StartClock()
@@ -171,80 +142,6 @@ void FlushDenormals()
 {
     unsigned int control;
     _controlfp_s(&control, _DN_FLUSH, _MCW_DN);
-}
-
-bool PadConnected(uint32_t index)
-{
-    XINPUT_STATE state;
-    return pads::GetState(index, &state) == ERROR_SUCCESS;
-}
-
-namespace
-{
-std::atomic<bool> s_inputHeld{false};
-std::atomic<bool> s_padWaits[XUSER_MAX_COUNT]; // for every button to be let go, once the input isn't held any more
-
-bool PadWithheld(uint32_t index)
-{
-    return s_inputHeld || (index < XUSER_MAX_COUNT && s_padWaits[index]);
-}
-} // namespace
-
-void HoldInput(bool hold)
-{
-    if (!hold)
-    {
-        for (std::atomic<bool>& waits : s_padWaits)
-            waits = true;
-    }
-    s_inputHeld = hold;
-}
-
-uint32_t GetPadInput(uint32_t index, PadInput* input)
-{
-    XINPUT_STATE state = {};
-    const DWORD result = pads::GetState(index, &state);
-    *input = {};
-    if (index < XUSER_MAX_COUNT && !s_inputHeld && !state.Gamepad.wButtons)
-        s_padWaits[index] = false;
-    if (result != ERROR_SUCCESS)
-        return result;
-    input->packetNumber = state.dwPacketNumber;
-    if (PadWithheld(index))
-        return 0;
-    input->buttons = state.Gamepad.wButtons;
-    input->leftTrigger = state.Gamepad.bLeftTrigger;
-    input->rightTrigger = state.Gamepad.bRightTrigger;
-    input->thumbLX = state.Gamepad.sThumbLX;
-    input->thumbLY = state.Gamepad.sThumbLY;
-    input->thumbRX = state.Gamepad.sThumbRX;
-    input->thumbRY = state.Gamepad.sThumbRY;
-    return 0;
-}
-
-uint32_t SetPadVibration(uint32_t index, uint16_t left, uint16_t right)
-{
-    return pads::SetVibration(index, {left, right});
-}
-
-// Windows takes no flags here; the Xbox's any-user flag is the 255 index on both.
-uint32_t GetKeystroke(uint32_t index, uint32_t, Keystroke* keystroke)
-{
-    *keystroke = {};
-    if (s_inputHeld) // the system dialog reads them
-        return ERROR_EMPTY;
-    XINPUT_KEYSTROKE native = {};
-    const DWORD result = pads::GetKeystroke(index, &native);
-    if (result != ERROR_SUCCESS)
-        return result;
-    if (PadWithheld(native.UserIndex))
-        return ERROR_EMPTY;
-    keystroke->virtualKey = native.VirtualKey;
-    keystroke->unicode = static_cast<char16_t>(native.Unicode);
-    keystroke->flags = native.Flags;
-    keystroke->userIndex = native.UserIndex;
-    keystroke->hidCode = native.HidCode;
-    return 0;
 }
 
 Event* CreateAutoResetEvent(bool signaled)
@@ -310,94 +207,26 @@ void WaitEventOrTimer(Event* event, WaitTimer* timer, int64_t time)
     ::WaitForMultipleObjects(isTimed ? 2 : 1, handles, FALSE, INFINITE);
 }
 
-// Every heap shares the low arena; the handle only records that the heap was created.
-struct Heap
-{
-    size_t initialSize;
-};
-
-Heap* CreateHeap(size_t initialSize)
-{
-    return new Heap{initialSize};
-}
-
-void* HeapAlloc(Heap*, size_t size)
-{
-    auto* header = static_cast<HeapBlockHeader*>(low_heap::Alloc(sizeof(HeapBlockHeader) + size, 16));
-    if (!header)
-        return nullptr;
-    header->size = size;
-    return header + 1;
-}
-
-void* HeapRealloc(Heap*, void* block, size_t size)
-{
-    auto* header = static_cast<HeapBlockHeader*>(low_heap::Realloc(HeaderOf(block), sizeof(HeapBlockHeader) + size));
-    if (!header)
-        return nullptr;
-    header->size = size;
-    return header + 1;
-}
-
-bool HeapFree(Heap*, void* block)
-{
-    if (!block)
-        return false;
-    return low_heap::Free(HeaderOf(block));
-}
-
-size_t HeapSize(Heap*, const void* block)
-{
-    if (!block)
-        return static_cast<size_t>(-1);
-    return HeaderOf(block)->size;
-}
-
-void* PhysicalAlloc(size_t size, size_t alignment, uint32_t)
-{
-    return low_heap::Alloc(size, alignment);
-}
-
-void PhysicalFree(void* block)
-{
-    low_heap::Free(block);
-}
-
-size_t PhysicalSize(const void* block)
-{
-    return low_heap::Size(block);
-}
-
 uint64_t FreeMemory()
 {
     MEMORYSTATUSEX status = {sizeof(status)};
     return GlobalMemoryStatusEx(&status) ? status.ullAvailPhys : 0;
 }
 
-uint32_t GetLanguage()
+void EmptyPages(void* start, size_t size)
 {
-    return 1; // English
+    constexpr uintptr_t kPage = 4096;
+    const uintptr_t first = (reinterpret_cast<uintptr_t>(start) + kPage - 1) & ~(kPage - 1);
+    const uintptr_t end = (reinterpret_cast<uintptr_t>(start) + size) & ~(kPage - 1);
+    if (first >= end)
+        return;
+    // DiscardVirtualMemory does the same, but takes a hundred times as long once Direct3D 12 is there.
+    void* const pages = reinterpret_cast<void*>(first);
+    ::VirtualAlloc(pages, end - first, MEM_RESET, PAGE_READWRITE);
+    ::VirtualUnlock(pages, end - first); // which puts pages that aren't locked out of memory
 }
 
-uint32_t GetLocale()
-{
-    return 36; // United States
-}
-
-uint32_t GetGameRegion()
-{
-    return 0x00FF; // North America
-}
-
-uint32_t CheckPrivilege(uint32_t, uint32_t, bool* granted)
-{
-    *granted = true;
-    return 0;
-}
-
-namespace
-{
-std::string ExecutableDirectory()
+std::string GameFolder()
 {
     char path[MAX_PATH];
     const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
@@ -408,77 +237,8 @@ std::string ExecutableDirectory()
     return directory;
 }
 
-struct Mount
+std::string NativePath(std::string path)
 {
-    std::string name;
-    std::string folder;
-};
-std::mutex s_mountMutex;
-std::vector<Mount> s_mounts;
-
-std::vector<Mount>::iterator FindMount(const char* name, size_t length)
-{
-    return std::find_if(s_mounts.begin(), s_mounts.end(), [name, length](const Mount& mount) {
-        return mount.name.size() == length && _strnicmp(mount.name.c_str(), name, length) == 0;
-    });
-}
-} // namespace
-
-bool MountFolder(const char* name, const std::string& folder)
-{
-    const DWORD attributes = GetFileAttributesA(folder.c_str());
-    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY))
-        return false;
-    std::lock_guard lock(s_mountMutex);
-    if (FindMount(name, std::strlen(name)) != s_mounts.end())
-        return false;
-    s_mounts.push_back({name, folder});
-    return true;
-}
-
-bool UnmountFolder(const char* name)
-{
-    std::lock_guard lock(s_mountMutex);
-    const auto mount = FindMount(name, std::strlen(name));
-    if (mount == s_mounts.end())
-        return false;
-    s_mounts.erase(mount);
-    return true;
-}
-
-std::string UserFolder()
-{
-    const std::string folder = ExecutableDirectory() + "\\user";
-    CreateDirectoryA(folder.c_str(), nullptr);
-    return folder;
-}
-
-std::string HostPath(const char* path)
-{
-    if (const char* const colon = std::strchr(path, ':'))
-    {
-        std::lock_guard lock(s_mountMutex);
-        const auto mount = FindMount(path, static_cast<size_t>(colon - path));
-        if (mount != s_mounts.end())
-            return mount->folder + (colon[1] == '\\' ? "" : "\\") + (colon + 1);
-    }
-
-    struct Device
-    {
-        const char* prefix;
-        const char* folder;
-    };
-    static const Device kDevices[] = {{"GAME:", "\\content"}, {"UPDATE:", "\\content\\update"}};
-
-    for (const Device& device : kDevices)
-    {
-        const size_t length = std::strlen(device.prefix);
-        if (_strnicmp(path, device.prefix, length) != 0)
-            continue;
-        // "GAME:bundle\..." is as valid on the Xbox as "GAME:\bundle\...".
-        const char* rest = path + length;
-        return ExecutableDirectory() + device.folder + (*rest == '\\' ? "" : "\\") + rest;
-    }
     return path;
 }
 
@@ -724,49 +484,5 @@ uint64_t LocalTime()
     FILETIME time = {};
     ::SystemTimeToFileTime(&local, &time);
     return TicksOf(time);
-}
-
-BlockingQueue* CreateBlockingQueue()
-{
-    return new BlockingQueue();
-}
-
-void QueuePush(BlockingQueue* queue, void* item)
-{
-    {
-        std::lock_guard lock(queue->mutex);
-        queue->items.push_back(item);
-    }
-    queue->ready.notify_one();
-}
-
-void* QueuePop(BlockingQueue* queue)
-{
-    std::unique_lock lock(queue->mutex);
-    queue->ready.wait(lock, [queue] { return !queue->items.empty(); });
-    void* item = queue->items.front();
-    queue->items.pop_front();
-    return item;
-}
-
-bool QueueTryPop(BlockingQueue* queue, void** item)
-{
-    std::lock_guard lock(queue->mutex);
-    if (queue->items.empty())
-        return false;
-    *item = queue->items.front();
-    queue->items.pop_front();
-    return true;
-}
-
-bool QueueIsEmpty(BlockingQueue* queue)
-{
-    std::lock_guard lock(queue->mutex);
-    return queue->items.empty();
-}
-
-void DestroyQueue(BlockingQueue* queue)
-{
-    delete queue;
 }
 }

@@ -12,9 +12,9 @@ PFN_vkGetInstanceProcAddr OpenLibrary()
                    : nullptr;
 }
 
-const char* WindowExtension()
+std::vector<const char*> WindowExtensions()
 {
-    return VK_KHR_WIN32_SURFACE_EXTENSION_NAME;
+    return {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
 }
 
 VkSurfaceKHR MakeSurface(VkInstance instance, PFN_vkGetInstanceProcAddr getProcedure, void* window)

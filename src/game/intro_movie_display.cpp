@@ -53,7 +53,9 @@ void SharedVf4_helper_825BF130(IntroMovieDisplay* scene)
     {
         text[0] = 0;
         char key[64];
-        String_Printf(key, sizeof(key), "%S", Common_util_82A257D0(element));
+        const char16_t* const name = Common_util_82A257D0(element); // null for a text the scene doesn't have
+        WString_ToAscii(key, name ? name : u"(null)", sizeof(key));
+        key[sizeof(key) - 1] = '\0';
         LocTextReader_Get(&scene->locText, key, text, kTextSize, 1);
         Common_util_82A25780(element, text);
     }

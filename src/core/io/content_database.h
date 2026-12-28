@@ -20,22 +20,22 @@ struct ContentDatabaseEntry
 {
     AssetId id;
     uint32_t unk04[4];
-    wchar_t packageTitle[128]; // 0x14, the content's display name
-    uint32_t deviceId;         // 0x114, the content's device
+    char16_t packageTitle[128]; // 0x14, the content's display name
+    uint32_t deviceId;          // 0x114, the content's device
 };
 
 // vtable 0x8210F1A4, base 0x82166EC0. Describes one asset inside a content package.
 class ContentFileDesc : public IoFileDesc
 {
 public:
-    ContentFileDesc(const wchar_t* displayName, const AssetId* id, const char* path, uint32_t device, uint32_t revision,
-                  Profile* profile, const char* fileName); // 0x82298DE0
+    ContentFileDesc(const char16_t* displayName, const AssetId* id, const char* path, uint32_t device,
+                    uint32_t revision, Profile* profile, const char* fileName); // 0x82298DE0
 
-    wchar_t packageTitle[128] = {}; // 0x20, the package's display name
-    AssetId assetId = 0;            // 0x120, left unset for a null or 0 id
-    uint32_t deviceId;              // 0x124, the package's device
-    Profile* profile;               // 0x128, whose content it is
-    char packageFileName[43] = {};  // 0x12C, the package's file name; empty for one named after the id
+    char16_t packageTitle[128] = {}; // 0x20, the package's display name
+    AssetId assetId = 0;             // 0x120, left unset for a null or 0 id
+    uint32_t deviceId;               // 0x124, the package's device
+    Profile* profile;                // 0x128, whose content it is
+    char packageFileName[43] = {};   // 0x12C, the package's file name; empty for one named after the id
 };
 
 // IoFile's vtable 0x8210F038, 884 bytes on the Xbox. What the vtable 0x8210F338 database resolves keys to.
@@ -44,11 +44,11 @@ class AssetFileDesc : public IoFile
 public:
     explicit AssetFileDesc(const ContentFileDesc& desc); // 0x82298CA8
 
-    wchar_t packageTitle[128]; // 0x23C, the package's display name
-    uint32_t deviceId;         // 0x33C, the package's device
-    Profile* profile;          // 0x340, whose content it is
-    AssetId assetId;           // 0x344
-    char packageFileName[43];  // 0x348, the package's file name
+    char16_t packageTitle[128]; // 0x23C, the package's display name
+    uint32_t deviceId;          // 0x33C, the package's device
+    Profile* profile;           // 0x340, whose content it is
+    AssetId assetId;            // 0x344
+    char packageFileName[43];   // 0x348, the package's file name
 };
 
 // The database with vtable 0x8210F338, 152 bytes on the Xbox. A profile's save games, or with isMarketplace set the
@@ -176,4 +176,4 @@ ContentDatabaseEntry* ContentDatabase_CopyEntry(AssetDatabase* database, const u
 void Common_util_82298D58(const AssetFileDesc* file, char* out, uint32_t size);           // 0x82298D58
 void ContentDatabase_vf2_helper(ContentDatabase* database, uint32_t flags, uint32_t flags2);   // 0x82296630
 bool UsesStr_index_txt(ContentDatabase* database, uint32_t device, const char* fileName,
-                       const wchar_t* displayName); // 0x82296DF0
+                       const char16_t* displayName); // 0x82296DF0

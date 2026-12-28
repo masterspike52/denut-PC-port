@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -65,8 +66,8 @@ public:
     ~PictureQueue() { Stop(); }
 
     // The steps' values go to the fence. Those of a picture only do once it isn't shown any more, as it uses what they
-    // keep.
-    bool Start(Device& device);
+    // keep. willShow is called on this queue's thread before each picture is shown.
+    bool Start(Device& device, std::function<void()> willShow);
     void Stop(); // once the queue has everything
 
     void Add(Step step);
@@ -134,6 +135,7 @@ private:
     float LeftAt(int64_t at) const;
 
     Device* m_device = nullptr;
+    std::function<void()> m_willShow;
     platform::Event* m_event = nullptr;     // there may be something to do
     platform::WaitTimer* m_timer = nullptr; // for m_nextAt
     std::thread m_thread;
@@ -174,9 +176,10 @@ private:
 };
 
 template <typename Device>
-bool PictureQueue<Device>::Start(Device& device)
+bool PictureQueue<Device>::Start(Device& device, std::function<void()> willShow)
 {
     m_device = &device;
+    m_willShow = std::move(willShow);
     m_event = platform::CreateAutoResetEvent();
     m_timer = platform::CreateWaitTimer();
     if (!m_event || !m_timer)
@@ -492,6 +495,7 @@ void PictureQueue<Device>::Show(const Frame& frame, Kind kind)
     // Without an interval it takes the place of those the display still has. They'd never get fewer on their own, as there's
     // one for each that's shown, and all would be later by them.
     const bool replaces = frame.showAt ? platform::QueryCounter() > frame.showAt : std::exchange(m_isBehind, false);
+    m_willShow();
     const bool hasWaited = m_device->Present(frame, replaces ? 0 : frame.syncInterval);
     m_isBehind |= frame.showAt || (frame.syncInterval && !m_showsAgain && hasWaited);
     platform::ShowGameWindow();

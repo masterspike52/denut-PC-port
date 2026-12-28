@@ -30,6 +30,7 @@ struct ThetaInput
     float4 velocityAndLife : TEXCOORD1;
     float2 alphas : TEXCOORD2; // at its birth and its death
     float birth : TEXCOORD3;
+    uint corner : SV_VertexID;
 };
 
 struct ColouredInput
@@ -39,6 +40,7 @@ struct ColouredInput
     float4 velocityAndLife : TEXCOORD1;
     float4 colour : COLOR0;
     float birth : TEXCOORD2;
+    uint corner : SV_VertexID;
 };
 
 struct RingInput
@@ -50,6 +52,7 @@ struct RingInput
     float birth : TEXCOORD2;
     int packedAxis : NORMAL0; // 10, 11 and 11 bits
     float2 axisMotion : TEXCOORD3;
+    uint corner : SV_VertexID;
 };
 
 struct ThetaParticle
@@ -175,6 +178,7 @@ SpriteOutput Plain(ThetaInput input, uint features)
     const ThetaParticle particle = ReadParticle(input.position, input.sizesAndTurn, input.velocityAndLife, input.birth);
     if (!IsDead(particle))
         output = FinishPlain(particle, input.alphas, features);
+    PlaceCorner(input.corner, output.pointSize, output.vertex);
     return output;
 }
 
@@ -209,6 +213,7 @@ SpriteOutput Coloured(ColouredInput input, uint features)
     const ThetaParticle particle = ReadParticle(input.position, input.sizesAndTurn, input.velocityAndLife, input.birth);
     if (!IsDead(particle))
         output = FinishColoured(particle, 0.0, input.colour, features);
+    PlaceCorner(input.corner, output.pointSize, output.vertex);
     return output;
 }
 
@@ -222,6 +227,7 @@ SpriteOutput ColouredRing(RingInput input, uint features)
         const float3 shift = MoveAlongRing(ring, particle.age, Switch(0), particle.velocity);
         output = FinishColoured(particle, shift, input.colour, features);
     }
+    PlaceCorner(input.corner, output.pointSize, output.vertex);
     return output;
 }
 

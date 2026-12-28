@@ -38,7 +38,7 @@ struct FoamInput
 struct FoamOutput
 {
     VertexOutput vertex;
-    float cullDistance : SV_CullDistance;
+    float cullDistance : CULL_DISTANCE;
 };
 
 // Somewhere on the ground that can be seen.
@@ -101,6 +101,6 @@ FoamOutput MoveFoam(FoamInput input, uint id : SV_VertexID)
     FoamOutput output = (FoamOutput)0;
     Place(output.vertex, newPosition);
     output.vertex.texcoord0.xyz = place.xyy;
-    output.cullDistance = -1.0; // nothing is drawn
+    output.cullDistance = kCulled; // nothing is drawn
     return output;
 }

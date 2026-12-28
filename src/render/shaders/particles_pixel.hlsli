@@ -1,7 +1,7 @@
 #ifndef DENUT_PARTICLES_PIXEL_HLSLI
 #define DENUT_PARTICLES_PIXEL_HLSLI
 
-#include "pixel.hlsli"
+#include "point_place.hlsli"
 
 // For particles that are drawn as points, with the constants that Common_util_821F9DC8 in gpu_particles.cpp sets.
 

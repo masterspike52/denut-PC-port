@@ -82,7 +82,7 @@ uint32_t CloseHandle(void* handle)
 }
 
 // 0x826F0298. The game never gives a name or attributes.
-void* CreateEventW(void*, int32_t manualReset, int32_t initialState, const wchar_t*)
+void* CreateEventW(void*, int32_t manualReset, int32_t initialState, const char16_t*)
 {
     return manualReset ? platform::CreateManualResetEvent(initialState != 0)
                        : platform::CreateAutoResetEvent(initialState != 0);

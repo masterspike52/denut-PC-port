@@ -138,14 +138,14 @@ UIScene* WaitingScene(int32_t scene)
     return UIScene_FromObject(App_FindScene(g_app, static_cast<uint32_t>(scene)));
 }
 
-// Inlined twice in UsesStr_storage_cancelsavedevice: mounts a storage database for the request's profile.
+// Inlined twice in UsesStr_storage_cancelsavedevice: mounts a storage database for the request's profile. The caller
+// has counted it in mountsRunning.
 void MountForRequest(PlayerSaveRequest* request, Profile* profile, uint32_t database)
 {
     ContentDatabase storage(static_cast<uint8_t>(database), 4, 2, profile, request->changesSaveDevice, false, g_fileManager);
     auto* data = static_cast<AssetRequestData*>(Mem_Alloc(sizeof(AssetRequestData)));
     std::memset(data, 0, sizeof(AssetRequestData));
     data->callbackData = request;
-    ++request->mountsRunning;
     FileManager_AddDatabase(&storage, UsesStr_storage_cancelsavedevice_callback, data);
     IoThread_Kick();
 }
@@ -569,6 +569,9 @@ void UsesStr_storage_cancelsavedevice(void* arg, Profile* profile)
     Player_OnInviteAccepted(profile);
     if (Profile_FindLocal_wrapper(profile))
     {
+        // Port only: both mounts are counted before the first starts. The Xbox counts each as it starts, so a first
+        // one that ends early frees the request under the second.
+        request->mountsRunning += request->changesSaveDevice ? 2 : 1;
         if (request->changesSaveDevice)
         {
             SaveQueue_util_822877E8(profile, Player_Owner(profile));
@@ -981,8 +984,7 @@ bool Player_SaveGame(Profile* player)
         return false;
     Player_SaveGame_helper(Common_util_824B4CE0());
     char16_t name[kSaveNameSize] = {};
-    wcsncpy_s(reinterpret_cast<wchar_t*>(name), kSaveNameSize, reinterpret_cast<const wchar_t*>(g_saveDisplayName),
-              kSaveNameSize - 1);
+    WString_CopyN(name, kSaveNameSize, g_saveDisplayName, kSaveNameSize - 1);
     AssetId id;
     Player_GetSaveSlotAssetId(0, &id);
     const uint32_t size = Player_GetSaveDataSize();
@@ -994,8 +996,8 @@ bool Player_SaveGame(Profile* player)
     auto* backup = static_cast<SaveBackup*>(Mem_Alloc(sizeof(SaveBackup)));
     backup->saveCopy = copy;
     backup->profile = player;
-    if (!Storage_SaveAssetAsync(&id, reinterpret_cast<const wchar_t*>(name), reinterpret_cast<uintptr_t>(data),
-                                AudioVolumes_callback, Mem_Free_wrapper_824E9330, backup, player, true))
+    if (!Storage_SaveAssetAsync(&id, name, reinterpret_cast<uintptr_t>(data), AudioVolumes_callback,
+                                Mem_Free_wrapper_824E9330, backup, player, true))
     {
         Mem_Free(data);
         Mem_Free(copy);
@@ -1202,13 +1204,12 @@ void AudioVolumes_Update()
         if (player->hasBackupToWrite && player->canSave && !player->isGuest && !player->isSignedOut)
         {
             char16_t name[kSaveNameSize] = {};
-            wcsncpy_s(reinterpret_cast<wchar_t*>(name), kSaveNameSize,
-                      reinterpret_cast<const wchar_t*>(g_saveDisplayName), kSaveNameSize - 1);
+            WString_CopyN(name, kSaveNameSize, g_saveDisplayName, kSaveNameSize - 1);
             AssetId id;
             Player_GetSaveSlotAssetId(1, &id);
             void* data = player->backupSave;
-            if (!Storage_SaveAssetAsync(&id, reinterpret_cast<const wchar_t*>(name), reinterpret_cast<uintptr_t>(data),
-                                        AudioVolumes_callback, Mem_Free_wrapper_824E9330, nullptr, player, true))
+            if (!Storage_SaveAssetAsync(&id, name, reinterpret_cast<uintptr_t>(data), AudioVolumes_callback,
+                                        Mem_Free_wrapper_824E9330, nullptr, player, true))
                 Mem_Free(data);
             player->hasBackupToWrite = 0;
             player->backupSave = nullptr;
@@ -1453,7 +1454,7 @@ void Common_util_callback(IoResult* result, void* userData)
 
 // 0x8228F5C8. Writes what fetch gives for fetchArg to the profile's save or content database, named by tag.
 // The saving icon stays up until the write completes.
-bool Storage_SaveAssetAsync(const AssetId* id, const wchar_t* tag, uintptr_t fetchArg, AssetDataFetch fetch,
+bool Storage_SaveAssetAsync(const AssetId* id, const char16_t* tag, uintptr_t fetchArg, AssetDataFetch fetch,
                             IoCallback callback, void* userData, Profile* profile, bool saveDatabase)
 {
     if (!*id)
@@ -1503,7 +1504,7 @@ void Storage_OnSaveWritten(IoResult*, void* userData)
 }
 
 // 0x8228F2C0. Storage_SaveAssetAsync to the profile's content database, waiting until the write completes.
-bool Storage_SaveAssetSync(const AssetId* id, const wchar_t* tag, uintptr_t fetchArg, AssetDataFetch fetch,
+bool Storage_SaveAssetSync(const AssetId* id, const char16_t* tag, uintptr_t fetchArg, AssetDataFetch fetch,
                            Profile* profile)
 {
     if (!*id)

@@ -1,7 +1,9 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -43,7 +45,8 @@ struct KeptVertexData
 static_assert(sizeof(KeptVertexData) % 16 == 0 && sizeof(KeptVertexData) <= kMostVertexModelConstants);
 static_assert(sizeof(MaterialConstants) <= kMostPixelModelConstants);
 
-// It stays as it is once it's drawn, but for what ModelObjects has at its end.
+// It stays as it is once it's drawn, but for what ModelObjects has at its end. A world has thousands, so what differs in
+// size from one to the next is only as big as it has to be.
 struct KeptModel
 {
     KeptVertexData vertexData;
@@ -54,17 +57,17 @@ struct KeptModel
     bool isShiny;           // WorkOutShine's; false when each draw brings its own material
     bool hasLive;           // textures that the GPU can draw to
     uint32_t materialBytes; // 0 when each draw brings its own
-    MaterialConstants material;
-    ShineMaterial shine;
+    std::unique_ptr<std::byte[]> material; // so much of a MaterialConstants
+    std::unique_ptr<const ShineMaterial> shine; // when it's shiny
     uint32_t readCount;
-    TextureFetch textures[kMaterialReads];
-    SamplerFetch samplers[kMaterialReads];
+    std::unique_ptr<TextureFetch[]> textures; // one for each read, as are the samplers
+    std::unique_ptr<SamplerFetch[]> samplers;
 
     std::atomic<uint64_t> made{0}; // the backend's model, and above its 32 bits when what it's made from was looked at
     uint64_t lookedAt = 0;         // the same as an age
     uint32_t turn = 0;
     bool isListed = false;
-    BufferId madeBuffers[2] = {};
+    BufferSlice madeBuffers[2] = {};
     uint32_t madeAnisotropy = 0; // g_leastAnisotropy
     TextureId madeTextures[kMaterialReads] = {};
     uint32_t stacks[kMaterialReads] = {}; // for PixelDrawConstants, and whether there are any

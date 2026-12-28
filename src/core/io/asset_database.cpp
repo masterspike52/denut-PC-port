@@ -118,10 +118,10 @@ uint32_t IndexedAssetDatabase::Poll(FileManager*)
     reader.line[0] = '\0';
     for (const char* line = TextReader_NextLine(&reader); line; line = TextReader_NextLine(&reader))
     {
-        char name[128];
+        char name[128] = {};
         uint32_t revision = 0;
         float version = 0.0f;
-        sscanf_s(line, "%s %u %f", name, static_cast<unsigned>(sizeof(name)), &revision, &version);
+        std::sscanf(line, "%127s %u %f", name, &revision, &version);
         const AssetId assetId = AssetId_FromName(name, 0);
 
         AssetNames_Register(name);

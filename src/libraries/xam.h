@@ -87,13 +87,13 @@ struct XDeviceData
     uint32_t deviceType;
     uint64_t totalBytes;
     uint64_t freeBytes;
-    wchar_t friendlyName[27];
+    char16_t friendlyName[27];
 };
 struct XContentData // 308 bytes
 {
     uint32_t deviceId;
     uint32_t contentType;
-    wchar_t displayName[128];
+    char16_t displayName[128];
     char fileName[42];
 };
 struct XContentCrossTitleData // 312 bytes
@@ -162,7 +162,7 @@ void* FindFirstFileA(const char* path, XFindData* data); // 0x826F1250
 int32_t FindNextFileA(void* find, XFindData* data);      // 0x826F17C8
 
 // The rest of XAPI: events, errors, modules and time.
-void* CreateEventW(void* attributes, int32_t manualReset, int32_t initialState, const wchar_t* name); // 0x826F0298
+void* CreateEventW(void* attributes, int32_t manualReset, int32_t initialState, const char16_t* name); // 0x826F0298
 uint32_t j_GetLastError();                                              // 0x826F1A78
 void* GetModuleHandleA(const char* name);                               // 0x826F4210
 void GetLocalTime(XSystemTime* time);                                   // 0x826F4250

@@ -38,7 +38,9 @@
 #include "render/memory_pool.h"
 #include "render/picture_device_d3d12.h"
 #include "render/pipeline_workers.h"
+#include "render/shader_code.h"
 #include "render/slot_map.h"
+#include "render/spare_blocks.h"
 #include "render/work_clock.h"
 
 namespace render
@@ -58,7 +60,7 @@ constexpr uint32_t kMostHelpers = 3;
 
 constexpr uint32_t kUploadBlockSize = 8u << 20;
 constexpr uint32_t kMostConstantBytes = 4096; // of the game's 256 registers
-constexpr size_t kMaxIdleBlocks = 16; // staging starts with as many, since making one can take milliseconds
+constexpr size_t kMostIdleSlices = 2; // blocks with slices of the caller's, which stay buffers
 constexpr uint64_t kMaxPendingStaging = 256ull << 20; // written between submits before the backend submits by itself
 constexpr uint32_t kZerosSize = 65536;                // the most a constant buffer can hold
 
@@ -294,7 +296,8 @@ struct Buffer
     HeapPlace place;
     D3D12_GPU_VIRTUAL_ADDRESS address = 0;
     uint32_t size = 0;
-    bool upload = false; // always readable, never written by the GPU's draws
+    bool fixed = false;  // always readable, never written by the GPU's draws
+    bool upload = false; // one of those that's for uploads
 
     // What the CPU writes, when resource is the GPU's own copy, and the range of it that draws read since the last submit.
     ComPtr<ID3D12Resource> source;
@@ -306,13 +309,7 @@ struct Buffer
     uint32_t copiedTo = 0;
 
     // Descriptors of the parts that draws have read as raw memory, as copying one is much faster than making it.
-    struct RawPart
-    {
-        uint32_t offset;
-        uint32_t size;
-        View view;
-    };
-    std::vector<RawPart> rawParts;
+    std::unordered_map<uint64_t, View> rawParts; // by offset, above the 32 bits of the size
 
     std::unique_ptr<Buffer> shadow; // what draws read when they also write the buffer
     uint64_t memoryDraw = 0;       // the last draws that write it, and that it had its barrier for
@@ -360,7 +357,7 @@ struct ShaderInput
 struct Shader
 {
     Stage stage;
-    std::vector<uint8_t> code;
+    std::span<const uint8_t> code;
 
     // What it declares, a bit for each slot; everything when that isn't known.
     uint64_t textures = UINT64_MAX;
@@ -388,7 +385,7 @@ struct UploadArena
     std::unique_ptr<UploadBlock> current;
     std::vector<std::unique_ptr<UploadBlock>> full;
     std::deque<std::unique_ptr<UploadBlock>> busy; // in the order of their fences
-    std::vector<std::unique_ptr<UploadBlock>> idle;
+    std::vector<std::unique_ptr<UploadBlock>> idle; // those with an id
 };
 
 struct UploadSpace
@@ -848,6 +845,7 @@ uint64_t SlotBits(const D3D11_SHADER_INPUT_BIND_DESC& desc, uint32_t first, uint
 // A null descriptor must have the dimension the shader declares, and draws don't list every slot.
 void Reflect(Shader& shader)
 {
+    const ShaderCodeUse use(shader.code);
     ComPtr<ID3D11ShaderReflection> reflection;
     D3D11_SHADER_DESC desc = {};
     if (FAILED(D3DReflect(shader.code.data(), shader.code.size(), IID_PPV_ARGS(&reflection))) ||
@@ -962,6 +960,7 @@ public:
     TextureId CreateTexture(const TextureDesc& desc) override;
     void DestroyTexture(TextureId texture) override;
     BufferId CreateBuffer(uint32_t size) override;
+    BufferId CreateFixedBuffer(uint32_t size) override;
     void DestroyBuffer(BufferId buffer) override;
     ShaderId CreateShader(Stage stage, std::span<const uint8_t> bytecode) override;
     void DestroyShader(ShaderId shader) override;
@@ -981,6 +980,7 @@ public:
     void WriteTexture(TextureId texture, uint32_t slice, uint32_t level, const void* data, uint32_t rowPitch,
                       uint32_t slicePitch) override;
     void WriteBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size) override;
+    void FillBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size) override;
     BufferSlice Upload(UploadKind kind, const void* data, uint32_t size) override;
     MappedBuffer CreateMappedBuffer(uint32_t size) override;
     uint64_t LastSubmit() const override { return lastFence_; }
@@ -1024,7 +1024,7 @@ private:
     struct PipelineJob
     {
         PipelineKey key;
-        std::array<std::vector<uint8_t>, kStageCount> code;
+        std::array<std::span<const uint8_t>, kStageCount> code;
         std::vector<D3D12_INPUT_ELEMENT_DESC> layout;
     };
     using PipelineMap = std::unordered_map<PipelineKey, Pipeline, BytesHash<PipelineKey>, BytesEqual<PipelineKey>>;
@@ -1277,6 +1277,7 @@ private:
     std::vector<Buffer*> uploads_; // that the GPU has copies of
     UploadArena slices_;  // the caller's, until Submit
     UploadArena staging_; // copied from, until the list is submitted
+    SpareBlocks<UploadBlock> spareBlocks_;
     uint64_t stagingPending_ = 0;
     ComPtr<ID3D12Resource> zeros_;
     ComPtr<ID3D12Resource> readback_;
@@ -1370,8 +1371,8 @@ HRESULT D3D12Backend::CreateRootSignature()
     static_assert(kEndOfShared == kMaxSamplerSlot);
 
     std::array<D3D12_ROOT_PARAMETER, kRootParameterCount> parameters = {};
-    constexpr D3D12_SHADER_VISIBILITY kStages[kStageCount] = {
-        D3D12_SHADER_VISIBILITY_VERTEX, D3D12_SHADER_VISIBILITY_GEOMETRY, D3D12_SHADER_VISIBILITY_PIXEL};
+    constexpr D3D12_SHADER_VISIBILITY kStages[kStageCount] = {D3D12_SHADER_VISIBILITY_VERTEX,
+                                                              D3D12_SHADER_VISIBILITY_PIXEL};
     for (uint32_t stage = 0; stage < kStageCount; ++stage)
     {
         for (uint32_t slot = 0; slot < kConstantSlots; ++slot)
@@ -1414,7 +1415,8 @@ HRESULT D3D12Backend::CreateRootSignature()
     desc.pParameters = parameters.data();
     desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
                  D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
-                 D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS;
+                 D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
+                 D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS;
 
     ComPtr<ID3DBlob> blob;
     ComPtr<ID3DBlob> errors;
@@ -1594,19 +1596,14 @@ bool D3D12Backend::Init(HWND window, uint32_t width, uint32_t height, std::strin
     zeros_ = CreateBufferResource(D3D12_HEAP_TYPE_DEFAULT, kZerosSize); // which is how it starts
     if (!zeros_)
         return Fail(why, "no memory for constants", device_->GetDeviceRemovedReason());
-    while (staging_.idle.size() < kMaxIdleBlocks)
-    {
-        std::unique_ptr<UploadBlock> block = MakeUploadBlock(kUploadBlockSize);
-        if (!block)
-            break;
-        staging_.idle.push_back(std::move(block));
-    }
+    spareBlocks_.Start([this] { return MakeUploadBlock(kUploadBlockSize); });
 
     helpers_ = std::make_unique<Helpers>(
         std::clamp(std::thread::hardware_concurrency() / kProcessorsPerHelper, 1u, kMostHelpers));
     for (uint32_t i = 0; i < helpers_->WorkerCount(); ++i)
         partMakers_.push_back(std::make_unique<Maker>());
-    if (!pictureDevice_.Start(device_.Get(), queue_.Get(), fence_.Get()) || !recorder_.Start(pictureDevice_))
+    if (!pictureDevice_.Start(device_.Get(), queue_.Get(), fence_.Get()) ||
+        !recorder_.Start(pictureDevice_, [this] { pipelineWorkers_.NotePicture(); }))
         return Fail(why, "no way to show pictures", device_->GetDeviceRemovedReason());
     OpenList();
 
@@ -1946,8 +1943,9 @@ void D3D12Backend::RetireTexture(Texture& texture)
 void D3D12Backend::RetireBuffer(Buffer& buffer)
 {
     Retire(std::move(buffer.resource), &bufferHeaps_, buffer.place);
-    for (Buffer::RawPart& part : buffer.rawParts)
-        resourceViews_.Free(part.view);
+    Retire(std::move(buffer.source), nullptr, {});
+    for (auto& [part, view] : buffer.rawParts)
+        resourceViews_.Free(view);
     buffer.rawParts.clear();
     if (buffer.shadow)
         RetireBuffer(*buffer.shadow);
@@ -2027,7 +2025,7 @@ UploadSpace D3D12Backend::AllocateUpload(UploadArena& arena, uint32_t size, uint
     if (arena.current)
         arena.full.push_back(std::move(arena.current));
     if (arena.idle.empty())
-        arena.current = MakeUploadBlock(kUploadBlockSize);
+        arena.current = spareBlocks_.Take();
     else
     {
         arena.current = std::move(arena.idle.back());
@@ -2056,11 +2054,11 @@ void D3D12Backend::ReclaimUploads(UploadArena& arena)
     {
         std::unique_ptr<UploadBlock> block = std::move(arena.busy.front());
         arena.busy.pop_front();
-        if (block->size == kUploadBlockSize && arena.idle.size() < kMaxIdleBlocks)
-        {
-            block->used = 0;
+        block->used = 0;
+        if (block->size == kUploadBlockSize && block->id == BufferId::None)
+            spareBlocks_.Give(std::move(block));
+        else if (block->size == kUploadBlockSize && arena.idle.size() < kMostIdleSlices)
             arena.idle.push_back(std::move(block));
-        }
         else if (const std::unique_ptr<Buffer> removed = buffers_.Remove(block->id))
             std::erase(uploads_, removed.get());
     }
@@ -2169,7 +2167,7 @@ void D3D12Backend::UseSubresource(Texture& texture, uint32_t subresource, D3D12_
 // The first use in a list promotes the buffer to what it needs, and more reads can be added to those.
 bool D3D12Backend::ReadWithoutBarrier(Buffer& buffer, D3D12_RESOURCE_STATES need) const
 {
-    if (buffer.upload)
+    if (buffer.fixed)
         return true;
     const auto list = static_cast<uint32_t>(listSerial_);
     BufferUse use = buffer.use.load(std::memory_order_relaxed);
@@ -2190,7 +2188,7 @@ bool D3D12Backend::ReadWithoutBarrier(Buffer& buffer, D3D12_RESOURCE_STATES need
 void D3D12Backend::UseBuffer(Buffer& buffer, D3D12_RESOURCE_STATES need)
 {
     const bool reads = (need & ~kBufferRead) == 0;
-    if (buffer.upload || (reads && ReadWithoutBarrier(buffer, need)))
+    if (buffer.fixed || (reads && ReadWithoutBarrier(buffer, need)))
         return;
     const auto list = static_cast<uint32_t>(listSerial_);
     const BufferUse use = buffer.use.load(std::memory_order_relaxed);
@@ -2416,12 +2414,23 @@ BufferId D3D12Backend::CreateBuffer(uint32_t size)
     return buffer ? buffers_.Add(std::move(buffer)) : BufferId::None;
 }
 
+BufferId D3D12Backend::CreateFixedBuffer(uint32_t size)
+{
+    std::unique_ptr<Buffer> buffer = MakeBuffer(size);
+    if (!buffer)
+        return BufferId::None;
+    buffer->fixed = true;
+    return buffers_.Add(std::move(buffer));
+}
+
 void D3D12Backend::DestroyBuffer(BufferId buffer)
 {
-    const Buffer* found = buffers_.Find(buffer);
-    if (!found || found->upload)
+    const std::unique_ptr<Buffer> removed = buffers_.Remove(buffer);
+    if (!removed)
         return;
-    RetireBuffer(*buffers_.Remove(buffer));
+    if (removed->upload)
+        std::erase(uploads_, removed.get());
+    RetireBuffer(*removed);
 }
 
 ShaderId D3D12Backend::CreateShader(Stage stage, std::span<const uint8_t> bytecode)
@@ -2430,7 +2439,7 @@ ShaderId D3D12Backend::CreateShader(Stage stage, std::span<const uint8_t> byteco
         return ShaderId::None;
     auto shader = std::make_unique<Shader>();
     shader->stage = stage;
-    shader->code.assign(bytecode.begin(), bytecode.end());
+    shader->code = bytecode;
     if (stage != Stage::Pixel)
         ReflectOnce(shader.get());
     return shaders_.Add(std::move(shader));
@@ -2451,7 +2460,7 @@ void D3D12Backend::DestroyShader(ShaderId shader)
     for (auto it = pipelines_.begin(); it != pipelines_.end();)
     {
         const PipelineState& state = it->first.state;
-        if (state.vertex == shader || state.geometry == shader || state.pixel == shader)
+        if (state.vertex == shader || state.pixel == shader)
         {
             pipelineWorkers_.WaitFor(it->second);
             Retire(std::move(it->second.object));
@@ -2552,7 +2561,7 @@ void D3D12Backend::WriteTexture(TextureId texture, uint32_t slice, uint32_t leve
 void D3D12Backend::WriteBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size)
 {
     Buffer* found = buffers_.Find(buffer);
-    if (!found || found->upload || !data || offset >= found->size)
+    if (!found || found->fixed || !data || offset >= found->size)
         return;
     size = std::min(size, found->size - offset);
     if (!size)
@@ -2566,6 +2575,21 @@ void D3D12Backend::WriteBuffer(BufferId buffer, uint32_t offset, const void* dat
     PrepareBufferCopy(*found, offset, size);
     FlushBarriers();
     CopyBufferPart(found->resource.Get(), offset, space.block->resource.Get(), space.offset, size);
+}
+
+void D3D12Backend::FillBuffer(BufferId buffer, uint32_t offset, const void* data, uint32_t size)
+{
+    const Buffer* const found = buffers_.Find(buffer);
+    if (!found || !data || !size || offset > found->size || size > found->size - offset)
+        return;
+    const UploadSpace space = AllocateStaging(size, 16);
+    if (!space.block)
+        return;
+    std::memcpy(space.block->memory + space.offset, data, size);
+    recorded_ = true;
+    recorder_.Ahead().Add([dest = found->resource.Get(), source = space.block->resource.Get(), offset,
+                           from = space.offset, size](ID3D12GraphicsCommandList* list, const std::byte*)
+                          { list->CopyBufferRegion(dest, offset, source, from, size); });
 }
 
 BufferSlice D3D12Backend::Upload(UploadKind kind, const void* data, uint32_t size)
@@ -2598,7 +2622,7 @@ BufferId D3D12Backend::AddUploadBuffer(const UploadBlock& block)
         buffer->resource = block.resource;
     buffer->address = buffer->resource->GetGPUVirtualAddress();
     buffer->size = block.size;
-    buffer->upload = true;
+    buffer->fixed = buffer->upload = true;
     return buffers_.Add(std::move(buffer));
 }
 
@@ -2999,6 +3023,8 @@ void D3D12Backend::WarmPixelShader(std::span<const uint8_t> pixel) const
                           D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0});
     D3D12_GRAPHICS_PIPELINE_STATE_DESC desc = {};
     desc.pRootSignature = rootSignature_.Get();
+    const ShaderCodeUse vertexUse(warmVertex_.code);
+    const ShaderCodeUse pixelUse(pixel);
     desc.VS = {warmVertex_.code.data(), warmVertex_.code.size()};
     desc.PS = {pixel.data(), pixel.size()};
     desc.InputLayout = {layout.data(), static_cast<UINT>(layout.size())};
@@ -3018,7 +3044,7 @@ void D3D12Backend::WarmPixelShader(std::span<const uint8_t> pixel) const
 std::optional<D3D12Backend::PipelineJob> D3D12Backend::MakePipelineJob(const PipelineKey& key) const
 {
     PipelineJob job{key, {}, {}};
-    const ShaderId ids[kStageCount] = {key.state.vertex, key.state.geometry, key.state.pixel};
+    const ShaderId ids[kStageCount] = {key.state.vertex, key.state.pixel};
     for (uint32_t i = 0; i < kStageCount; ++i)
     {
         const Shader* const shader = shaders_.Find(ids[i]);
@@ -3032,21 +3058,29 @@ std::optional<D3D12Backend::PipelineJob> D3D12Backend::MakePipelineJob(const Pip
         return std::nullopt;
     if (layout)
         job.layout = layouts_[layout - 1];
+    for (D3D12_INPUT_ELEMENT_DESC& element : job.layout)
+    {
+        if (!key.state.instanced)
+            break;
+        element.InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA;
+        element.InstanceDataStepRate = 1;
+    }
     return job;
 }
 
 D3D12Backend::PipelineObject D3D12Backend::MakePipeline(const PipelineJob& job) const
 {
     const PipelineState& state = job.key.state;
+    static_assert(kStageCount == 2);
+    const ShaderCodeUse uses[] = {ShaderCodeUse(job.code[0]), ShaderCodeUse(job.code[1])};
     const auto codeOf = [&](Stage stage) -> D3D12_SHADER_BYTECODE
     {
-        const std::vector<uint8_t>& code = job.code[static_cast<uint32_t>(stage)];
+        const std::span<const uint8_t> code = job.code[static_cast<uint32_t>(stage)];
         return {code.empty() ? nullptr : code.data(), code.size()};
     };
     D3D12_GRAPHICS_PIPELINE_STATE_DESC desc = {};
     desc.pRootSignature = rootSignature_.Get();
     desc.VS = codeOf(Stage::Vertex);
-    desc.GS = codeOf(Stage::Geometry);
     desc.PS = codeOf(Stage::Pixel);
     if (!job.layout.empty())
         desc.InputLayout = {job.layout.data(), static_cast<UINT>(job.layout.size())};
@@ -3388,15 +3422,14 @@ void D3D12Backend::BindTextures(Maker& maker, UINT parameter, const TextureViews
 View D3D12Backend::RawViewOf(Maker& maker, const RawView& wanted)
 {
     constexpr size_t kMostParts = 32;
+    constexpr size_t kMostFixedParts = 4096; // of the many things in a fixed buffer
     Buffer& buffer = *wanted.buffer;
     if (buffer.upload)
         return {};
-    for (const Buffer::RawPart& part : buffer.rawParts)
-    {
-        if (part.offset == wanted.offset && part.size == wanted.size)
-            return part.view;
-    }
-    if (buffer.rawParts.size() >= kMostParts)
+    const uint64_t part = uint64_t{wanted.offset} << 32 | wanted.size;
+    if (const auto known = buffer.rawParts.find(part); known != buffer.rawParts.end())
+        return known->second;
+    if (buffer.rawParts.size() >= (buffer.fixed ? kMostFixedParts : kMostParts))
         return {};
     if (maker.part)
     {
@@ -3408,7 +3441,7 @@ View D3D12Backend::RawViewOf(Maker& maker, const RawView& wanted)
     {
         const D3D12_SHADER_RESOURCE_VIEW_DESC desc = RawReadDesc(wanted.offset, wanted.size);
         device_->CreateShaderResourceView(wanted.resource, &desc, view.handle);
-        buffer.rawParts.push_back({wanted.offset, wanted.size, view});
+        buffer.rawParts.emplace(part, view);
     }
     return view;
 }
@@ -3959,7 +3992,7 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
     for (const RawBinding& binding : draw.memory)
     {
         Buffer* buffer = buffers_.Find(binding.slice.buffer);
-        if (buffer && !buffer->upload)
+        if (buffer && !buffer->fixed)
             buffer->memoryDraw = drawSerial_;
     }
 
@@ -3969,8 +4002,7 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
     for (const TextureBinding& binding : draw.textures)
     {
         const auto kind = static_cast<uint32_t>(binding.view);
-        if (binding.slot >= kMaxTextureSlot || kind >= kViewKindCount || binding.stage == Stage::Geometry ||
-            (binding.stage == Stage::Pixel && !pixel))
+        if (binding.slot >= kMaxTextureSlot || kind >= kViewKindCount || (binding.stage == Stage::Pixel && !pixel))
             continue;
         Texture* texture = textures_.Find(binding.texture);
         if (texture && !Fits(texture->desc, binding.view))
@@ -4023,7 +4055,7 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
         indices.Format = draw.indexSize == 4 ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT;
     }
 
-    const bool stages[kStageCount] = {true, state.geometry != ShaderId::None, pixel != nullptr};
+    const bool stages[kStageCount] = {true, pixel != nullptr};
     std::array<D3D12_GPU_VIRTUAL_ADDRESS, kStageCount * kConstantSlots> constants{};
     for (uint32_t i = 0; i < constants.size(); ++i)
     {
@@ -4058,7 +4090,7 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
         const uint32_t slot = binding.slot - kFirstMemorySlot;
         memory.filled |= 1ull << slot;
         Buffer* buffer = buffers_.Find(binding.slice.buffer);
-        if (!buffer || buffer->upload || !binding.slice.size || binding.slice.offset >= buffer->size)
+        if (!buffer || buffer->fixed || !binding.slice.size || binding.slice.offset >= buffer->size)
             continue;
         if (buffer->barrierDraw != drawSerial_)
         {
@@ -4136,11 +4168,12 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
     if (!part)
         SetDrawing(true);
     if (indexed)
-        commands.Add([count = draw.count, first = draw.first, baseVertex = draw.baseVertex](List* list, const std::byte*)
-                     { list->DrawIndexedInstanced(count, 1, first, baseVertex, 0); });
+        commands.Add([count = draw.count, instances = draw.instances, first = draw.first,
+                      baseVertex = draw.baseVertex](List* list, const std::byte*)
+                     { list->DrawIndexedInstanced(count, instances, first, baseVertex, 0); });
     else
-        commands.Add([count = draw.count, first = draw.first](List* list, const std::byte*)
-                     { list->DrawInstanced(count, 1, first, 0); });
+        commands.Add([count = draw.count, instances = draw.instances, first = draw.first](List* list, const std::byte*)
+                     { list->DrawInstanced(count, instances, first, 0); });
     return true;
 }
 

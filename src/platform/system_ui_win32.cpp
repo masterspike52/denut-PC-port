@@ -26,7 +26,7 @@
 #include <utility>
 #include <vector>
 
-#include "platform/pads_win32.h"
+#include "platform/pads.h"
 #include "platform/window.h"
 
 namespace platform
@@ -224,10 +224,10 @@ protected:
     // For the ones the player works with: brings it up and reads the pads.
     void Activate()
     {
-        XINPUT_KEYSTROKE stale{};
+        Keystroke stale{};
         for (int i = 0; i < kStaleKeystrokes; ++i)
         {
-            if (pads::GetKeystroke(XUSER_INDEX_ANY, &stale) != ERROR_SUCCESS)
+            if (pads::GetKeystroke(kAnyUser, &stale) != 0)
                 break;
         }
         ::ShowWindow(window, SW_SHOW);
@@ -301,11 +301,11 @@ private:
 
     void ReadPads()
     {
-        XINPUT_KEYSTROKE stroke{};
-        while (window && pads::GetKeystroke(XUSER_INDEX_ANY, &stroke) == ERROR_SUCCESS)
+        Keystroke stroke{};
+        while (window && pads::GetKeystroke(kAnyUser, &stroke) == 0)
         {
-            if (stroke.Flags & XINPUT_KEYSTROKE_KEYDOWN)
-                OnPadKey(stroke.VirtualKey, (stroke.Flags & XINPUT_KEYSTROKE_REPEAT) != 0);
+            if (stroke.flags & pads::kPressed)
+                OnPadKey(stroke.virtualKey, (stroke.flags & pads::kRepeated) != 0);
         }
     }
 

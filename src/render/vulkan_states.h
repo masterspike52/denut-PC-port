@@ -50,6 +50,8 @@ VkCompareOp CompareOf(uint8_t func);
 VkCullModeFlags CullOf(uint8_t cull);
 VkPipelineColorBlendAttachmentState BlendOf(const BlendTarget& blend);
 VkSamplerCreateInfo SamplerInfoOf(const SamplerState& state, const VkPhysicalDeviceLimits& limits);
+// The count itself where the card has it for every target, or else the next one that it has, higher ones first.
+uint32_t SamplesOf(uint32_t wanted, const VkPhysicalDeviceLimits& limits);
 
 inline VkStencilOp StencilOf(uint8_t op)
 {

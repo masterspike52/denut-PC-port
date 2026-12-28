@@ -20,6 +20,7 @@
 #include "core/io/file_streamer.h"
 #include "core/memory.h"
 #include "core/recursive_lock.h"
+#include "core/string_util.h"
 #include "core/vector_constants.h"
 #include "game/anim_clip.h"
 #include "game/anim_layers.h"
@@ -1077,7 +1078,7 @@ Effect** ModelInstance_CreateEffects(EffectManager* manager, const ModelChunk32*
             uint32_t type = kEffectTypeCount;
             for (uint32_t i = 0; i < kEffectTypeCount; ++i)
             {
-                if (!_stricmp(kEffectTypeNames[i], entry->effectType))
+                if (!String_CompareCaseless(kEffectTypeNames[i], entry->effectType))
                 {
                     type = i;
                     break;
@@ -1582,7 +1583,7 @@ Effect* LocatorList_FindByName(const ModelInstanceEffects* effects, const char* 
     for (uint32_t i = 0; i < effects->effectCount; ++i)
     {
         Effect* const effect = effects->effects[i];
-        if (effect && !_strnicmp(effect->name, name, sizeof(effect->name)))
+        if (effect && !String_CompareCaseless(effect->name, name, sizeof(effect->name)))
             return effect;
     }
     return nullptr;
@@ -1594,7 +1595,7 @@ EffectInstance* Common_util_82235610(const ModelInstanceEffects* effects, const 
     for (uint32_t i = 0; i < effects->effectCount; ++i)
     {
         Effect* const effect = effects->effects[i];
-        if (effect && !_strnicmp(effect->name, name, sizeof(effect->name)))
+        if (effect && !String_CompareCaseless(effect->name, name, sizeof(effect->name)))
             return effect->instance;
     }
     return nullptr;
@@ -1614,7 +1615,7 @@ Effect* LocatorList_FindNextByName(const ModelInstanceEffects* effects, const ch
             if (effect->id == after->id)
                 found = true;
         }
-        else if (!_strnicmp(effect->name, name, sizeof(effect->name)))
+        else if (!String_CompareCaseless(effect->name, name, sizeof(effect->name)))
         {
             return effect;
         }

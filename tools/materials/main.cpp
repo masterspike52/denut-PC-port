@@ -1,9 +1,3 @@
-#include <windows.h>
-
-#include <d3dcompiler.h>
-#include <dxc/dxcapi.h>
-#include <wrl/client.h>
-
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
@@ -18,19 +12,22 @@
 #include <span>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include "assets/json.h"
+#include "compiler.h"
 #include "render/material.h"
 
 // Compiles model.hlsl once for every structure that the materials of the installed models have, while the game is built:
 //   denut_materials <model.hlsl> <the content folder> <what to write, for the exe to have as a resource>
-//       [<the Vulkan SDK's dxcompiler.dll> <a file with what to tell it, a word a line>], for Vulkan
+//       [<the Vulkan SDK's dxcompiler library> <a file with what to tell it, a word a line>], for Vulkan
 namespace
 {
-using Microsoft::WRL::ComPtr;
-using Bytes = std::vector<uint8_t>;
 using assets::Json;
+using materials::Bytes;
+using materials::Compiler;
+using materials::Macro;
 using render::MaterialStructure;
 
 constexpr const char* kGeneralShader = "model";
@@ -174,7 +171,7 @@ template <typename Work>
 void ForEach(size_t count, Work work)
 {
     std::atomic<size_t> next{0};
-    std::vector<std::jthread> threads;
+    std::vector<std::thread> threads;
     for (uint32_t i = 0; i < std::max(2u, std::thread::hardware_concurrency()) - 1; ++i)
     {
         threads.emplace_back(
@@ -184,49 +181,9 @@ void ForEach(size_t count, Work work)
                     work(at);
             });
     }
+    for (std::thread& thread : threads)
+        thread.join();
 }
-
-// Dxc, which writes Vulkan's shaders. Null in what isn't for Vulkan.
-struct VulkanCompiler
-{
-    DxcCreateInstanceProc create = nullptr;
-    std::vector<std::wstring> flags;
-};
-
-bool LoadVulkanCompiler(const wchar_t* library, const wchar_t* flagsPath, VulkanCompiler* out)
-{
-    const HMODULE module = ::LoadLibraryW(library);
-    out->create = module ? reinterpret_cast<DxcCreateInstanceProc>(::GetProcAddress(module, "DxcCreateInstance"))
-                         : nullptr;
-    std::wifstream file(flagsPath);
-    for (std::wstring flag; file >> flag;)
-        out->flags.push_back(flag);
-    return out->create && !out->flags.empty();
-}
-
-// Without the names of things, which are half of it.
-Bytes WithoutNames(const uint32_t* words, size_t count)
-{
-    constexpr size_t kHeaderWords = 5;
-    constexpr uint32_t kDebugOperations[] = {2, 3, 4, 5, 6, 7, 8, 317, 330};
-    std::vector<uint32_t> kept(words, words + std::min(count, kHeaderWords));
-    for (size_t at = kHeaderWords; at < count;)
-    {
-        const uint32_t operation = words[at] & 0xFFFF;
-        const size_t length = std::max(words[at] >> 16, 1u);
-        if (std::ranges::find(kDebugOperations, operation) == std::end(kDebugOperations))
-            kept.insert(kept.end(), words + at, words + std::min(at + length, count));
-        at += length;
-    }
-    const auto* const bytes = reinterpret_cast<const uint8_t*>(kept.data());
-    return {bytes, bytes + kept.size() * sizeof(uint32_t)};
-}
-
-struct Macro
-{
-    const char* name;
-    std::string value;
-};
 
 // The structure's words, as material.hlsli takes them.
 std::vector<Macro> MacrosOf(const MaterialStructure& structure)
@@ -238,82 +195,11 @@ std::vector<Macro> MacrosOf(const MaterialStructure& structure)
             list += std::format("{}{}u", i ? "," : "", words[i]);
         return list;
     };
-    constexpr size_t kPartsAt = std::size(structure.header) - render::kMaterialParts;
+    constexpr size_t kPartsAt = std::extent_v<decltype(MaterialStructure::header)> - render::kMaterialParts;
     return {{"MATERIAL_HEADER", listOf(structure.header, kPartsAt)},
             {"MATERIAL_PARTS", listOf(structure.header + kPartsAt, render::kMaterialParts)},
             {"MATERIAL_READS", listOf(structure.reads[0], sizeof(structure.reads) / sizeof(uint32_t))},
             {"MATERIAL_LAYERS", listOf(structure.layers[0], sizeof(structure.layers) / sizeof(uint32_t))}};
-}
-
-bool CompileForVulkan(const VulkanCompiler& compiler, const std::wstring& path, const std::vector<Macro>& macros,
-                      Bytes* out, std::string* why)
-{
-    *why = "dxc failed";
-    ComPtr<IDxcUtils> utils;
-    ComPtr<IDxcCompiler3> dxc;
-    ComPtr<IDxcIncludeHandler> includes;
-    ComPtr<IDxcBlobEncoding> source;
-    if (FAILED(compiler.create(CLSID_DxcUtils, IID_PPV_ARGS(&utils))) ||
-        FAILED(compiler.create(CLSID_DxcCompiler, IID_PPV_ARGS(&dxc))) ||
-        FAILED(utils->CreateDefaultIncludeHandler(&includes)) || FAILED(utils->LoadFile(path.c_str(), nullptr, &source)))
-        return false;
-
-    std::vector<std::wstring> words = {path, L"-T", L"ps_6_0", L"-E", L"main"};
-    for (const Macro& macro : macros)
-    {
-        const std::string text = macro.name + ("=" + macro.value);
-        words.insert(words.end(), {L"-D", std::wstring(text.begin(), text.end())});
-    }
-    words.insert(words.end(), compiler.flags.begin(), compiler.flags.end());
-    std::vector<const wchar_t*> arguments;
-    for (const std::wstring& word : words)
-        arguments.push_back(word.c_str());
-
-    const DxcBuffer buffer = {source->GetBufferPointer(), source->GetBufferSize(), DXC_CP_ACP};
-    ComPtr<IDxcResult> result;
-    HRESULT status = E_FAIL;
-    if (FAILED(dxc->Compile(&buffer, arguments.data(), static_cast<UINT32>(arguments.size()), includes.Get(),
-                            IID_PPV_ARGS(&result))) ||
-        FAILED(result->GetStatus(&status)))
-        return false;
-    ComPtr<IDxcBlob> code;
-    if (FAILED(status) || FAILED(result->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(&code), nullptr)) || !code)
-    {
-        ComPtr<IDxcBlobUtf8> messages;
-        if (SUCCEEDED(result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&messages), nullptr)) && messages)
-            *why = messages->GetStringPointer();
-        return false;
-    }
-    *out = WithoutNames(static_cast<const uint32_t*>(code->GetBufferPointer()), code->GetBufferSize() / sizeof(uint32_t));
-    return true;
-}
-
-bool Compile(const VulkanCompiler& vulkan, const std::wstring& path, const MaterialStructure& structure,
-             const char* variant, Bytes* out, std::string* why)
-{
-    std::vector<Macro> macros = MacrosOf(structure);
-    if (variant)
-        macros.push_back({variant, "1"});
-    if (vulkan.create)
-        return CompileForVulkan(vulkan, path, macros, out, why);
-
-    std::vector<D3D_SHADER_MACRO> defines;
-    for (const Macro& macro : macros)
-        defines.push_back({macro.name, macro.value.c_str()});
-    defines.push_back({nullptr, nullptr});
-    ComPtr<ID3DBlob> code;
-    ComPtr<ID3DBlob> messages;
-    const HRESULT result =
-        D3DCompileFromFile(path.c_str(), defines.data(), D3D_COMPILE_STANDARD_FILE_INCLUDE, "main", "ps_5_0",
-                           D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_WARNINGS_ARE_ERRORS, 0, &code, &messages);
-    if (FAILED(result))
-    {
-        *why = messages ? static_cast<const char*>(messages->GetBufferPointer()) : "the compiler failed";
-        return false;
-    }
-    const auto* const bytes = static_cast<const uint8_t*>(code->GetBufferPointer());
-    out->assign(bytes, bytes + code->GetBufferSize());
-    return true;
 }
 
 bool Fail(const std::string& why)
@@ -362,7 +248,7 @@ bool FindVersions(const std::filesystem::path& content, std::vector<Version>* ou
     return true;
 }
 
-bool CompileVersions(const VulkanCompiler& vulkan, const std::wstring& path, std::vector<Version>* versions)
+bool CompileVersions(const Compiler& compiler, const std::filesystem::path& path, std::vector<Version>* versions)
 {
     std::mutex mutex;
     std::set<std::string> problems;
@@ -371,8 +257,11 @@ bool CompileVersions(const VulkanCompiler& vulkan, const std::wstring& path, std
             {
                 Version& version = (*versions)[i / std::size(kVariants)];
                 const size_t variant = i % std::size(kVariants);
+                std::vector<Macro> macros = MacrosOf(version.structure);
+                if (kVariants[variant])
+                    macros.push_back({kVariants[variant], "1"});
                 std::string why;
-                if (Compile(vulkan, path, version.structure, kVariants[variant], &version.code[variant], &why))
+                if (compiler.Compile(path, macros, &version.code[variant], &why))
                     return;
                 const std::lock_guard lock(mutex);
                 problems.insert(why);
@@ -418,22 +307,24 @@ bool Write(const std::filesystem::path& path, const std::vector<Version>& versio
 }
 } // namespace
 
-int wmain(int count, wchar_t** arguments)
+int main(int count, char** arguments)
 {
     if (count != 4 && count != 6)
     {
         Fail("needs the shader, the content folder and the file to write, and for Vulkan the compiler and its flags");
         return 1;
     }
-    VulkanCompiler vulkan;
-    if (count == 6 && !LoadVulkanCompiler(arguments[4], arguments[5], &vulkan))
+    const std::unique_ptr<Compiler> compiler = count == 6
+                                                   ? materials::MakeVulkanCompiler(arguments[4], arguments[5])
+                                                   : materials::MakeDirect3DCompiler();
+    if (!compiler)
     {
-        Fail("the Vulkan SDK's shader compiler can't be used");
+        Fail(count == 6 ? "the Vulkan SDK's shader compiler can't be used" : "there's no Direct3D here");
         return 1;
     }
-    ::SetPriorityClass(::GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    materials::RunInBackground();
     std::vector<Version> versions;
-    const bool done = FindVersions(arguments[2], &versions) && CompileVersions(vulkan, arguments[1], &versions) &&
+    const bool done = FindVersions(arguments[2], &versions) && CompileVersions(*compiler, arguments[1], &versions) &&
                       Write(arguments[3], versions);
     return done ? 0 : 1;
 }

@@ -261,13 +261,13 @@ bool Storage_ContainsAsset(const AssetId* id, Profile* profile, bool saveDatabas
 void Group8228F978(const AssetId* id, Profile* profile); // 0x8228F978
 bool Storage_LoadAssetAsync(const AssetId* id, void** out, void (*callback)(IoResult*, void*), void* userData,
                             Profile* profile, bool saveDatabase); // 0x8228ED60
-bool Storage_SaveAssetAsync(const AssetId* id, const wchar_t* tag, uintptr_t fetchArg,
+bool Storage_SaveAssetAsync(const AssetId* id, const char16_t* tag, uintptr_t fetchArg,
                             bool (*fetch)(uintptr_t unk, void** data, uint32_t* size),
                             void (*callback)(IoResult*, void*), void* userData, Profile* profile,
                             bool saveDatabase); // 0x8228F5C8
 void Common_util_callback(IoResult* result, void* userData); // 0x8228F550
 void Storage_OnSaveWritten(IoResult* result, void* userData); // 0x8228F288
-bool Storage_SaveAssetSync(const AssetId* id, const wchar_t* tag, uintptr_t fetchArg,
+bool Storage_SaveAssetSync(const AssetId* id, const char16_t* tag, uintptr_t fetchArg,
                            bool (*fetch)(uintptr_t unk, void** data, uint32_t* size),
                            Profile* profile); // 0x8228F2C0
 bool Group8221A350(const AssetId* id, uintptr_t fetchArg,

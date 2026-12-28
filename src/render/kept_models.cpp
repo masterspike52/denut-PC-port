@@ -133,12 +133,12 @@ ModelId ModelObjects::Look(KeptModel& model, uint32_t stamp)
     textures.clear();
     samplers.clear();
     uint32_t stacks[kMaterialReads] = {};
-    AddTextures(m_textures, std::span(model.textures, model.readCount), std::span(model.samplers, model.readCount),
-                Stage::Pixel, true, stacks, &textures, &samplers);
-    const BufferId buffers[2] = {
+    AddTextures(m_textures, std::span(model.textures.get(), model.readCount),
+                std::span(model.samplers.get(), model.readCount), Stage::Pixel, true, stacks, &textures, &samplers);
+    const BufferSlice buffers[2] = {
         m_geometry.Keep({model.vertices.data, model.vertices.size, model.vertices.revision}),
         m_geometry.Keep({model.indices.data, model.indices.size, model.indices.revision})};
-    if (buffers[0] == BufferId::None || buffers[1] == BufferId::None)
+    if (buffers[0].buffer == BufferId::None || buffers[1].buffer == BufferId::None)
         return ModelId::None;
     ShaderId pixel[2] = {};
     if (model.pixel)
@@ -190,13 +190,13 @@ ModelId ModelObjects::Make(const KeptModel& model, std::span<const TextureBindin
                            std::span<const SamplerBinding> samplers, const ShaderId (&pixel)[2])
 {
     ModelDesc desc{};
-    desc.vertices = {model.madeBuffers[0], 0, model.vertices.size};
-    desc.indices = {model.madeBuffers[1], 0, model.indices.size};
+    desc.vertices = model.madeBuffers[0];
+    desc.indices = model.madeBuffers[1];
     desc.indexSize = model.indices.indexSize;
     std::copy(std::begin(pixel), std::end(pixel), desc.pixel);
     desc.hasGeneral = model.pixel && model.pixel->general;
     desc.vertexConstants = std::as_bytes(std::span(&model.vertexData, 1));
-    desc.pixelConstants = std::as_bytes(std::span(&model.material, 1)).first(model.materialBytes);
+    desc.pixelConstants = std::span<const std::byte>(model.material.get(), model.materialBytes);
     desc.textures = textures;
     desc.samplers = samplers;
     return m_backend.CreateModel(desc);

@@ -33,6 +33,8 @@
 # Builds
 /out/
 /build/
+/denut
+*.AppImage
 *.exe
 *.dll
 *.pdb

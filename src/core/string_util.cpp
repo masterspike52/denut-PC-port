@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <cwchar>
+#include <type_traits>
 
 // 0x821B2C58. Letters fold by clearing bit 5 of every character above a space.
 int String_CompareNoCase(const char* a, const char* b)
@@ -50,9 +50,9 @@ int String_Printf(char* dest, size_t size, const char* format, ...)
 {
     va_list args;
     va_start(args, format);
-    const int result = vsnprintf_s(dest, size, size - 1, format, args);
+    const int result = std::vsnprintf(dest, size, format, args);
     va_end(args);
-    return result;
+    return result >= 0 && static_cast<size_t>(result) < size ? result : -1;
 }
 
 // 0x82333D20. Each character goes on only while it and the terminator fit.
@@ -164,20 +164,229 @@ int String_FormatMsAsHMS(char* dest, uint32_t ms)
     return String_Printf(dest, 256, "%d:%02d:%02d", hours, minutes, seconds);
 }
 
-// 0x82334150. Truncates to fit; "%S" takes a narrow string, as in the Xbox's wide printf.
+namespace
+{
+// Writes what fits into dest, always leaving room for the end.
+class WideOutput
+{
+public:
+    WideOutput(char16_t* dest, size_t size) : dest_(dest), room_(size - 1) {}
+
+    void Put(char16_t c)
+    {
+        if (length_ < room_)
+            dest_[length_++] = c;
+    }
+
+    // The first length characters, padded to width.
+    template <typename Char>
+    void PutText(const Char* text, size_t length, size_t width, bool left)
+    {
+        const size_t padding = width > length ? width - length : 0;
+        for (size_t i = 0; !left && i < padding; ++i)
+            Put(u' ');
+        for (size_t i = 0; i < length; ++i)
+            Put(static_cast<char16_t>(static_cast<std::make_unsigned_t<Char>>(text[i])));
+        for (size_t i = 0; left && i < padding; ++i)
+            Put(u' ');
+    }
+
+    int Finish()
+    {
+        dest_[length_] = u'\0';
+        return static_cast<int>(length_);
+    }
+
+private:
+    char16_t* dest_;
+    size_t room_;
+    size_t length_ = 0;
+};
+
+template <typename Char>
+size_t LengthUpTo(const Char* text, size_t limit)
+{
+    size_t length = 0;
+    while (length < limit && text[length])
+        ++length;
+    return length;
+}
+
+enum class ArgumentSize
+{
+    Normal,
+    Half,
+    Long,
+    LongLong,
+};
+} // namespace
+
+// 0x82334150. Truncates to fit; "%s" and "%ls" take a wide string, "%S" and "%hs" a narrow one, as in the Xbox's.
 int WString_Printf(char16_t* dest, size_t size, const char16_t* format, ...)
 {
+    WideOutput out(dest, size);
     va_list args;
     va_start(args, format);
-    int result = _vsnwprintf_s(reinterpret_cast<wchar_t*>(dest), size, _TRUNCATE,
-                               reinterpret_cast<const wchar_t*>(format), args);
-    va_end(args);
-    if (result == -1)
+    while (*format)
     {
-        dest[size - 1] = 0;
-        result = static_cast<int>(size - 1);
+        if (*format != u'%')
+        {
+            out.Put(*format++);
+            continue;
+        }
+        ++format;
+
+        // The same conversion for the narrow printf, which writes the numbers.
+        char narrow[32] = "%";
+        size_t used = 1;
+        bool left = false;
+        for (; *format && WString_FindChar(const_cast<char16_t*>(u"-+ #0"), *format); ++format)
+        {
+            left |= *format == u'-';
+            if (used < 6)
+                narrow[used++] = static_cast<char>(*format);
+        }
+        const auto readNumber = [&](int32_t& value) {
+            value = 0;
+            for (; *format >= u'0' && *format <= u'9'; ++format)
+                value = value * 10 + (*format - u'0');
+        };
+        int32_t width = 0;
+        if (*format == u'*')
+        {
+            width = va_arg(args, int);
+            ++format;
+        }
+        else
+        {
+            readNumber(width);
+        }
+        if (width < 0)
+        {
+            left = true;
+            narrow[used++] = '-';
+            width = -width;
+        }
+        int32_t precision = -1;
+        if (*format == u'.')
+        {
+            ++format;
+            if (*format == u'*')
+            {
+                precision = va_arg(args, int);
+                ++format;
+            }
+            else
+            {
+                readNumber(precision);
+            }
+        }
+        ArgumentSize argumentSize = ArgumentSize::Normal;
+        for (;; ++format)
+        {
+            if (*format == u'h')
+                argumentSize = ArgumentSize::Half;
+            else if (*format == u'l' || *format == u'w')
+                argumentSize = argumentSize == ArgumentSize::Long ? ArgumentSize::LongLong : ArgumentSize::Long;
+            else
+                break;
+        }
+        if (!*format)
+            break;
+
+        const char16_t conversion = *format++;
+        const size_t limit = precision < 0 ? SIZE_MAX : static_cast<size_t>(precision);
+        // Without a width and precision, "%*.*d" writes as "%d".
+        char number[512];
+        const auto putNumber = [&](const char* type, auto value) {
+            std::memcpy(narrow + used, "*.*", 3);
+            std::memcpy(narrow + used + 3, type, std::strlen(type) + 1);
+            std::snprintf(number, sizeof(number), narrow, width, precision, value);
+            out.PutText(number, std::strlen(number), 0, false);
+        };
+        switch (conversion)
+        {
+        case u's':
+        case u'S':
+        {
+            const bool isNarrow = argumentSize == ArgumentSize::Half ||
+                                  (conversion == u'S' && argumentSize == ArgumentSize::Normal);
+            if (isNarrow)
+            {
+                const char* text = va_arg(args, const char*);
+                text = text ? text : "(null)";
+                out.PutText(text, LengthUpTo(text, limit), static_cast<size_t>(width), left);
+            }
+            else
+            {
+                const char16_t* text = va_arg(args, const char16_t*);
+                text = text ? text : u"(null)";
+                out.PutText(text, LengthUpTo(text, limit), static_cast<size_t>(width), left);
+            }
+            break;
+        }
+        case u'c':
+        case u'C':
+        {
+            const auto character = static_cast<char16_t>(va_arg(args, int));
+            out.PutText(&character, 1, static_cast<size_t>(width), left);
+            break;
+        }
+        case u'd':
+        case u'i':
+            if (argumentSize == ArgumentSize::LongLong)
+                putNumber("lld", va_arg(args, long long));
+            else if (argumentSize == ArgumentSize::Half)
+                putNumber("d", static_cast<int>(static_cast<int16_t>(va_arg(args, int))));
+            else
+                putNumber("d", va_arg(args, int));
+            break;
+        case u'u':
+        case u'x':
+        case u'X':
+        case u'o':
+        {
+            const char type[] = {static_cast<char>(conversion), '\0'};
+            const char longType[] = {'l', 'l', static_cast<char>(conversion), '\0'};
+            if (argumentSize == ArgumentSize::LongLong)
+                putNumber(longType, va_arg(args, unsigned long long));
+            else if (argumentSize == ArgumentSize::Half)
+                putNumber(type, static_cast<unsigned>(static_cast<uint16_t>(va_arg(args, unsigned))));
+            else
+                putNumber(type, va_arg(args, unsigned));
+            break;
+        }
+        case u'f':
+        case u'e':
+        case u'E':
+        case u'g':
+        case u'G':
+        {
+            const char type[] = {static_cast<char>(conversion), '\0'};
+            putNumber(type, va_arg(args, double));
+            break;
+        }
+        default: // "%%", and anything else as it stands
+            out.Put(conversion);
+            break;
+        }
     }
-    return result;
+    va_end(args);
+    return out.Finish();
+}
+
+int32_t WString_ParseInt(const char16_t* text)
+{
+    while (*text == u' ' || (*text >= u'\t' && *text <= u'\r'))
+        ++text;
+    const bool negative = *text == u'-';
+    if (negative || *text == u'+')
+        ++text;
+    int64_t value = 0;
+    for (; *text >= u'0' && *text <= u'9' && value <= INT32_MAX; ++text)
+        value = value * 10 + (*text - u'0');
+    value = negative ? -value : value;
+    return static_cast<int32_t>(value > INT32_MAX ? INT32_MAX : value < INT32_MIN ? INT32_MIN : value);
 }
 
 // 0x823341D0. Widens at most count characters; the terminator is only written when the text is shorter.

@@ -205,8 +205,7 @@ int32_t GameFontRenderer_GetCaps(GameFontRenderer* renderer, uint32_t* caps)
 int32_t GameFontRenderer_CreateFont(GameFontRenderer* renderer, const XuiTypeface* typeface, float size, uint32_t,
                                     int32_t, void** font)
 {
-    static_assert(sizeof(wchar_t) == sizeof(char16_t));
-    const auto index = static_cast<uint8_t>(_wtoi(reinterpret_cast<const wchar_t*>(typeface->name)));
+    const auto index = static_cast<uint8_t>(WString_ParseInt(typeface->name));
     if (!FontCache_GetFont(index))
         return kFail;
 

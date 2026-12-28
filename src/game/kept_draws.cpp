@@ -598,10 +598,18 @@ KeptModel* MakeModel(const KeptItem& kept, std::span<const BoundRead> reads, con
     model->readsShadows = kept.material->shadowed != 0;
     if (!kept.bringsMaterial)
     {
-        model->materialBytes = WorkOutMaterial(*kept.material, registers, &model->material);
-        model->isShiny = WorkOutShine(*kept.material, model->material, &model->shine);
+        MaterialConstants material{};
+        ShineMaterial shine{};
+        model->materialBytes = WorkOutMaterial(*kept.material, registers, &material);
+        model->material = std::make_unique_for_overwrite<std::byte[]>(model->materialBytes);
+        std::memcpy(model->material.get(), &material, model->materialBytes);
+        model->isShiny = WorkOutShine(*kept.material, material, &shine);
+        if (model->isShiny)
+            model->shine = std::make_unique<const ShineMaterial>(shine);
     }
     model->readCount = static_cast<uint32_t>(reads.size());
+    model->textures = std::make_unique<TextureFetch[]>(reads.size());
+    model->samplers = std::make_unique<SamplerFetch[]>(reads.size());
     for (uint8_t i = 0; i < reads.size(); ++i)
     {
         const MaterialReadData& read = kept.material->reads[i];

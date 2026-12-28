@@ -1,22 +1,54 @@
 cmake_minimum_required(VERSION 3.20)
+
+# For Macs only. Apple's own processors have no memory below 4 GB to give, where the game's is, so theirs run it as x64.
+set(CMAKE_OSX_ARCHITECTURES x86_64 CACHE STRING "")
+set(CMAKE_OSX_DEPLOYMENT_TARGET 13.3 CACHE STRING "")
 project(denut LANGUAGES C CXX)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "denut builds as x64 only.")
 endif()
 
-# Another system needs its own version of each *_win32.cpp in src, and cmake/shaders.cmake to do without fxc and .rc.
-if(NOT WIN32)
-    message(FATAL_ERROR "Only the Win32 platform layer exists so far.")
+if(NOT MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang") # see Vec4 in src/core/math.h
+    message(FATAL_ERROR "denut builds with Clang here: add -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++.")
 endif()
-enable_language(RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# What a system does its own way is in files whose names say so; those of the others are left out.
+if(WIN32)
+    enable_language(RC)
+    set(OTHERS_FILES "_(posix|sdl|ffmpeg|stb|spirv)\\.(cpp|h)$")
+else()
+    set(OTHERS_FILES "_(win32|d3d12)\\.(cpp|h)$")
+endif()
+
 # RelWithDebInfo only inlines what's marked inline by default, which costs a lot of speed.
 string(REPLACE "/Ob1" "/Ob2" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
+
+# How the port's own code is compiled. The game reads the same memory as several types and lets numbers run over, which
+# Visual C++ allows and the other compilers have to be told to.
+function(denut_set_options target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
+        # The last is about the C library's own functions, which are all that there is on every system.
+        target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+    else()
+        target_compile_options(${target} PRIVATE -fno-strict-aliasing -fwrapv -fsigned-char -ffp-contract=off
+            -fno-delete-null-pointer-checks -fno-finite-loops -fmax-type-align=8
+            $<$<COMPILE_LANGUAGE:CXX>:-Wno-invalid-offsetof>)
+    endif()
+endfunction()
+
+find_package(Threads REQUIRED)
+if(NOT WIN32)
+    enable_language(ASM)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    include(cmake/embed.cmake)
+    include(cmake/libraries.cmake)
+endif()
 
 # Jolt Physics; whoever includes its headers must build with the same JPH_ definitions, so they're public.
 file(GLOB_RECURSE JOLT_SOURCES CONFIGURE_DEPENDS
@@ -29,6 +61,9 @@ target_compile_definitions(jolt PUBLIC JPH_OBJECT_LAYER_BITS=32)
 if(MSVC)
     target_compile_options(jolt PRIVATE /W0 /utf-8)
     target_compile_definitions(jolt PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+    target_compile_options(jolt PRIVATE -w)
+    target_link_libraries(jolt PUBLIC Threads::Threads)
 endif()
 
 # The sound output, and the decoder of the game's XMA sounds (part of FFmpeg, LGPL 2.1 or later).
@@ -37,6 +72,9 @@ add_library(sound_libraries STATIC
     ${CMAKE_SOURCE_DIR}/thirdparty/wmapro/wmapro.cpp)
 if(MSVC)
     target_compile_options(sound_libraries PRIVATE /W0 /utf-8)
+else()
+    target_compile_options(sound_libraries PRIVATE -w)
+    target_link_libraries(sound_libraries PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
 endif()
 
 include(cmake/shaders.cmake)
@@ -44,20 +82,37 @@ include(cmake/shaders.cmake)
 file(GLOB_RECURSE DENUT_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_SOURCE_DIR}/src/*.cpp
     ${CMAKE_SOURCE_DIR}/src/*.h)
-if(NOT WIN32)
-    list(FILTER DENUT_SOURCES EXCLUDE REGEX "_(win32|d3d12)\\.(cpp|h)$")
+list(FILTER DENUT_SOURCES EXCLUDE REGEX "${OTHERS_FILES}")
+if(NOT DENUT_VULKAN) # Metal's shaders are still described by the SPIR-V that they're made of, so what reads that stays
+    list(FILTER DENUT_SOURCES EXCLUDE REGEX "/render/([a-z_]+_vulkan|vulkan_(api|objects|recording|states|window)[a-z0-9_]*)\\.(cpp|h)$")
+endif()
+if(NOT DENUT_METAL)
+    list(FILTER DENUT_SOURCES EXCLUDE REGEX "_metal\\.(cpp|h)$")
 endif()
 
 add_executable(denut ${DENUT_SOURCES}
-    ${SHADER_OUTPUT}/shader_table.cpp
-    ${SHADER_OUTPUT}/shaders.rc)
+    ${SHADER_OUTPUT}/shader_table.cpp)
+denut_set_options(denut)
 target_include_directories(denut PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
-target_include_directories(denut SYSTEM PRIVATE ${VULKAN_SDK_FOLDER}/Include)
+target_include_directories(denut SYSTEM PRIVATE ${VULKAN_HEADERS})
 target_link_libraries(denut PRIVATE jolt sound_libraries)
+if(DENUT_METAL)
+    set(DENUT_METAL_CPP ${CMAKE_SOURCE_DIR}/thirdparty/metal-cpp CACHE PATH "Apple's C++ headers for Metal")
+    target_compile_definitions(denut PRIVATE DENUT_METAL)
+    target_include_directories(denut SYSTEM PRIVATE ${DENUT_METAL_CPP})
+endif()
+if(APPLE)
+    target_link_libraries(denut PRIVATE
+        "-framework Metal" "-framework QuartzCore" "-framework Foundation" "-framework CoreGraphics")
+endif()
 if(WIN32)
+    target_sources(denut PRIVATE ${SHADER_OUTPUT}/shaders.rc)
     target_link_libraries(denut PRIVATE
         xinput d3d12 dxgi dxguid d3dcompiler windowscodecs mfplat mfreadwrite mfuuid shlwapi
         ws2_32 iphlpapi ole32 user32 gdi32 shell32 winmm hid cfgmgr32)
+else()
+    denut_embed(denut ${SHADER_EMBEDDED} ${FONTS})
+    target_link_libraries(denut PRIVATE SDL3::SDL3-static ffmpeg stb)
 endif()
 # The game looks for the content folder next to its exe, and denut_install fills the one in this folder.
 set_target_properties(denut PROPERTIES
@@ -66,6 +121,9 @@ set_target_properties(denut PROPERTIES
 if(MSVC)
     # A smaller exe is read faster at a cold start. Folding would give functions the same address, and the game compares them.
     target_link_options(denut PRIVATE /INCREMENTAL:NO /OPT:REF /OPT:NOICF)
+elseif(APPLE)
+    # A Mac otherwise keeps every program out of the memory below 4 GB, where the game's own is.
+    target_link_options(denut PRIVATE -Wl,-pagezero_size,0x10000 -Wl,-image_base,0x100000000)
 endif()
 
 # The installer: turns the game's own files into the content folder that denut loads.
@@ -74,14 +132,21 @@ file(GLOB_RECURSE INSTALL_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_SOURCE_DIR}/install/*.h
     ${CMAKE_SOURCE_DIR}/src/assets/loaders/*.cpp
     ${CMAKE_SOURCE_DIR}/src/assets/types/*.cpp)
+list(FILTER INSTALL_SOURCES EXCLUDE REGEX "${OTHERS_FILES}")
+set(INSTALL_PICTURES ${CMAKE_SOURCE_DIR}/install/gui/pictures)
 if(WIN32)
     list(APPEND INSTALL_SOURCES
         ${CMAKE_SOURCE_DIR}/install/gui/resources.rc
         ${CMAKE_SOURCE_DIR}/install/gui/denut_install.manifest)
-    file(GLOB INSTALL_PICTURES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/install/gui/pictures/*.png)
-    set_source_files_properties(${CMAKE_SOURCE_DIR}/install/gui/resources.rc PROPERTIES OBJECT_DEPENDS "${INSTALL_PICTURES}")
+    file(GLOB INSTALL_PICTURE_FILES CONFIGURE_DEPENDS ${INSTALL_PICTURES}/*.png)
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/install/gui/resources.rc PROPERTIES
+        OBJECT_DEPENDS "${INSTALL_PICTURE_FILES}")
 else()
-    list(FILTER INSTALL_SOURCES EXCLUDE REGEX "_win32\\.(cpp|h)$")
+    list(APPEND INSTALL_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/string_util.cpp
+        ${CMAKE_SOURCE_DIR}/src/platform/embedded_posix.cpp
+        ${CMAKE_SOURCE_DIR}/src/platform/letters_stb.cpp
+        ${CMAKE_SOURCE_DIR}/src/platform/storage_posix.cpp)
 endif()
 
 add_executable(denut_install ${INSTALL_SOURCES}
@@ -98,15 +163,21 @@ add_executable(denut_install ${INSTALL_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/core/asset_id.cpp
     ${CMAKE_SOURCE_DIR}/src/core/packed_bytes.cpp
     ${CMAKE_SOURCE_DIR}/src/physics/mesh_store.cpp)
+denut_set_options(denut_install)
 target_include_directories(denut_install PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(denut_install PRIVATE jolt)
 if(WIN32)
     target_link_libraries(denut_install PRIVATE d2d1 dwrite windowscodecs ole32 user32 shell32)
+else()
+    denut_embed(denut_install ${FONTS} # by the numbers in install/gui/resources.h
+        101 ${INSTALL_PICTURES}/background.png
+        102 ${INSTALL_PICTURES}/logo.png
+        103 ${INSTALL_PICTURES}/gear_top.png
+        104 ${INSTALL_PICTURES}/gear_middle.png
+        105 ${INSTALL_PICTURES}/gear_corner.png)
+    target_link_libraries(denut_install PRIVATE SDL3::SDL3-static stb)
 endif()
 
-if(MSVC)
-    target_compile_options(denut_install PRIVATE /W4 /permissive- /utf-8)
-    target_compile_definitions(denut_install PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_compile_options(denut PRIVATE /W4 /permissive- /utf-8)
-    target_compile_definitions(denut PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(cmake/appimage.cmake)
 endif()

@@ -185,15 +185,15 @@ int32_t UsesStr_SubmitRating(uint32_t userIndex, uint32_t entry, int16_t rating,
                              uint32_t* task);                                                  // 0x82BF7838
 int32_t UsesStr_FlagForAdminInvestigation(uint32_t userIndex, uint32_t entry, uint32_t* task); // 0x82BF77A0
 int32_t Class8212504C_vf4_helper(uint32_t userIndex, uint32_t size, uint32_t unk, uint32_t unk2, uint32_t header,
-                                 const wchar_t* author, const wchar_t* description, void* thumbnail,
+                                 const char16_t* author, const char16_t* description, void* thumbnail,
                                  uint32_t* transfer, uint32_t* task); // 0x824A9340
-int32_t Class82125070_vf4_helper(uint32_t userIndex, uint32_t size, const wchar_t* author, const wchar_t* name,
+int32_t Class82125070_vf4_helper(uint32_t userIndex, uint32_t size, const char16_t* author, const char16_t* name,
                                  uint64_t unk, void* thumbnail, uint32_t* transfer,
                                  uint32_t* task); // 0x824A9630
-int32_t Class821250A8_vf4_helper(uint32_t userIndex, uint32_t size, const wchar_t* author, const wchar_t* name,
+int32_t Class821250A8_vf4_helper(uint32_t userIndex, uint32_t size, const char16_t* author, const char16_t* name,
                                  uint64_t unk, uint32_t dataSize, void* data, uint32_t* transfer,
                                  uint32_t* task); // 0x824A9B38
-int32_t Class82125114_vf4_helper(uint32_t userIndex, uint32_t unk, uint32_t unk2, uint32_t unk3, const wchar_t* name,
+int32_t Class82125114_vf4_helper(uint32_t userIndex, uint32_t unk, uint32_t unk2, uint32_t unk3, const char16_t* name,
                                  const XSystemTime* since, float maxRating, float minRating, uint32_t flags,
                                  bool byOwners, uint32_t ownerCount, const uint64_t* owners, uint32_t unk4,
                                  uint32_t unk5, void* total, void* entries, void* count,

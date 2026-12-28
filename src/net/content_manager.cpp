@@ -140,14 +140,14 @@ int32_t UsesStr_SubmitRating(uint32_t, uint32_t, int16_t, void*, uint32_t* task)
 }
 
 // 0x824A9340
-int32_t Class8212504C_vf4_helper(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, const wchar_t*, const wchar_t*,
+int32_t Class8212504C_vf4_helper(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, const char16_t*, const char16_t*,
                                  void*, uint32_t* transfer, uint32_t* task)
 {
     return RefuseTask(task, transfer);
 }
 
 // 0x824A9630
-int32_t Class82125070_vf4_helper(uint32_t, uint32_t, const wchar_t*, const wchar_t*, uint64_t, void*,
+int32_t Class82125070_vf4_helper(uint32_t, uint32_t, const char16_t*, const char16_t*, uint64_t, void*,
                                  uint32_t* transfer, uint32_t* task)
 {
     return RefuseTask(task, transfer);
@@ -160,7 +160,7 @@ int32_t Unreferenced_helper_824A9980(uint32_t, uint32_t, uint32_t* task)
 }
 
 // 0x824A9B38
-int32_t Class821250A8_vf4_helper(uint32_t, uint32_t, const wchar_t*, const wchar_t*, uint64_t, uint32_t, void*,
+int32_t Class821250A8_vf4_helper(uint32_t, uint32_t, const char16_t*, const char16_t*, uint64_t, uint32_t, void*,
                                  uint32_t* transfer, uint32_t* task)
 {
     return RefuseTask(task, transfer);
@@ -173,7 +173,7 @@ int32_t Unreferenced_helper_824A9E88(uint32_t, uint32_t, uint32_t* task)
 }
 
 // 0x824AA2A8
-int32_t Class82125114_vf4_helper(uint32_t, uint32_t, uint32_t, uint32_t, const wchar_t*, const XSystemTime*, float,
+int32_t Class82125114_vf4_helper(uint32_t, uint32_t, uint32_t, uint32_t, const char16_t*, const XSystemTime*, float,
                                  float, uint32_t, bool, uint32_t, const uint64_t*, uint32_t, uint32_t, void*, void*,
                                  void*, uint32_t* task)
 {

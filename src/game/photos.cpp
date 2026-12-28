@@ -801,8 +801,7 @@ void Photos::vf6(float frameTime)
             CloseHandle(verifyOverlapped.event);
             const auto length = static_cast<uint32_t>(WString_Length(description));
             Class82156DB0_vf6_helper(album, player, Photos_PhotoAlbum_GetSelectedId(albumList), pictureType, vehicleType,
-                                     reinterpret_cast<const wchar_t*>(description), length, Class82156DB0_vf6_callback,
-                                     this);
+                                     description, length, Class82156DB0_vf6_callback, this);
         }
     }
 
@@ -1098,7 +1097,7 @@ int32_t Photos_HandleSearchScreenPress(Photos* scene, void* source, uint8_t user
         query.pictureType = static_cast<uint32_t>(pictureType);
         query.vehicleType = static_cast<uint32_t>(vehicleType);
         query.level = static_cast<uint32_t>(level);
-        query.searchText = reinterpret_cast<const wchar_t*>(scene->keyboardText);
+        query.searchText = scene->keyboardText;
         query.ownerFilter = static_cast<uint32_t>(who);
         query.recentOnly = static_cast<uint32_t>(age);
         query.ratingBand = static_cast<uint32_t>(rating);
@@ -2685,7 +2684,7 @@ int32_t UsesStr_photos_searching_helper_82597B00(Photos_PhotoAlbum* list, int32_
         query.pictureType = static_cast<uint32_t>(list->searchPictureType);
         query.vehicleType = static_cast<uint32_t>(list->searchVehicleType);
         query.level = static_cast<uint32_t>(list->searchLevel);
-        query.searchText = reinterpret_cast<const wchar_t*>(list->searchText);
+        query.searchText = list->searchText;
         query.ownerFilter = static_cast<uint32_t>(list->searchWho);
         query.recentOnly = static_cast<uint32_t>(list->searchAge);
         query.ratingBand = static_cast<uint32_t>(list->searchRating);
@@ -2911,8 +2910,8 @@ void Photos_PhotoAlbum_LoadLocalItem(Photos_PhotoAlbum* list, GameListItem* item
         data->thumbnailSize = kThumbnailCapacity;
     }
     const auto entry = static_cast<uint32_t>(data->entry);
-    PhotoAlbum_GetEntryInfo(list->album, entry, nullptr, nullptr, 0, reinterpret_cast<wchar_t*>(data->title),
-                            kTitleSize - 1, &data->date, nullptr, nullptr);
+    PhotoAlbum_GetEntryInfo(list->album, entry, nullptr, nullptr, 0, data->title, kTitleSize - 1, &data->date, nullptr,
+                            nullptr);
     data->authorXuid = owner->xuid;
     data->infoLoad = kLoadRunning;
     ++list->loadsInFlight;

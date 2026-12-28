@@ -5,6 +5,7 @@
 #include <cstring>
 #include <iterator>
 
+#include "assets/asset_data.h"
 #include "core/asset_key.h"
 #include "core/caff.h"
 #include "core/inline_array.h"
@@ -622,6 +623,8 @@ int32_t Banjobg_GetClass_callback_helper_8238C358(GameWorld* world, const Backgr
     // The Xbox locks both textures here (0x8263E420) and unlocks them after the loop.
     entry.coverageBlocks = D3DTexture_LevelData(entry.coverageTexture, 0, 0);
     const uint8_t* const heights = D3DTexture_LevelData(entry.heightTexture, 0, 0);
+    assets::AssetData_Keep(entry.coverageBlocks);
+    assets::AssetData_Keep(heights);
 
     const float jitter = patch->jitter;
     int32_t made = 0;

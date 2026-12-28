@@ -31,6 +31,8 @@ constexpr char kUsage[] =
     "  --redo <types>         convert these asset types again, comma separated\n"
     "  --jobs <count>         threads (default: one per core, at most 4)\n"
     "  --only-pack            convert nothing, only pack what's in the content folder already\n"
+    "  --repack               the same, but pack everything again, also what the packs have already\n"
+    "  --keep-in-memory      have denut load all packs into memory, not only those it needs (about 1.1 GB)\n"
     "  --no-pack              leave the converted files unpacked, which makes denut load slower\n";
 
 bool ParseTypes(std::string_view list, std::vector<std::string>* out)
@@ -55,11 +57,11 @@ int main(int argc, char** argv)
 {
 #ifdef _WIN32
     ::SetPriorityClass(::GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+#else
+    [[maybe_unused]] const int share = ::nice(5);
+#endif
     if (argc < 2)
         return install::RunWindow();
-#else
-    static_cast<void>(::nice(5));
-#endif
 
     install::Options options;
     options.jobs = install::DefaultJobs();
@@ -75,6 +77,17 @@ int main(int argc, char** argv)
         if (name == "--only-pack")
         {
             options.onlyPack = true;
+            continue;
+        }
+        if (name == "--repack")
+        {
+            options.onlyPack = true;
+            options.packsAnew = true;
+            continue;
+        }
+        if (name == "--keep-in-memory")
+        {
+            options.keepsAll = true;
             continue;
         }
         if (name == "--no-pack")

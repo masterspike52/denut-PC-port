@@ -13,8 +13,8 @@ struct XStorageFileInfo
     uint8_t unk00[0x21];
     uint32_t installedSize; // 0x21, the installed size
     uint8_t unk25[0x14];
-    const wchar_t* path; // 0x39, the file's path
-    uint8_t* unk3D;      // 0x3D
+    const char16_t* path; // 0x39, the file's path
+    uint8_t* unk3D;       // 0x3D
 };
 #pragma pack(pop)
 
@@ -29,8 +29,8 @@ struct XStorageEnumerateResults
 // vtable 0x82143458: a title file listing, 0x60 bytes on the Xbox; offsets in comments are the Xbox's.
 struct OnlineTitleFile
 {
-    OnlineTitleFile(const wchar_t* pattern, uint32_t player); // 0x824C35C8
-    virtual ~OnlineTitleFile();                                // 0x824C36D0; 0x824C3678 deletes
+    OnlineTitleFile(const char16_t* pattern, uint32_t player); // 0x824C35C8
+    virtual ~OnlineTitleFile();                                 // 0x824C36D0; 0x824C3678 deletes
 
     uint32_t unk04 = 0;
     XStorageEnumerateResults* results = nullptr; // 0x08, kTitleFileResultsSize bytes
@@ -39,23 +39,23 @@ struct OnlineTitleFile
     uint32_t unk2C = 0;
     uint64_t ownerXuid = 0;   // 0x30, the title file state counts the file as done while it's nonzero
     uint8_t isListed = 0;     // 0x38, set once its files are listed
-    std::wstring namePattern; // 0x3C, the name pattern
-    uint32_t startTime = 0;   // 0x58, when the listing started, in milliseconds
-    uint32_t playerIndex = 0; // 0x5C, the player index
+    std::u16string namePattern; // 0x3C, the name pattern
+    uint32_t startTime = 0;     // 0x58, when the listing started, in milliseconds
+    uint32_t playerIndex = 0;   // 0x5C, the player index
 };
 
 // vtable 0x8214345C: a user file download, 0x98 bytes on the Xbox; offsets in comments are the Xbox's.
 struct OnlineUserFile
 {
-    OnlineUserFile(const std::wstring& name, uint64_t owner, uint32_t size, uint32_t player); // 0x824C3270
+    OnlineUserFile(const std::u16string& name, uint64_t owner, uint32_t size, uint32_t player); // 0x824C3270
     virtual ~OnlineUserFile(); // 0x824C33A0; 0x824C3348 deletes
 
     uint32_t unk04 = 0;
     uint32_t totalBytes = 0;     // 0x08, the download results' total bytes; 20 bytes of results start here
     uint8_t unk0C[0x10];         // 0x0C
     XOverlapped overlapped = {}; // 0x1C
-    std::wstring path;           // 0x38, OnlineServices_GetFile matches the name against its end
-    std::wstring name;           // 0x54, the name past its fourth backslash; matched whole while it isn't empty
+    std::u16string path;         // 0x38, OnlineServices_GetFile matches the name against its end
+    std::u16string name;         // 0x54, the name past its fourth backslash; matched whole while it isn't empty
     uint32_t unk70 = 0;
     uint8_t unk74 = 0;
     uint8_t isDownloaded = 0;    // 0x75, set once contents holds the file
@@ -91,7 +91,7 @@ struct OnlineServices
 OnlineServices* OnlineServices_Get();                               // 0x8226C8B8, made on first use
 uint32_t OnlineServices_GetTitleFileState(OnlineServices* online); // 0x8226C908
 uint32_t OnlineServices_GetUserFileState(OnlineServices* online);  // 0x824C3728
-bool OnlineServices_GetFile(OnlineServices* online, const wchar_t* name, void** data, uint32_t* size); // 0x824C38E0
+bool OnlineServices_GetFile(OnlineServices* online, const char16_t* name, void** data, uint32_t* size); // 0x824C38E0
 void UsesStr_V_3i_OSInfo(OnlineServices* online);                          // 0x824C2798, steps the state machine
 bool UsesStr_V_3i_OSInfo_helper(OnlineServices* online);                   // 0x824C2D88, starts currentDownload
 void Group824C2EE0(OnlineServices* online, uint32_t step, uint32_t error); // 0x824C2EE0, fails and drops every file

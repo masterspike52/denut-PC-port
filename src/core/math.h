@@ -2,13 +2,24 @@
 
 #include <cmath>
 
+#ifdef __clang__
+// The game's files have some at other addresses than their alignment allows. Clang's -fmax-type-align makes that work,
+// but only for a type whose alignment comes from what's in it.
+struct Vec4
+{
+    float x, y, z, w;
+    __int128 alignment[0];
+};
+#else
 struct alignas(16) Vec4
 {
     float x, y, z, w;
 };
+#endif
+static_assert(sizeof(Vec4) == 16 && alignof(Vec4) == 16);
 
 // XMMATRIX: four rows.
-struct alignas(16) Matrix44
+struct Matrix44
 {
     Vec4 r[4];
 };

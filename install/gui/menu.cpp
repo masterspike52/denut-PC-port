@@ -63,7 +63,16 @@ enum FileRow : size_t
     kDlcRow,
     kFolderRow,
     kInstallRow,
+    kRepackRow,
     kQuitRow,
+};
+
+enum PackingRow : size_t
+{
+    kPackRow,
+    kPackAndKeepRow,
+    kLeaveRow,
+    kBackRow, // only when repacking
 };
 
 constexpr const char* kStepLabels[] = {
@@ -133,6 +142,8 @@ void Menu::Look()
     options.out = folder / "content";
     hasDisc = HasDisc(options.game);
     hasTitleUpdate = HasTitleUpdate(options.update);
+    isConverted = IsConverted(options.out);
+    hasPacks = HasPacks(options.out);
     dlcCount = 0;
     std::error_code error;
     for (const auto& entry : fs::directory_iterator(options.dlc, error))
@@ -201,7 +212,7 @@ std::vector<Menu::Row> Menu::Rows() const
         rows.push_back(std::move(dlc));
 
         Row place{"INSTALL FOLDER", Utf8(folder), true};
-        place.about = "The folder denut.exe is in. What the game loads ends up in its content folder, which takes up "
+        place.about = "The folder denut is in. What the game loads ends up in its content folder, which takes up "
                       "to 6 GB more.";
         rows.push_back(std::move(place));
 
@@ -211,6 +222,15 @@ std::vector<Menu::Row> Menu::Rows() const
                                             "are unpacked already are only checked."
                                           : "Choose the game disc and title update 3 first.";
         rows.push_back(std::move(install));
+
+        Row repack{"REPACK"};
+        repack.isEnabled = isConverted;
+        if (isConverted)
+            repack.value = hasPacks ? "PACKED" : "NOT PACKED";
+        repack.about = isConverted ? "Packs the assets that are installed already, without installing them again. You can "
+                                     "also go back to the unpacked files."
+                                   : "There's nothing to pack yet. INSTALL has to finish first.";
+        rows.push_back(std::move(repack));
         rows.push_back({"QUIT"});
         break;
     }
@@ -224,14 +244,22 @@ std::vector<Menu::Row> Menu::Rows() const
     }
     case Page::Packing:
     {
-        Row pack{"PACK THEM", "RECOMMENDED FOR HARD DRIVES"};
-        pack.about = "Puts what the game loads into one file of about 1.1 GB, which it reads into memory while it runs. "
-                     "Worlds load a lot faster that way, most of all from a hard drive.";
-        rows.push_back(std::move(pack));
-        Row leave{"LEAVE THEM UNPACKED"};
-        leave.about = "The game loads the separate files. That takes less room, but loading takes longer, most of all "
-                      "from a hard drive. If there's a pack from before, it's removed.";
+        rows.resize(kLeaveRow);
+        rows[kPackRow] = {"PACK THEM, LOAD WHEN NEEDED", "RECOMMENDED"};
+        rows[kPackRow].about = "Puts what the game loads into a pack for each world, about 1.1 GB in all. A pack is loaded "
+                               "into memory once it's needed. Worlds load a lot faster that way, most of all from a hard "
+                               "drive.";
+        rows[kPackAndKeepRow] = {"PACK THEM, KEEP ALL IN MEMORY", "FASTEST"};
+        rows[kPackAndKeepRow].about = "The same packs, but the game loads all of them into memory as it starts, so no world "
+                                      "has to be read from the drive later. For PCs with 8 GB of memory or more.";
+        Row leave{isRepacking ? "REMOVE THE PACKS" : "LEAVE THEM UNPACKED"};
+        leave.isEnabled = !isRepacking || hasPacks;
+        leave.about = leave.isEnabled ? "The game loads the separate files. That takes less room, but loading takes longer, "
+                                        "most of all from a hard drive. If there are packs from before, they're removed."
+                                      : "There are no packs. The game loads the separate files.";
         rows.push_back(std::move(leave));
+        if (isRepacking)
+            rows.push_back({"BACK"});
         break;
     }
     case Page::Done:
@@ -294,7 +322,14 @@ Menu::Question Menu::Activate()
         case kTitleUpdateRow: return Question::TitleUpdate;
         case kDlcRow: return Question::Dlc;
         case kFolderRow: return Question::Folder;
-        case kInstallRow: Start(false); break;
+        case kInstallRow:
+            isRepacking = false;
+            Start(false);
+            break;
+        case kRepackRow:
+            isRepacking = true;
+            Show(Page::Packing);
+            break;
         default: return Question::Quit;
         }
         break;
@@ -303,7 +338,14 @@ Menu::Question Menu::Activate()
             job->monitor.Stop();
         break;
     case Page::Packing:
-        options.pack = !selected;
+        if (selected == kBackRow)
+        {
+            Show(Page::Files);
+            break;
+        }
+        options.packsAnew = isRepacking;
+        options.pack = selected != kLeaveRow;
+        options.keepsAll = selected == kPackAndKeepRow;
         Start(true);
         break;
     case Page::Done:
@@ -383,9 +425,10 @@ void Menu::Finish()
     {
         Show(isPackingChosen ? Page::Packing : Page::Files);
         isMessageBad = !last->why.empty();
-        message = isMessageBad      ? Sentence(last->why)
-                  : isPackingChosen ? "Stopped. The assets are unpacked, but not packed."
-                                    : "Stopped. INSTALL carries on from where it was.";
+        message = isMessageBad                  ? Sentence(last->why)
+                  : !isPackingChosen            ? "Stopped. INSTALL carries on from where it was."
+                  : hasPacks                    ? "Stopped. The packs from before are still there."
+                                                : "Stopped. The assets are unpacked, but not packed.";
         return;
     }
     std::string first;
@@ -476,8 +519,10 @@ void Menu::Draw(Canvas& canvas, double seconds) const
     if (page == Page::Work && job)
         DrawWork(canvas);
     else if (page == Page::Packing)
-        canvas.Text("The assets are unpacked. Do you want to pack them again, the way denut loads them fastest?", kTextSize,
-                    heading, TextPlace::Paragraph, kWhite);
+        canvas.Text(!isRepacking ? "The assets are unpacked. Do you want to pack them again, the way denut loads them fastest?"
+                    : hasPacks   ? "The assets are packed. How do you want to pack them again?"
+                                 : "The assets are installed, but not packed. How do you want to pack them?",
+                    kTextSize, heading, TextPlace::Paragraph, kWhite);
     else if (page == Page::Done)
         canvas.Text(std::format("Done. The game's files are in {}", Utf8(options.out)), kTextSize, heading,
                     TextPlace::Paragraph, kWhite);

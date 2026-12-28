@@ -4,6 +4,8 @@
 #include <charconv>
 #include <cstring>
 
+#include "core/float_text.h"
+
 namespace pathengine
 {
 namespace
@@ -274,7 +276,7 @@ float DocumentReader::Float(std::string_view attribute) const
         return std::bit_cast<float>(bits);
     }
     float value = 0.0f;
-    std::from_chars(first, last, value);
+    Float_FromChars(first, last, &value);
     return value;
 }
 

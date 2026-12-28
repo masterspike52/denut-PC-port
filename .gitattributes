@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Linux can't start it with Windows' line endings
+AppRun text eol=lf

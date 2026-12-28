@@ -7,6 +7,7 @@
 #include <set>
 #include <utility>
 
+#include "assets/asset_data.h"
 #include "render/formats.h"
 #include "render/texture_memory.h"
 
@@ -358,12 +359,26 @@ TextureCache::Image TextureCache::MakeAssetImage(const D3DTexture& texture, bool
     const Image image{m_backend.CreateTexture(desc), first, desc.levels};
     if (image.texture == TextureId::None)
         return image;
+    const assets::AssetDataUse data(texture.data);
+    const assets::AssetDataUse mips(texture.mips);
     for (uint32_t slice = 0; slice < SliceCount(desc); ++slice)
     {
         for (uint32_t level = first; level < end; ++level)
             Upload(texture, desc, image.texture, slice, level, level - first);
     }
     return image;
+}
+
+// The lower levels of a streamed texture are another asset's, which stay: they're copied again each time that the first
+// one comes. So does one that's still to get them.
+bool TextureCache::GiveUpMemory(const D3DTexture& texture)
+{
+    if (!texture.data || (texture.levels > 1 && !texture.mips) || !assets::AssetData_GiveUp(texture.data, texture.size))
+        return false;
+    constexpr uint32_t kMostBetween = 16;
+    if (AddressOf(texture.mips) - (AddressOf(texture.data) + texture.size) < kMostBetween) // its own, right after
+        assets::AssetData_GiveUp(texture.mips, texture.mipSize);
+    return true;
 }
 
 TextureCache::Image TextureCache::Find(const D3DTexture& texture, ViewKind view, bool isKept)
@@ -382,10 +397,14 @@ TextureCache::Image TextureCache::Find(const D3DTexture& texture, ViewKind view,
             return found->image;
         }
         const std::lock_guard lock(m_sharing.mutex);
-        const AssetImage* added = m_assets.FindAdded(key);
-        if (!added &&
-            !m_allowance.Use([&] { added = &m_assets.Add(key, {MakeAssetImage(texture, line), m_frame}); }))
+        AssetImage* added = m_assets.FindAdded(key);
+        if (added)
+            return added->image;
+        if (!m_allowance.Use([&] { added = &m_assets.Add(key, {MakeAssetImage(texture, line), m_frame}); }))
             return {};
+        added->isOnlyCopy = added->image.texture != TextureId::None && GiveUpMemory(texture);
+        if (added->isOnlyCopy)
+            m_onlyCopies.emplace(AddressOf(texture.data), key);
         return added->image;
     }
 
@@ -542,6 +561,13 @@ void TextureCache::Forget(uint32_t address, uint32_t size)
         region = m_regions.erase(region);
         ++m_changes;
     }
+    auto copy = m_onlyCopies.lower_bound(address);
+    while (copy != m_onlyCopies.end() && copy->first - address < size)
+    {
+        if (AssetImage* const image = m_assets.Find(copy->second))
+            image->isFreed = true;
+        copy = m_onlyCopies.erase(copy);
+    }
 }
 
 void TextureCache::EndSharing()
@@ -557,9 +583,10 @@ void TextureCache::EndFrame(bool ages)
     m_assets.All().EraseIf(
         [&](const auto& entry)
         {
-            if (m_frame - entry.second.frame < kAssetFrames)
+            const AssetImage& image = entry.second;
+            if (!image.isFreed && (image.isOnlyCopy || m_frame - image.frame < kAssetFrames))
                 return false;
-            m_backend.DestroyTexture(entry.second.image.texture);
+            m_backend.DestroyTexture(image.image.texture);
             ++m_drops;
             return true;
         });

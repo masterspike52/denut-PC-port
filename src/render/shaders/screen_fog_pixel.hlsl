@@ -1,4 +1,5 @@
 #include "screen_pixel.hlsli"
+#include "stencil.hlsli"
 
 // The fog over the finished scene, in the air and in water. FxFog in fx_fog.cpp draws it.
 
@@ -121,7 +122,7 @@ FogOutput FogOfSamples(float2 coordinates, bool leavesMarked)
     seen /= float(size.z);
 
     FogOutput output = InFog(seen, sampledDepths.Load(place, 0).x, kFog);
-    if (leavesMarked && (sampledStencils.Load(place, 0).y & 1) != 0)
+    if (leavesMarked && (sampledStencils.Load(place, 0).STENCIL & 1) != 0)
         output.colour = seen;
     output.colour = Tested(output.colour);
     return output;

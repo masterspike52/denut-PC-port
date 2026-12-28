@@ -418,6 +418,14 @@ bool PictureDevice::MakeSwapChain(VkPresentModeKHR mode)
         return false;
     if (!surface.currentExtent.width || !surface.currentExtent.height)
         return false; // the window is minimized
+    VkExtent2D size = surface.currentExtent;
+    if (size.width == UINT32_MAX) // the window takes any, as Wayland's do
+    {
+        if (!platform::WindowSize(m_window, &size.width, &size.height) || !size.width || !size.height)
+            return false;
+        size.width = std::clamp(size.width, surface.minImageExtent.width, surface.maxImageExtent.width);
+        size.height = std::clamp(size.height, surface.minImageExtent.height, surface.maxImageExtent.height);
+    }
 
     m_swapChainModes = m_device->PresentModesWith(mode);
     VkSwapchainPresentModesCreateInfoKHR modes{VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_MODES_CREATE_INFO_KHR};
@@ -433,7 +441,7 @@ bool PictureDevice::MakeSwapChain(VkPresentModeKHR mode)
         info.minImageCount = std::min(info.minImageCount, surface.maxImageCount);
     info.imageFormat = FormatOf(kBackBufferFormat);
     info.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
-    info.imageExtent = surface.currentExtent;
+    info.imageExtent = size;
     info.imageArrayLayers = 1;
     info.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     info.preTransform = surface.currentTransform;
@@ -449,7 +457,7 @@ bool PictureDevice::MakeSwapChain(VkPresentModeKHR mode)
     if (result != VK_SUCCESS)
         return false;
     m_swapChain = made;
-    m_size = surface.currentExtent;
+    m_size = size;
     m_isStale = false;
 
     uint32_t count = 0;

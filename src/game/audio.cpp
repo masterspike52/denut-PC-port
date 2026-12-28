@@ -17,6 +17,7 @@
 #include "core/io/io_command.h"
 #include "core/math.h"
 #include "core/memory.h"
+#include "core/string_util.h"
 #include "core/system_clock.h"
 #include "core/vector_constants.h"
 #include "game/audio_main.h"
@@ -772,7 +773,7 @@ void UsesStr_player_embedded(uint32_t viewport, float* position, float* velocity
         {
             // With the "player_embedded" camera the listener sits 2 units back from the camera's lookAt.
             Vec4 point = camera->position;
-            if (!_stricmp(g_currentCamera ? g_currentCamera->name : "", "player_embedded"))
+            if (!String_CompareCaseless(g_currentCamera ? g_currentCamera->name : "", "player_embedded"))
             {
                 Vec4 direction;
                 entityMindPlayer_util_8221E908(camera, &direction);
@@ -889,7 +890,7 @@ void Music_Init_callback_8229AA98(const char* name, AudioFileOpened onOpened, vo
 {
     AssetId id = 0;
     if (name)
-        sscanf_s(name, "%08x", &id);
+        std::sscanf(name, "%08x", &id);
 
     auto* context = static_cast<AudioOpenContext*>(Mem_Alloc(sizeof(AudioOpenContext)));
     context->onOpened = onOpened;

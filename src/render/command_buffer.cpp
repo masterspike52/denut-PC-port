@@ -1,5 +1,3 @@
-#include <xmmintrin.h>
-
 #include <algorithm>
 #include <cstring>
 #include <iterator>
@@ -16,6 +14,7 @@
 #include "render/device.h"
 #include "render/draw_queue.h"
 #include "render/renderer.h"
+#include "render/spin.h"
 
 namespace render
 {
@@ -184,7 +183,7 @@ private:
         const auto* const draw = std::get_if<const DrawCommand*>(&command);
         const auto* const from = draw ? reinterpret_cast<const char*>(*draw) : nullptr;
         for (size_t at = 0; from && at < kBytes; at += std::hardware_destructive_interference_size)
-            _mm_prefetch(from + at, _MM_HINT_T0);
+            PrefetchLine(from + at);
     }
 
     void Run(const DrawCommand& command, const TakeDraw& take)

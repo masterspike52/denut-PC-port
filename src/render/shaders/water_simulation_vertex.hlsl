@@ -127,7 +127,7 @@ VertexOutput FineSurvey(float3 position : POSITION0)
 struct WaveOutput
 {
     VertexOutput vertex;
-    float cullDistance : SV_CullDistance;
+    float cullDistance : CULL_DISTANCE;
 };
 
 WaveOutput Wave(uint id : SV_VertexID)
@@ -160,6 +160,6 @@ WaveOutput Wave(uint id : SV_VertexID)
     Place(output.vertex, mul(toScreen, float4(position, 1.0)));
     output.vertex.texcoord0.xy = coordinates;
     output.vertex.texcoord0.z = lerp(saturate(strength * 0.15 + 0.02), 1.0, above * above);
-    output.cullDistance = strength == 0.0 ? -1.0 : 1.0;
+    output.cullDistance = strength == 0.0 ? kCulled : 1.0;
     return output;
 }

@@ -45,6 +45,7 @@ void VisitFxParticle(Codec& c, uint32_t at);
 void VisitFxRumble(Codec& c, uint32_t at);
 void VisitGarageTutorial(Codec& c, uint32_t at);
 void VisitGpuParticleEffect(Codec& c, uint32_t at);
+void VisitLevel(Codec& c, uint32_t at);
 void VisitMarker(Codec& c, uint32_t at);
 void VisitMisc(Codec& c, uint32_t at);
 void VisitObjParams(Codec& c, uint32_t at);

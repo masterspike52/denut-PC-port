@@ -244,6 +244,48 @@ bool Pressed(const KlungosDLCPad* pad, uint16_t button)
     return (pad->currentSample.buttons & button) && !(pad->previousSample.buttons & button);
 }
 
+// The same for a tick, which not every frame has.
+bool PressedSinceTick(const KlungosDLCPad* pad, uint16_t button)
+{
+    return (pad->pressedSinceTick & button) != 0;
+}
+
+void ForgetPresses(KlungosDLC* dlc)
+{
+    for (KlungosDLCPad* const pad : dlc->pads)
+        pad->pressedSinceTick = 0;
+}
+
+// A tick begins, so where things are is where they were before it.
+void NotePlaces(KlungosDLC* dlc)
+{
+    const auto note = [](KlungosDLCSprite* sprite) { sprite->before = KlungoPlace_Of(*sprite); };
+    dlc->scrollXBefore = dlc->scrollX;
+    dlc->nearBackgroundScrollBefore = dlc->nearBackgroundScroll;
+    dlc->farBackgroundScrollBefore = dlc->farBackgroundScroll;
+    note(dlc->ship);
+    note(dlc->levelBoss);
+    for (KlungosDLCShot* const shot : dlc->shots)
+        note(shot);
+    if (!dlc->loadedLevel)
+        return;
+    for (KlungosDLCBlob* const blob : dlc->loadedLevel->blobs)
+        note(blob);
+    for (KlungosDLCBurst* const burst : dlc->loadedLevel->bursts)
+    {
+        for (KlungosDLCSprite* const piece : burst->children)
+            note(piece);
+    }
+}
+
+// A level's loop moves a sprite back, and where it was with it.
+void ShiftBack(KlungosDLCSprite* sprite, float length)
+{
+    sprite->x -= length;
+    sprite->before.x -= length;
+    sprite->transformChanged = 1;
+}
+
 const KlungosDLCPad* PlayerPad(const KlungosDLC* dlc)
 {
     return dlc->pads[dlc->playerSlot];
@@ -321,7 +363,7 @@ void DeleteAll(std::vector<T*>& items)
 KlungosDLCBase::KlungosDLCBase()
 {
     for (int32_t i = 0; i < 4; ++i)
-        pads[i] = new KlungosDLCPad{i, {}, {}};
+        pads[i] = new KlungosDLCPad{i, {}, {}, 0};
 }
 
 // 0x823C0E00 is KlungosDLCBase's deleting dtor: the body below, then Mem_Free.
@@ -348,6 +390,7 @@ void Class82121B88_UpdatePadStates(KlungosDLCBase* pads)
         sample.leftStickY = input.thumbLY;
         sample.rightStickX = input.thumbRX;
         sample.rightStickY = input.thumbRY;
+        pad->pressedSinceTick |= static_cast<uint16_t>(sample.buttons & ~pad->previousSample.buttons);
     }
 }
 
@@ -1330,6 +1373,12 @@ void Class82121B88_vf0_helper_823C53A8(KlungosDLC* dlc, float frameTime)
 // 0x823C5740. Draws the game into its render texture, then that and the cabinet to the screen.
 void KlungosDLC::vf1()
 {
+    // Port only: what's drawn from here on is on its way between two ticks.
+    const float share = ticks.Share();
+    const float scrolls[3] = {scrollX, nearBackgroundScroll, farBackgroundScroll};
+    scrollX = Klungo_Between(scrollXBefore, scrollX, share);
+    nearBackgroundScroll = Klungo_Between(nearBackgroundScrollBefore, nearBackgroundScroll, share);
+    farBackgroundScroll = Klungo_Between(farBackgroundScrollBefore, farBackgroundScroll, share);
     D3DSurface* const savedTarget = renderDevice->renderTarget;
     if (savedTarget)
         D3DResource_AddRef(savedTarget);
@@ -1354,17 +1403,21 @@ void KlungosDLC::vf1()
         KlungosDLCRenderer_DrawSpriteWithMatrix(renderer, backgroundLayers[2], nearLayer);
         Class82121B88_vf1_helper_823C9C20(loadedLevel, renderer, scroll);
         for (KlungosDLCShot* const shot : shots)
+        {
+            const KlungoShownSprite shown(shot, share);
             Class82121B88_shared_823C22E8(renderer, shot, scroll);
-        Class82121B88_shared_823C22E8(renderer, levelBoss, scroll);
-
-        KlungosDLCShip* const player = ship;
-        player->transformChanged = 1;
-        const float x = player->x;
-        const float y = player->y;
-        player->x = static_cast<float>(static_cast<int32_t>(x + 0.5f));
-        player->y = static_cast<float>(static_cast<int32_t>(y + 0.5f));
-        KlungosDLCRenderer_DrawSpriteChildrenFirst(renderer, player, scroll);
-        SetPosition(player, x, y);
+        }
+        {
+            const KlungoShownSprite shown(levelBoss, share);
+            Class82121B88_shared_823C22E8(renderer, levelBoss, scroll);
+        }
+        {
+            KlungosDLCShip* const player = ship;
+            const KlungoShownSprite shown(player, share);
+            SetPosition(player, static_cast<float>(static_cast<int32_t>(player->x + 0.5f)),
+                        static_cast<float>(static_cast<int32_t>(player->y + 0.5f)));
+            KlungosDLCRenderer_DrawSpriteChildrenFirst(renderer, player, scroll);
+        }
         Class82121B88_vf1_helper_823C9AF0(loadedLevel, scroll);
 
         KlungosDLCBoss* const boss = levelBoss;
@@ -1373,10 +1426,9 @@ void KlungosDLC::vf1()
         if (currentMusic == &bossMusic && boss->defeatState == 3)
             Class82121B88_util_823C5250(this, &levelMusic);
         KlungosDLCHealthBar* const bar = healthBar;
+        // The Xbox also fades it out here, which is the tick's now.
         if (boss->defeatState == 0)
             bar->colour[3] = boss->opacity;
-        else
-            bar->colour[3] = std::max(bar->colour[3] - 0.05f, 0.0f);
         std::memcpy(bar->fillSprite->colour, bar->colour, sizeof(bar->colour));
         const float beaten = std::min(static_cast<float>(boss->hitsTaken) / static_cast<float>(boss->hitsToDefeat), 1.0f);
         Class82121B88_util_823C2D90(bar, 1.0f - beaten);
@@ -1388,6 +1440,7 @@ void KlungosDLC::vf1()
         if (haveCreditsEnded)
             D3DDevice_Clear(renderDevice, 0, nullptr, 0xF, 0xFF000000, 0.0f, 0, false);
         KlungosDLCRenderer_SetRenderState(renderer);
+        const KlungoShownSprite shown(ship, share);
         KlungosDLCRenderer_DrawSpriteChildrenFirst(renderer, ship, *Matrix4_GetIdentity());
         Class82121B88_RestoreRenderState(renderer);
     }
@@ -1418,6 +1471,9 @@ void KlungosDLC::vf1()
     D3DDevice_SetStateBit31(renderDevice, 1);
     Class82121B88_vf1_helper_823C23F0(renderer, cabinet);
     Class82121B88_RestoreRenderState(renderer);
+    scrollX = scrolls[0];
+    nearBackgroundScroll = scrolls[1];
+    farBackgroundScroll = scrolls[2];
 }
 
 // 0x823C6238. Each state opens its scene and picks its music.
@@ -1457,6 +1513,9 @@ void KlungosDLC_SetState(KlungosDLC* dlc, int32_t state)
         dlc->scrollX = scroll;
         dlc->farBackgroundScroll = scroll * 0.125f;
         dlc->nearBackgroundScroll = scroll * 0.25f;
+        dlc->scrollXBefore = dlc->scrollX;
+        dlc->farBackgroundScrollBefore = dlc->farBackgroundScroll;
+        dlc->nearBackgroundScrollBefore = dlc->nearBackgroundScroll;
         break;
     }
     case kDlcQuit:
@@ -1516,6 +1575,50 @@ void KlungosDLCLevelWon_c_AwardLevelProgress(KlungosDLC* dlc)
                          KlungosDLCLevelWon_c_vf6_callback, 0, nullptr, 0, 0, 0, 0);
 }
 
+// Part of 0x823C65C8, whose every frame is one of these.
+static void KlungosDLC_Tick(KlungosDLC* dlc)
+{
+    KlungosDLCShip* const ship = dlc->ship;
+    if (dlc->currentScreen == kDlcCredits || dlc->currentScreen == kDlcSplash)
+        ship->Update(kXboxFrameTime);
+    if (dlc->currentScreen != kDlcPlaying)
+        return;
+    KlungosDLCLevel* const loadedLevel = dlc->loadedLevel;
+    const int32_t previous = ship->state;
+    ship->Update(kXboxFrameTime);
+    dlc->levelBoss->Update(kXboxFrameTime);
+    if (ship->state == kShipFlying)
+    {
+        const float scroll =
+            std::min(dlc->scrollX + ship->flySpeed, static_cast<float>(loadedLevel->width - dlc->screenWidth));
+        const float moved = scroll - dlc->scrollX;
+        dlc->scrollX = scroll;
+        dlc->farBackgroundScroll += moved * 0.25f;
+        dlc->nearBackgroundScroll += moved * 0.5f;
+    }
+    Class82121B88_vf0_helper_823C53A8(dlc, kXboxFrameTime);
+    Class82121B88_vf0_helper_823CB038(loadedLevel);
+    Class82121B88_vf0_helper_823CAF00(loadedLevel, kXboxFrameTime);
+    Class82121B88_vf0_helper_823CA868(loadedLevel, kXboxFrameTime);
+    if (dlc->levelBoss->defeatState != 0)
+        dlc->healthBar->colour[3] = std::max(dlc->healthBar->colour[3] - 0.05f, 0.0f);
+    const int32_t current = ship->state;
+    if (current == previous)
+        return;
+    if (current == kShipWinning)
+    {
+        ShowScene(dlc, kSceneLevelWon);
+    }
+    else if (current == kShipDead)
+    {
+        dlc->requestedScreen = kDlcLevelMenu;
+        dlc->currentScreen = kDlcLevelMenu;
+        if (dlc->currentMusic != &dlc->menuMusic)
+            Class82121B88_util_823C5250(dlc, &dlc->menuMusic);
+        ShowScene(dlc, kSceneLevelMenu);
+    }
+}
+
 // 0x823C65C8. Start, a lost controller or the storage box pauses the game; otherwise it runs a frame.
 void KlungosDLC::Update(float frameTime)
 {
@@ -1535,43 +1638,18 @@ void KlungosDLC::Update(float frameTime)
         }
     }
     if (isPaused)
+    {
+        ForgetPresses(this);
         return;
+    }
     Class82121B88_vf0_helper_823C52A8(this);
     if (requestedScreen != currentScreen)
         KlungosDLC_SetState(this, requestedScreen);
-    if (currentScreen == kDlcCredits || currentScreen == kDlcSplash)
-        ship->Update(frameTime);
-    if (currentScreen != kDlcPlaying)
-        return;
-    const int32_t previous = ship->state;
-    ship->Update(frameTime);
-    levelBoss->Update(frameTime);
-    if (ship->state == kShipFlying)
+    for (int32_t due = ticks.Advance(frameTime); due > 0; --due)
     {
-        const float scroll = std::min(scrollX + ship->flySpeed, static_cast<float>(loadedLevel->width - screenWidth));
-        const float moved = scroll - scrollX;
-        scrollX = scroll;
-        farBackgroundScroll += moved * 0.25f;
-        nearBackgroundScroll += moved * 0.5f;
-    }
-    Class82121B88_vf0_helper_823C53A8(this, frameTime);
-    Class82121B88_vf0_helper_823CB038(loadedLevel);
-    Class82121B88_vf0_helper_823CAF00(loadedLevel, frameTime);
-    Class82121B88_vf0_helper_823CA868(loadedLevel, frameTime);
-    const int32_t current = ship->state;
-    if (current == previous)
-        return;
-    if (current == kShipWinning)
-    {
-        ShowScene(this, kSceneLevelWon);
-    }
-    else if (current == kShipDead)
-    {
-        requestedScreen = kDlcLevelMenu;
-        currentScreen = kDlcLevelMenu;
-        if (currentMusic != &menuMusic)
-            Class82121B88_util_823C5250(this, &menuMusic);
-        ShowScene(this, kSceneLevelMenu);
+        NotePlaces(this);
+        KlungosDLC_Tick(this);
+        ForgetPresses(this);
     }
 }
 
@@ -1727,6 +1805,9 @@ void KlungosDLCShip_SetState(KlungosDLCShip* player, int32_t state)
 {
     KlungosDLC* const dlc = player->dlcGame;
     player->state = state;
+    // Port only: these put it somewhere else, or stop it.
+    if (state == kShipStarting || (state >= kShipWalkFirst && state <= kShipCreditsEnd) || state == kShipOverlays)
+        player->before.isKnown = false;
     if (state == kShipOverlays)
     {
         if (!dlc->world)
@@ -1780,6 +1861,7 @@ void KlungosDLCShip_SetState(KlungosDLCShip* player, int32_t state)
         KlungosDLCShip_util_823C30C0(boss);
         KlungosDLCBoss_ApplyTimelineEvents(boss, 0.0f, player->x + 246.0f);
         SetPosition(boss, player->x + 246.0f, -40.0f);
+        boss->before.isKnown = false;
     }
     if (state == kShipDying)
     {
@@ -1935,8 +2017,8 @@ void KlungosDLCShip_vf1_helper_823C7878(KlungosDLCShip* player)
     if (player->flySpeed == 0.0f && player->state != kShipStarting)
         player->flySpeed = 4.0f;
     const KlungosDLCPad* const pad = PlayerPad(dlc);
-    const bool shoot = Pressed(pad, kButtonX);
-    const bool jump = Pressed(pad, kButtonA);
+    const bool shoot = PressedSinceTick(pad, kButtonX);
+    const bool jump = PressedSinceTick(pad, kButtonA);
     player->speedX = player->flySpeed;
     const int32_t column = static_cast<int32_t>(player->x / static_cast<float>(level->tileHeight));
     if (player->mode == 1)
@@ -2087,23 +2169,18 @@ void KlungosDLCShip_vf1_helper_823C7F90(KlungosDLCShip* player)
         else if (nextX > loop.endX)
         {
             const float length = loop.endX - loop.startX;
-            boss->x -= length;
-            boss->transformChanged = 1;
+            ShiftBack(boss, length);
             nextX -= length;
+            player->before.x -= length;
             dlc->scrollX -= length;
+            dlc->scrollXBefore -= length;
             for (KlungosDLCBlob* const blob : level->blobs)
             {
                 if (blob->isFromBoss)
-                {
-                    blob->x -= length;
-                    blob->transformChanged = 1;
-                }
+                    ShiftBack(blob, length);
             }
             for (KlungosDLCShot* const shot : dlc->shots)
-            {
-                shot->x -= length;
-                shot->transformChanged = 1;
-            }
+                ShiftBack(shot, length);
         }
     }
     if (player->mode == 2 && player->state != kShipDying && player->state != kShipDead)
@@ -2159,7 +2236,7 @@ void KlungosDLCShip::Update(float)
             KlungosDLCShip_SetState(this, kShipWon);
         break;
     case kShipCreditsJump:
-        if (Pressed(PlayerPad(dlc), kButtonA) && canJump)
+        if (PressedSinceTick(PlayerPad(dlc), kButtonA) && canJump)
         {
             KlungosDLC_PlaySoundCue(dlc, &dlc->jumpCue);
             speedY = jumpSpeed;
@@ -2404,18 +2481,25 @@ void Class82121B88_vf1_helper_823C9C20(KlungosDLCLevel* level, KlungosDLCRendere
     for (KlungosDLCPickup* const pickup : level->pickups)
         KlungosDLCRenderer_DrawSpriteWithMatrix(dlc->renderer, pickup, view);
     const float limit = static_cast<float>(dlc->screenWidth) + dlc->scrollX + 100.0f;
+    const float share = dlc->ticks.Share();
     for (KlungosDLCBlob* const blob : level->blobs)
     {
         if (blob->x > limit)
             continue;
+        const KlungoShownSprite shown(blob, share);
         if (blob->fallDirection)
             SetPosition(blob, blob->x - 1.0f, blob->y - 1.0f);
         Class82121B88_shared_823C22E8(dlc->renderer, blob, view);
-        if (blob->fallDirection)
-            SetPosition(blob, blob->x + 1.0f, blob->y + 1.0f);
     }
     for (KlungosDLCBurst* const burst : level->bursts)
-        KlungosDLCRenderer_DrawSpriteWithMatrix(dlc->renderer, burst, view);
+    {
+        const Matrix44 place = Multiply(*KlungosDLCSprite_GetTransform(burst), view);
+        for (KlungosDLCSprite* const piece : burst->children)
+        {
+            const KlungoShownSprite shown(piece, share);
+            KlungosDLCRenderer_DrawSpriteWithMatrix(dlc->renderer, piece, place);
+        }
+    }
 }
 
 // 0x823CA1F0. Each solid tile the moved box overlaps pushes it out by the shortest open way, up, left or

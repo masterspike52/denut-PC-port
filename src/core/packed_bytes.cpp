@@ -21,7 +21,7 @@ constexpr uint32_t kMostTries = 48;
 constexpr uint32_t kNowhere = UINT32_MAX;
 
 constexpr uint32_t kBlocksMagic = 0x314B4C42; // "BLK1"
-constexpr uint32_t kBlockBytes = 4u << 20;
+constexpr uint32_t kBlockBytes = PackedBlocks::kBlockBytes;
 constexpr uint32_t kMostThreads = 8;
 
 struct BlocksHeader
@@ -302,12 +302,8 @@ bool PackedBlocks::UnpackBlock(uint32_t block, std::span<uint8_t> out) const
 
 bool PackedBlocks::Unpack(std::span<uint8_t> out) const
 {
-    std::atomic<bool> isGood{out.size() == m_size};
-    if (isGood)
-        ForEachBlock(BlockCount(), [&](uint32_t block)
-                     {
-                         if (!UnpackBlock(block, out))
-                             isGood = false;
-                     });
+    bool isGood = out.size() == m_size;
+    for (uint32_t block = 0; isGood && block < BlockCount(); ++block)
+        isGood = UnpackBlock(block, out);
     return isGood;
 }

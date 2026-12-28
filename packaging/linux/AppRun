@@ -1,0 +1,13 @@
+#!/bin/sh
+# Starts the game, or its installer when the content folder next to the AppImage isn't finished or --install is given.
+here=$(dirname "$(readlink -f "$0")")
+content=$(dirname "${APPIMAGE:-$here}")/content
+
+if [ "$1" = "--install" ]; then
+    shift
+    exec "$here/usr/bin/denut_install" "$@"
+fi
+if [ ! -e "$content/index.csv" ] || [ -e "$content/unfinished" ]; then
+    exec "$here/usr/bin/denut_install"
+fi
+exec "$here/usr/bin/denut" "$@"

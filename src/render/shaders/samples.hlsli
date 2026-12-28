@@ -1,6 +1,8 @@
 #ifndef DENUT_SAMPLES_HLSLI
 #define DENUT_SAMPLES_HLSLI
 
+#include "stencil.hlsli"
+
 // Reads of the scene with its several samples, as they'd be of the copy without them. The coordinates are the texels'
 // corners.
 
@@ -31,7 +33,7 @@ uint StencilAt(Texture2DMS<uint2> image, float2 coordinates, float2 texelsAway)
     uint3 size;
     image.GetDimensions(size.x, size.y, size.z);
     const int2 place = int2(floor(coordinates * float2(size.xy) + 0.5 + texelsAway));
-    return image.Load(clamp(place, 0, int2(size.xy) - 1), 0).y;
+    return image.Load(clamp(place, 0, int2(size.xy) - 1), 0).STENCIL;
 }
 
 #endif

@@ -4,7 +4,6 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <cwchar>
 #include <new>
 
 #include "core/array.h"
@@ -51,10 +50,6 @@ constexpr double kLoadKeepMs = 1000.0;
 constexpr char16_t kYearFirstTag[] = u"%04hu/%02hu/%02hu %02hu:%02hu - %ls -%ls";
 constexpr char16_t kDayFirstTag[] = u"%02hu/%02hu/%04hu %02hu:%02hu - %ls -%ls";
 
-// The photo and replay tags. The Xbox format's last set is [^\0], everything to the end of the tag;
-// the UCRT refuses a NUL inside a set, so a character no tag holds stands in for it.
-constexpr wchar_t kTagFormat[] = L"%hu/%hu/%hu %hu:%hu - %l[^-] -%l[^\x01]";
-
 uint8_t s_photoAlbumCreated;        // 0x82E19AEE
 PhotoAlbum* s_photoAlbum;           // 0x82E19BEC
 uint8_t s_replayAlbumCreated;       // 0x82E19AEF
@@ -91,38 +86,68 @@ void ClearName(char* name, uint32_t size)
         name[0] = 0;
 }
 
+const char16_t* SkipSpaces(const char16_t* text)
+{
+    while (*text == u' ' || (*text >= u'\t' && *text <= u'\r'))
+        ++text;
+    return text;
+}
+
+// Reads a photo's or replay's tag, "%hu/%hu/%hu %hu:%hu - %[^-] -" and a title to its end; false before the last dash's
+// text. A title that doesn't fit is left empty.
+bool ReadTag(const char16_t* tag, uint16_t* const (&numbers)[5], char16_t* title, uint32_t size)
+{
+    constexpr char16_t kSeparators[] = u"// :";
+    for (int32_t i = 0; i < 5; ++i)
+    {
+        tag = SkipSpaces(tag);
+        if (*tag < u'0' || *tag > u'9')
+            return false;
+        uint32_t number = 0;
+        for (; *tag >= u'0' && *tag <= u'9'; ++tag)
+            number = number * 10 + (*tag - u'0');
+        *numbers[i] = static_cast<uint16_t>(number);
+        if (i < 4 && kSeparators[i] != u' ' && *tag++ != kSeparators[i])
+            return false;
+    }
+    tag = SkipSpaces(tag);
+    if (*tag != u'-')
+        return false;
+    tag = SkipSpaces(tag + 1);
+    if (!*tag || *tag == u'-')
+        return false;
+    while (*tag && *tag != u'-')
+        ++tag;
+    if (*tag)
+        WString_CopyS(title, size, tag + 1);
+    return true;
+}
+
 // The tag parsers: day first, then year first when that fails or reads a year below 100.
-bool ParseTag(const wchar_t* tag, wchar_t* title, uint32_t size, XSystemTime* date)
+bool ParseTag(const char16_t* tag, char16_t* title, uint32_t size, XSystemTime* date)
 {
     XSystemTime local = {};
-    wchar_t scratch[256] = {};
-    wchar_t rest[2048] = {};
     if (title && size)
         title[0] = 0;
     if (!date)
         date = &local;
     std::memset(date, 0, sizeof(XSystemTime));
-    wchar_t* out = title ? title : scratch;
-    const uint32_t outSize = title ? size : 0xFF;
-    const auto restSize = static_cast<unsigned>(sizeof(rest) / sizeof(rest[0]));
-    int count = swscanf_s(tag, kTagFormat, &date->day, &date->month, &date->year, &date->hour, &date->minute, rest,
-                          restSize, out, outSize);
-    if (count < 6 || date->year < 100)
-    {
-        count = swscanf_s(tag, kTagFormat, &date->year, &date->month, &date->day, &date->hour, &date->minute, rest,
-                          restSize, out, outSize);
-    }
+    if (!title)
+        size = 0;
+    bool wasRead = ReadTag(tag, {&date->day, &date->month, &date->year, &date->hour, &date->minute}, title, size);
+    if (!wasRead || date->year < 100)
+        wasRead = ReadTag(tag, {&date->year, &date->month, &date->day, &date->hour, &date->minute}, title, size);
     date->second = 0;
     date->milliseconds = 0;
     date->dayOfWeek = 0;
-    return count >= 6;
+    return wasRead;
 }
 
 // The compare functions: newest first, from each slot's tag.
-uint64_t SlotTime(const SaveSlotAlbum* album, int32_t slot, bool (*parse)(const wchar_t*, wchar_t*, uint32_t,
+uint64_t SlotTime(const SaveSlotAlbum* album, int32_t slot, bool (*parse)(const char16_t*, char16_t*, uint32_t,
                                                                              XSystemTime*))
 {
-    wchar_t tag[128] = {};
+    char16_t tag[128] = {};
     AssetId id = 0;
     XSystemTime date;
     uint64_t time = 0;
@@ -732,7 +757,7 @@ int32_t BlueprintDeleteRequest::vf1(Profile* profile, uint32_t entryTask, uint32
 }
 
 // 0x8228E090. The content's display name on the profile's storage device.
-bool Common_util_8228E090(const AssetId* id, wchar_t* name, uint32_t size, Profile* profile)
+bool Common_util_8228E090(const AssetId* id, char16_t* name, uint32_t size, Profile* profile)
 {
     if (!Profile_FindLocal_wrapper(profile) || Profile_FindLocal_wrapper_82287788(profile) == kNoDatabase)
         return false;
@@ -743,7 +768,7 @@ bool Common_util_8228E090(const AssetId* id, wchar_t* name, uint32_t size, Profi
     ContentDatabaseEntry* entry = ContentDatabase_CopyEntry(database, id);
     if (!entry)
         return false;
-    wcscpy_s(name, size, entry->packageTitle);
+    WString_CopyS(name, size, entry->packageTitle);
     Mem_Free(entry);
     return true;
 }
@@ -873,7 +898,7 @@ int32_t PhotoAlbum_SavePhoto(PhotoAlbum* album, int32_t entry, const uint32_t* h
     std::memcpy(save.thumbnail->GetBufferPointer(), thumbnail->GetBufferPointer(), save.thumbnail->GetBufferSize());
 
     album->saveState = 1;
-    if (!Storage_SaveAssetAsync(&id, reinterpret_cast<const wchar_t*>(tag), reinterpret_cast<uintptr_t>(&save),
+    if (!Storage_SaveAssetAsync(&id, tag, reinterpret_cast<uintptr_t>(&save),
                                 PhotoAlbum_BuildSaveBuffer, PhotoAlbum_OnSaveComplete, album, g_session.players[0],
                                 false))
     {
@@ -976,8 +1001,7 @@ void LocalAlbum_Update(PhotoAlbum* album, bool flush)
             PhotoAlbum_FormatPhotoTag(tag, album->retagName, &date, true);
             album->retagState = 5;
             std::atomic_thread_fence(std::memory_order_release);
-            if (Storage_SaveAssetAsync(&album->retagSlot, reinterpret_cast<const wchar_t*>(tag),
-                                       reinterpret_cast<uintptr_t>(&album->retaggedPhoto),
+            if (Storage_SaveAssetAsync(&album->retagSlot, tag, reinterpret_cast<uintptr_t>(&album->retaggedPhoto),
                                        LocalAlbum_Update_callback_824A4720, LocalAlbum_Update_callback_824A4488,
                                        album, g_session.players[0], false))
                 return;
@@ -1130,17 +1154,17 @@ void PhotoAlbum_OnEntryLoaded(IoResult* result, void* userData)
 }
 
 // 0x824A3620
-bool PhotoAlbum_ParsePhotoTag(const wchar_t* tag, wchar_t* title, uint32_t size, XSystemTime* date)
+bool PhotoAlbum_ParsePhotoTag(const char16_t* tag, char16_t* title, uint32_t size, XSystemTime* date)
 {
     return ParseTag(tag, title, size, date);
 }
 
 // 0x824A3A08. Only fails when the photo is missing, its header can't be read or its tag doesn't parse.
 bool PhotoAlbum_GetEntryInfo(const SaveSlotAlbum* album, uint32_t index, uint32_t* header, char* name,
-                             uint32_t nameSize, wchar_t* title, uint32_t titleSize, XSystemTime* date, void* thumbnail,
+                             uint32_t nameSize, char16_t* title, uint32_t titleSize, XSystemTime* date, void* thumbnail,
                              uint32_t* thumbnailSize)
 {
-    wchar_t tag[128] = {};
+    char16_t tag[128] = {};
     bool loaded = true;
     bool parsed = true;
     Profile* player = g_session.players[0];
@@ -1183,7 +1207,7 @@ int PhotoAlbum_CompareEntriesByDate(const void* a, const void* b)
 // 0x824A4878. Uploads entry index with its picture and vehicle types and description; the upload earns achievement
 // 43. The Xbox has Photos' Class82156DB0_vf6_callback built in as the callback.
 bool Class82156DB0_vf6_helper(PhotoAlbum* album, Profile* profile, uint32_t index, uint32_t pictureType,
-                              uint32_t vehicleType, const wchar_t* description, uint32_t length,
+                              uint32_t vehicleType, const char16_t* description, uint32_t length,
                               ContentCallback callback, void* userData)
 {
     constexpr uint32_t kAchievementUpload = 0x2B;
@@ -1209,8 +1233,8 @@ int32_t PhotoAlbum::vf4(Profile* profile, const void* params, uint32_t* transfer
     char name[128] = {};
     uint32_t thumbnailSize = kThumbnailSize;
     uint8_t thumbnail[kThumbnailSize];
-    wchar_t author[128] = {};
-    wchar_t description[128] = {};
+    char16_t author[128] = {};
+    char16_t description[128] = {};
     AssetId id = 0;
     SaveSlotAlbum_GetEntryAssetId(this, upload->entryIndex, &id, nullptr, 0);
     ContentUpload::uploadData = nullptr;
@@ -1221,8 +1245,8 @@ int32_t PhotoAlbum::vf4(Profile* profile, const void* params, uint32_t* transfer
     ContentUpload::uploadSize = Asset_GetSize(asset) - 24;
     PhotoAlbum_GetEntryInfo(this, upload->entryIndex, &id, name, 128, nullptr, 0, nullptr, thumbnail, &thumbnailSize);
     j_XamUserGetName(static_cast<uint32_t>(g_session.players[0]->padIndex), name, 128);
-    _snwprintf_s(author, 128, 127, L"%hs", name);
-    wcsncpy_s(description, 128, upload->description, 127);
+    WString_Printf(author, 128, u"%hs", name);
+    WString_CopyN(description, 128, upload->description, 127);
     return Class8212504C_vf4_helper(static_cast<uint32_t>(profile->padIndex), ContentUpload::uploadSize, upload->pictureType,
                                     upload->vehicleType, id, author, description, thumbnail, transfer, task);
 }
@@ -1351,7 +1375,7 @@ void ReplayAlbum_Update(ReplayAlbum* album, bool flush)
 }
 
 // 0x824A5A18
-bool ReplayAlbum_ParseReplayTag(const wchar_t* tag, wchar_t* title, uint32_t size, XSystemTime* date)
+bool ReplayAlbum_ParseReplayTag(const char16_t* tag, char16_t* title, uint32_t size, XSystemTime* date)
 {
     return ParseTag(tag, title, size, date);
 }
@@ -1363,7 +1387,7 @@ void ReplayAlbum_FormatReplayTag(char16_t* tag, uint32_t size, const char16_t* n
         name = g_defaultAlbumNames[mine ? 2 : 3];
     char16_t text[kTagTextSize] = u"Replay";
     if (!GameText_GetIngame("album_replayTag", text, kTagTextSize, 1))
-        wcscpy_s(reinterpret_cast<wchar_t*>(text), kTagTextSize, L"Replay");
+        WString_CopyS(text, kTagTextSize, u"Replay");
     if (g_languageIndex == 11 || g_languageIndex == 8 || g_languageIndex == 9 || g_languageIndex == 10)
     {
         WString_Printf(tag, size, kYearFirstTag, date->year, date->month, date->day, date->hour, date->minute, text,
@@ -1410,14 +1434,13 @@ int32_t ReplayAlbum_SaveReplay(ReplayAlbum* album, int32_t entry, const char16_t
             name = kDefaultName;
         XSystemTime now;
         GetLocalTime(&now);
-        wcsncpy_s(reinterpret_cast<wchar_t*>(title), 128, reinterpret_cast<const wchar_t*>(name), 64);
+        WString_CopyN(title, 128, name, 64);
         ReplayAlbum_FormatReplayTag(tag, kTagSize, title, &now, true);
         ++g_session.players[0]->counters[kReplaysCounter];
         Player_NoteProgressTime(g_session.players[0]);
         if (static_cast<uint32_t>(g_session.players[0]->counters[kReplaysCounter]) >= kReplaysToAward)
             Player_AwardAchievement(g_session.players[0], kReplaysAchievement);
-        if (Replay_SaveRecording(&id, slotName, reinterpret_cast<const wchar_t*>(tag),
-                                 reinterpret_cast<const wchar_t*>(name), isGameReplay, place, gameAsset,
+        if (Replay_SaveRecording(&id, slotName, tag, name, isGameReplay, place, gameAsset,
                                  static_cast<float>(gameResult), callback, arg))
         {
             ReplayAlbum_FindSaved(album);
@@ -1501,9 +1524,9 @@ void ReplayAlbum_SaveFriendReplay(ReplayAlbum* album, int32_t entry, int32_t sha
                     char16_t name[64] = u"Friend Replay";
                     if (album->friendReplay)
                     {
-                        const auto* description = reinterpret_cast<const wchar_t*>(
+                        const auto* description = reinterpret_cast<const char16_t*>(
                             static_cast<const uint8_t*>(album->friendReplay) + 0x30);
-                        wcsncpy_s(reinterpret_cast<wchar_t*>(name), 64, description, 63);
+                        WString_CopyN(name, 64, description, 63);
                     }
                     XSystemTime now;
                     GetLocalTime(&now);
@@ -1513,7 +1536,7 @@ void ReplayAlbum_SaveFriendReplay(ReplayAlbum* album, int32_t entry, int32_t sha
                     album->onFriendReplaySaved = UsesStr_Friend_Replay_callback_8259ED30;
                     album->friendSavedUserData = friends;
                     std::atomic_thread_fence(std::memory_order_release);
-                    if (Storage_SaveAssetAsync(&album->friendReplaySlot, reinterpret_cast<const wchar_t*>(tag), 0,
+                    if (Storage_SaveAssetAsync(&album->friendReplaySlot, tag, 0,
                                                ReplayAlbum_BuildFriendReplaySaveBuffer,
                                                ReplayAlbum_OnFriendReplaySaved, album, player, false))
                     {
@@ -1553,10 +1576,10 @@ void ReplayAlbum_OnFriendReplaySaved(IoResult* result, void*)
 
 // 0x824A4DA8
 bool ReplayAlbum_GetEntryInfo(const SaveSlotAlbum* album, uint32_t index, char* name, uint32_t nameSize,
-                              wchar_t* title, uint32_t titleSize, XSystemTime* date, void* thumbnail,
+                              char16_t* title, uint32_t titleSize, XSystemTime* date, void* thumbnail,
                               uint32_t* thumbnailSize)
 {
-    wchar_t tag[128] = {};
+    char16_t tag[128] = {};
     AssetId id = 0;
     if (!SaveSlotAlbum_GetEntryAssetId(album, index, &id, nullptr, 0) ||
         !Storage_ContainsAsset(&id, g_session.players[0], false, false))
@@ -1585,8 +1608,8 @@ int32_t ReplayAlbum::vf4(Profile* profile, const void* params, uint32_t* transfe
     const auto* upload = static_cast<const ReplayUploadParams*>(params);
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
     char name[128] = {};
-    wchar_t author[128] = {};
-    wchar_t title[128] = {};
+    char16_t author[128] = {};
+    char16_t title[128] = {};
     uint32_t thumbnailSize = kThumbnailSize;
     uint8_t thumbnail[kThumbnailSize];
     std::memset(thumbnail, 1, sizeof(thumbnail));
@@ -1599,11 +1622,11 @@ int32_t ReplayAlbum::vf4(Profile* profile, const void* params, uint32_t* transfe
     ReplayAlbum_GetEntryInfo(this, upload->entryIndex, name, 128, nullptr, 0, nullptr, thumbnail, &thumbnailSize);
     if (upload->description)
     {
-        auto* description = reinterpret_cast<wchar_t*>(static_cast<uint8_t*>(ContentUpload::uploadData) + 0x30);
-        wcsncpy_s(description, 64, upload->description, 63);
+        auto* description = reinterpret_cast<char16_t*>(static_cast<uint8_t*>(ContentUpload::uploadData) + 0x30);
+        WString_CopyN(description, 64, upload->description, 63);
     }
-    _snwprintf_s(author, 128, 127, L"%hs", name);
-    _snwprintf_s(title, 128, 127, L"%hs", upload->recipientName);
+    WString_Printf(author, 128, u"%hs", name);
+    WString_Printf(title, 128, u"%hs", upload->recipientName);
     return Class82125070_vf4_helper(userIndex, ContentUpload::uploadSize, author, title, upload->recipientXuid, thumbnail,
                                     transfer, task);
 }
@@ -1739,7 +1762,7 @@ int32_t ContentShare::vf4(Profile* profile, const void* queryParams, uint32_t fi
     const auto* query = static_cast<const ContentShareQuery*>(queryParams);
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
     XSystemTime since = {};
-    wchar_t name[128] = {};
+    char16_t name[128] = {};
     uint64_t* owners = nullptr;
     uint32_t ownerCount = 0;
     float maxRating = 0.0f;
@@ -1751,11 +1774,10 @@ int32_t ContentShare::vf4(Profile* profile, const void* queryParams, uint32_t fi
         flags |= 4;
     if (query->vehicleType)
         flags |= 2;
-    if (query->searchText && std::wcslen(query->searchText) > 1)
+    if (query->searchText && WString_Length(query->searchText) > 1)
     {
         flags |= 8;
-        wcsncpy_s(name, 128, query->searchText, 127);
-        _snwprintf_s(name, 128, 127, L"%ls%ls%ls", L"%", query->searchText, L"%");
+        WString_Printf(name, 128, u"%%%ls%%", query->searchText);
     }
     if (query->recentOnly)
     {
@@ -2100,16 +2122,16 @@ int32_t BlueprintOutbox::vf4(Profile* profile, const void* params, uint32_t* tra
 {
     const auto* upload = static_cast<const BlueprintUploadParams*>(params);
     char name[128] = {};
-    wchar_t author[128] = {};
-    wchar_t title[128] = {};
+    char16_t author[128] = {};
+    char16_t title[128] = {};
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
     ContentUpload::uploadData = nullptr;
     ContentUpload::uploadSize = 0;
     if (!upload->blueprint)
         return kFail;
     j_XamUserGetName(userIndex, name, 128);
-    _snwprintf_s(author, 128, 127, L"%hs", name);
-    _snwprintf_s(title, 128, 127, L"%hs", upload->recipientName);
+    WString_Printf(author, 128, u"%hs", name);
+    WString_Printf(title, 128, u"%hs", upload->recipientName);
     return Class821250A8_vf4_helper(userIndex, ContentUpload::uploadSize, author, title, upload->recipientXuid, upload->blueprintSize,
                                     upload->blueprint, transfer, task);
 }

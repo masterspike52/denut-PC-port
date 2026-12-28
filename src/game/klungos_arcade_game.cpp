@@ -235,7 +235,7 @@ uint32_t PadPressed(const EntitySceneControlBanjoXKlungosArcade* arcade)
 // A jumps, once the player has landed.
 void TryJump(KlungosArcade_104* player)
 {
-    if (!(PadPressed(player->arcadeGame) & kButtonA) || !player->canJump)
+    if (!(player->arcadeGame->pressedSinceTick & kButtonA) || !player->canJump)
         return;
     EntitySceneControlBanjoXKlungosArcade_PlaySound(player->arcadeGame, &player->arcadeGame->jumpCue);
     player->speedY = player->jumpSpeed;
@@ -272,6 +272,17 @@ void PlaceCabinet(EntitySceneControlBanjoXKlungosArcade* arcade)
     SetPosition(arcade->crashOverlay, x - static_cast<float>(arcade->screenWidth) * scale * stretch,
                 y + static_cast<float>(arcade->screenHeight) * scale);
     SetScale(arcade->crashOverlay, scale, scale);
+}
+
+// A tick begins, so where things are is where they were before it.
+void NotePlaces(EntitySceneControlBanjoXKlungosArcade* arcade)
+{
+    arcade->scrollXBefore = arcade->scrollX;
+    arcade->backgroundScrollBefore = arcade->backgroundScroll;
+    for (KlungosArcadeSprite* const sprite :
+         {static_cast<KlungosArcadeSprite*>(arcade->player), static_cast<KlungosArcadeSprite*>(arcade->levelBoss),
+          arcade->levelBoss->projectile})
+        sprite->before = KlungoPlace_Of(*sprite);
 }
 
 template <typename T>
@@ -713,9 +724,16 @@ void EntitySceneControlBanjoXKlungosArcade_RenderGame(EntitySceneControlBanjoXKl
         D3DResource_AddRef(savedTarget);
     D3DDevice_SetRenderTarget(arcade->renderDevice, 0, arcade->gameTarget);
     EntitySceneControlBanjoXKlungosArcade_util_8244CCF8(renderer, kRenderWidth, kRenderHeight);
-    const Matrix44 view = Translation(-Rounded(arcade->scrollX), 0.0f, 0.0f);
+    // Port only: what moves is on its way between two ticks.
+    const float share = arcade->ticks.Share();
+    const float scrollX = Klungo_Between(arcade->scrollXBefore, arcade->scrollX, share);
+    const float backgroundScroll = Klungo_Between(arcade->backgroundScrollBefore, arcade->backgroundScroll, share);
+    const KlungoShownSprite shownPlayer(static_cast<KlungosArcadeSprite*>(player), share);
+    const KlungoShownSprite shownBoss(static_cast<KlungosArcadeSprite*>(arcade->levelBoss), share);
+    const KlungoShownSprite shownProjectile(arcade->levelBoss->projectile, share);
+    const Matrix44 view = Translation(-Rounded(scrollX), 0.0f, 0.0f);
     const Matrix44 farView =
-        Translation(-static_cast<float>(static_cast<int32_t>(arcade->backgroundScroll + 0.5f) % kBackgroundWidth), 0.0f, 0.0f);
+        Translation(-static_cast<float>(static_cast<int32_t>(backgroundScroll + 0.5f) % kBackgroundWidth), 0.0f, 0.0f);
     if (arcade->currentScreen == kToPlay)
     {
         EntitySceneControlBanjoXKlungosArcade_BeginSpriteRender(renderer);
@@ -780,40 +798,16 @@ void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244B178(
                          EntitySceneControlBanjoXKlungosArcade_OnDialogDone, 0, nullptr, 0, 0, 0, 0);
 }
 
-// 0x8244B238
-void EntitySceneControlBanjoXKlungosArcade_UpdateGame(EntitySceneControlBanjoXKlungosArcade* arcade, float frameTime)
+// Part of 0x8244B238, whose every frame is one of these.
+static void EntitySceneControlBanjoXKlungosArcade_Tick(EntitySceneControlBanjoXKlungosArcade* arcade)
 {
     KlungosArcade_104* const player = arcade->player;
-    if (!arcade->isPaused && arcade->currentScreen == kToPlay && !arcade->isDialogOpen && player->state != kPlayerWon &&
-        player->state != kPlayerCrashed && player->state != kPlayerWinning &&
-        ((PadPressed(arcade) & kButtonStart) || !(g_connectedPads & (1u << arcade->playerSlot))))
-    {
-        arcade->isPaused = 1;
-        EntitySceneControlBanjoXKlungosArcade_PlaySound(arcade, &arcade->pressCue);
-        if (arcade->currentMusic && !EntitySceneControlBanjoXKlungosArcade_util_82B48A08(arcade->musicEmitter.emitter))
-            Audio_PauseSound(arcade->musicEmitter.emitter, true);
-        ShowScene(arcade, kSceneArcadeGamePaused);
-    }
-    if (arcade->isPaused)
-        return;
-    EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244A800(arcade);
-    if (arcade->requestedScreen != arcade->currentScreen)
-        Common_util_8244AD20(arcade, arcade->requestedScreen);
     if (arcade->currentScreen == kToCredits && player->state == kPlayerCredits)
         EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_82449C70(player);
-    if (arcade->currentScreen != kToPlay)
+    if (arcade->currentScreen != kToPlay || player->state == kPlayerCrashed)
         return;
-    if (player->state == kPlayerCrashed)
-    {
-        if (arcade->isDialogOpen)
-            return;
-        arcade->timeSinceCrash += frameTime;
-        if (arcade->timeSinceCrash >= arcade->crashDialogDelay)
-            EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244B178(arcade);
-        return;
-    }
     KlungosArcade_CC* const level = CurrentLevel(arcade);
-    EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244BD48(level, frameTime);
+    EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244BD48(level, kXboxFrameTime);
     if (player->state == kPlayerRunning)
     {
         arcade->backgroundScroll += arcade->backgroundScrollSpeed;
@@ -841,6 +835,46 @@ void EntitySceneControlBanjoXKlungosArcade_UpdateGame(EntitySceneControlBanjoXKl
         arcade->currentScreen = kToLevelMenu;
         SwitchMusic(arcade, &arcade->menuMusic);
         ShowScene(arcade, kSceneArcadeLevelMenu);
+    }
+}
+
+// 0x8244B238
+void EntitySceneControlBanjoXKlungosArcade_UpdateGame(EntitySceneControlBanjoXKlungosArcade* arcade, float frameTime)
+{
+    KlungosArcade_104* const player = arcade->player;
+    if (!arcade->isPaused && arcade->currentScreen == kToPlay && !arcade->isDialogOpen && player->state != kPlayerWon &&
+        player->state != kPlayerCrashed && player->state != kPlayerWinning &&
+        ((PadPressed(arcade) & kButtonStart) || !(g_connectedPads & (1u << arcade->playerSlot))))
+    {
+        arcade->isPaused = 1;
+        EntitySceneControlBanjoXKlungosArcade_PlaySound(arcade, &arcade->pressCue);
+        if (arcade->currentMusic && !EntitySceneControlBanjoXKlungosArcade_util_82B48A08(arcade->musicEmitter.emitter))
+            Audio_PauseSound(arcade->musicEmitter.emitter, true);
+        ShowScene(arcade, kSceneArcadeGamePaused);
+    }
+    if (arcade->isPaused)
+    {
+        arcade->pressedSinceTick = 0;
+        return;
+    }
+    EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244A800(arcade);
+    if (arcade->requestedScreen != arcade->currentScreen)
+        Common_util_8244AD20(arcade, arcade->requestedScreen);
+    if (arcade->currentScreen == kToPlay && player->state == kPlayerCrashed)
+    {
+        if (arcade->isDialogOpen)
+            return;
+        arcade->timeSinceCrash += frameTime;
+        if (arcade->timeSinceCrash >= arcade->crashDialogDelay)
+            EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244B178(arcade);
+        return;
+    }
+    arcade->pressedSinceTick |= PadPressed(arcade);
+    for (int32_t due = arcade->ticks.Advance(frameTime); due > 0; --due)
+    {
+        NotePlaces(arcade);
+        EntitySceneControlBanjoXKlungosArcade_Tick(arcade);
+        arcade->pressedSinceTick = 0;
     }
 }
 

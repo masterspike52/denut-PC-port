@@ -263,6 +263,8 @@ void Group82448B98(KlungosArcade_108* sprite)
     own->scaleX = 0.0f;
     own->scaleY = 0.0f;
     own->transformChanged = 1;
+    sprite->before.isKnown = false;
+    own->before.isKnown = false;
     sprite->throwTicks = 0;
     sprite->bossFrame = 0;
     sprite->projectileSpeed = arcade->projectileSpeed;
@@ -289,6 +291,7 @@ void EntitySceneControlBanjoXKlungosArcade_util(KlungosArcade_104* player, int32
         player->speedX = 0.0f;
         player->speedY = 0.0f;
         player->canJump = 0;
+        player->before.isKnown = false;
     }
     if (state == kPlayerState2)
     {
@@ -314,6 +317,7 @@ void EntitySceneControlBanjoXKlungosArcade_util(KlungosArcade_104* player, int32
         player->scaleY = 1.0f;
         player->transformChanged = 1;
         KlungosArcadeSprite_SetTextureRect(player, player->texture, arcade->spriteRects[7]);
+        player->before.isKnown = false;
     }
 }
 
@@ -362,6 +366,8 @@ void Common_util_8244AD20(EntitySceneControlBanjoXKlungosArcade* arcade, int32_t
         }
         arcade->scrollX = 0.0f;
         arcade->backgroundScroll = 0.0f;
+        arcade->scrollXBefore = 0.0f;
+        arcade->backgroundScrollBefore = 0.0f;
         EntitySceneControlBanjoXKlungosArcade_util(arcade->player, kPlayerStart);
         return;
     case kToQuit:
@@ -553,10 +559,11 @@ void KlungosArcadeCredits::vf6(float frameTime)
         float endWidth = 0.0f;
         float endHeight = 0.0f;
         XuiSend_XM_GET_BOUNDS(theEndWindow, &endWidth, &endHeight);
-        const float grown = arcade->player->x * 2.0f - 28.0f;
+        const float playerX = KlungoPlace_Shown(*arcade->player, arcade->ticks.Share()).x;
+        const float grown = playerX * 2.0f - 28.0f;
         if (grown > endWidth)
             XuiElementSetBounds(theEndWindow, grown, endHeight);
-        const float elapsed = arcade->player->x - static_cast<float>(arcade->screenWidth);
+        const float elapsed = playerX - static_cast<float>(arcade->screenWidth);
         if (elapsed > 0.0f)
             Common_util_821E81A0(theEndText, 1.0f - std::min(elapsed, kCreditsFadeTime) / kCreditsFadeTime);
         if (elapsed > kArcadeCreditsEndTime)
@@ -1017,15 +1024,18 @@ void KlungosDLCCredits::vf6(float frameTime)
         float width = 0.0f;
         float height = 0.0f;
         XuiSend_XM_GET_BOUNDS(theEndWindow, &width, &height);
-        const float grown = dlcGame->ship->x * 2.0f - 28.0f;
+        const bool isAtOverlays = dlcGame->ship->x > static_cast<float>(dlcGame->screenWidth) * kDlcOverlaysAt;
+        const float shipX =
+            isAtOverlays ? dlcGame->ship->x : KlungoPlace_Shown(*dlcGame->ship, dlcGame->ticks.Share()).x;
+        const float grown = shipX * 2.0f - 28.0f;
         if (grown > width)
             XuiElementSetBounds(theEndWindow, grown, height);
-        const float elapsed = dlcGame->ship->x - static_cast<float>(dlcGame->screenWidth);
+        const float elapsed = shipX - static_cast<float>(dlcGame->screenWidth);
         if (elapsed > 0.0f)
             Common_util_821E81A0(theEndText, 1.0f - std::min(elapsed, kCreditsFadeTime) / kCreditsFadeTime);
-        if (dlcGame->ship->x > static_cast<float>(dlcGame->screenWidth) * kDlcOverlaysAt)
+        if (isAtOverlays)
         {
-            stepFrames = 0;
+            stepTime = 0.0f;
             creditsStep = kCreditsOverlays;
             KlungosDLCShip_SetState(dlcGame->ship, kDlcGameOverlays);
             XuiElementSetShow(crashOverlay, 1);
@@ -1042,30 +1052,34 @@ void KlungosDLCCredits::vf6(float frameTime)
         return;
     }
     case kCreditsOverlays:
-        if (++stepFrames > overlayFrames)
+        stepTime += frameTime;
+        if (stepTime > static_cast<float>(overlayFrames) * kXboxFrameTime)
         {
             creditsStep = kCreditsDialog;
-            stepFrames = 0;
+            stepTime = 0.0f;
             Common_util_823F0890(g_uiWorld->level->dialogQueue, &dlcGame->creditsDialog, nullptr, Owner(this), "", 1,
                                  KlungosDLCCredits_c_vf6_callback, 0, nullptr, 0, 0, 0, 0);
         }
         return;
     case kCreditsAfterDialog:
-        if (++stepFrames > fadeDelayFrames)
+        stepTime += frameTime;
+        if (stepTime > static_cast<float>(fadeDelayFrames) * kXboxFrameTime)
         {
             dlc->haveCreditsEnded = 1;
             KlungosDLCShip* const game = dlcGame->ship;
             game->x = kDlcShipResetX;
             game->transformChanged = 1;
+            game->before.isKnown = false;
             Common_util_821E81A0(theEndText, 0.0f);
             Common_util_821E81A0(crashOverlay, 0.0f);
             Common_util_821E81A0(assertionOverlay, 0.0f);
-            stepFrames = 0;
+            stepTime = 0.0f;
             creditsStep = kCreditsFading;
         }
         return;
     case kCreditsFading:
-        if (++stepFrames == closeDelayFrames)
+        stepTime += frameTime;
+        if (!nextScreen && stepTime >= static_cast<float>(closeDelayFrames) * kXboxFrameTime)
         {
             nextScreen = kToSplash;
             Close(this);

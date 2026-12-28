@@ -1,7 +1,6 @@
 #include "core/io/file_requests.h"
 
 #include <cstring>
-#include <cwchar>
 #include <mutex>
 #include <new>
 
@@ -35,7 +34,7 @@ struct ContentData
 {
     uint32_t deviceId;
     uint32_t contentType;
-    wchar_t displayName[128];
+    char16_t displayName[128];
     char fileName[43];
 };
 
@@ -494,7 +493,7 @@ bool ContentDatabase_GetThumbnail(AssetDatabase* database, const uint32_t* id, v
     content.deviceId = entry->deviceId;
     content.contentType = 1;
     String_Printf(content.fileName, sizeof(content.fileName), "0x%08x", *id);
-    wcscpy_s(content.displayName, 128, entry->packageTitle);
+    WString_CopyS(content.displayName, 128, entry->packageTitle);
     const uint32_t userIndex = static_cast<uint32_t>(static_cast<ContentDatabase*>(database)->profile->padIndex);
     const uint32_t result = XamContentGetDeviceState(content.deviceId, nullptr)
                                 ? kErrorDeviceNotConnected
@@ -516,7 +515,7 @@ bool ContentDatabase_SetThumbnail(AssetDatabase* database, const uint32_t* id, c
     content.deviceId = entry->deviceId;
     content.contentType = 1;
     String_Printf(content.fileName, sizeof(content.fileName), "0x%08x", *id);
-    wcscpy_s(content.displayName, 128, entry->packageTitle);
+    WString_CopyS(content.displayName, 128, entry->packageTitle);
     uint32_t result =
         j_XamContentSetThumbnail(static_cast<uint32_t>(profile->padIndex), &content, thumbnail, size, nullptr);
     if (result)

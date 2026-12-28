@@ -148,6 +148,8 @@ private:
     {
         Image image;
         uint64_t frame;
+        bool isOnlyCopy = false; // as the game's has given up its memory
+        bool isFreed = false;    // which goes at the next sweep
     };
 
     static Key KeyOf(const D3DTexture& texture, bool line);
@@ -164,6 +166,7 @@ private:
     void Fetch(Region& region, bool recent);
     void DropReads(Region& region);
     Image MakeAssetImage(const D3DTexture& texture, bool line);
+    static bool GiveUpMemory(const D3DTexture& texture); // once there's an image; true when that's the only copy
 
     Backend& m_backend;
     CopyAllowance& m_allowance;
@@ -173,6 +176,7 @@ private:
     std::vector<MemoryImage*> m_lent; // those with a loan
     LoanEnder* m_ender = nullptr;
     SharedMap<FlatMap<uint64_t, AssetImage>> m_assets; // by revision, and whether it's a line
+    std::multimap<uint32_t, uint64_t> m_onlyCopies;    // the keys of those, by address
     std::vector<uint8_t> m_padded;
     uint64_t m_stamp = 0;
     uint64_t m_changes = 1; // counts what makes an image out of date

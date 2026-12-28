@@ -19,7 +19,7 @@ struct TriangleInput
 struct PatchOutput
 {
     VertexOutput vertex;
-    float cullDistance : SV_CullDistance;
+    float cullDistance : CULL_DISTANCE;
 };
 
 // Where in the quad the vertex is, from 0 to 1 both ways.

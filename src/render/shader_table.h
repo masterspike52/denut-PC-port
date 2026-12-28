@@ -16,7 +16,8 @@ struct CompiledShader
     uint16_t firstAsset;
     uint16_t assetCount;
 };
-constexpr uint16_t kVulkanResources = 10000; // from a shader's resource to the one with its SPIR-V
+constexpr uint16_t kCodeResources = 10000; // from a shader's resource to the one with the next kind of ShaderCode
+constexpr uint16_t kMaterialMetalShadersResource = 997; // like those in material.h
 
 std::span<const CompiledShader> CompiledShaders();
 std::span<const uint32_t> CompiledShaderAssets();

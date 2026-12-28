@@ -7,6 +7,8 @@
 #include <cstring>
 #include <iterator>
 
+#include "assets/asset_data.h"
+
 namespace render
 {
 namespace
@@ -126,32 +128,32 @@ GeometryCache::ExportBuffer* GeometryCache::FindExport(uint32_t address)
     return address - found->first < found->second.size ? &found->second : nullptr;
 }
 
-BufferId GeometryCache::StaticBufferOf(const Memory& memory)
+BufferSlice GeometryCache::StaticBufferOf(const Memory& memory)
 {
     if (StaticBuffer* const found = m_buffers.Find(memory.revision))
     {
         Touch(found->frame, m_frame);
-        return found->buffer;
+        return found->slice;
     }
     const std::lock_guard lock(m_sharing.mutex);
     if (const StaticBuffer* const added = m_buffers.FindAdded(memory.revision))
-        return added->buffer;
-    BufferId buffer = BufferId::None;
+        return added->slice;
+    BufferSlice slice{};
     m_allowance.Use(
         [&]
         {
-            buffer = m_backend.CreateBuffer(memory.size);
-            if (buffer != BufferId::None)
-                m_backend.WriteBuffer(buffer, 0, memory.data, memory.size);
+            const assets::AssetDataUse use(memory.data);
+            slice = m_shared.Add(memory.data, memory.size);
         });
-    if (buffer != BufferId::None)
+    if (slice.buffer != BufferId::None)
     {
         const uint32_t address = IsInLowHeap(memory.data) ? AddressOf(memory.data) : 0;
-        m_buffers.Add(memory.revision, {buffer, m_frame, address});
+        const bool isOnlyCopy = address && assets::AssetData_GiveUp(memory.data, memory.size);
+        m_buffers.Add(memory.revision, {slice, m_frame, address, isOnlyCopy});
         if (address)
             m_places.emplace(address, memory.revision);
     }
-    return buffer;
+    return slice;
 }
 
 BufferSlice GeometryCache::Slice(DrawSink& sink, const Memory& memory, uint32_t offset, uint32_t size, UploadKind kind)
@@ -173,15 +175,17 @@ BufferSlice GeometryCache::Slice(DrawSink& sink, const Memory& memory, uint32_t 
     }
     else if (memory.revision && (kind != UploadKind::Raw || offset % kRawAlignment == 0))
     {
-        const BufferId buffer = StaticBufferOf(memory);
-        return buffer == BufferId::None ? BufferSlice{} : BufferSlice{buffer, offset, size};
+        const BufferSlice whole = StaticBufferOf(memory);
+        return whole.buffer == BufferId::None ? BufferSlice{} : BufferSlice{whole.buffer, whole.offset + offset, size};
     }
+    if (memory.revision)
+        assets::AssetData_Keep(data);
     return sink.Upload(kind, data, size);
 }
 
-BufferId GeometryCache::Keep(const Memory& memory)
+BufferSlice GeometryCache::Keep(const Memory& memory)
 {
-    return memory.data && memory.size && memory.revision ? StaticBufferOf(memory) : BufferId::None;
+    return memory.data && memory.size && memory.revision ? StaticBufferOf(memory) : BufferSlice{};
 }
 
 bool GeometryCache::IsOnGpu(const Memory& memory) const
@@ -508,13 +512,16 @@ void GeometryCache::EndFrame(bool ages)
 {
     for (auto& [address, target] : m_exports)
         CollectReads(target, false);
-    if (!ages || ++m_frame % kSweepFrames)
+    if (!ages)
+        return;
+    m_shared.EndFrame();
+    if (++m_frame % kSweepFrames)
         return;
     m_buffers.All().EraseIf(
         [&](const auto& entry)
         {
             const StaticBuffer& buffer = entry.second;
-            if (!buffer.isFreed && m_frame - buffer.frame < kUnusedFrames)
+            if (!buffer.isFreed && (buffer.isOnlyCopy || m_frame - buffer.frame < kUnusedFrames))
                 return false;
             if (!buffer.isFreed)
             {
@@ -524,7 +531,7 @@ void GeometryCache::EndFrame(bool ages)
                 if (place != to)
                     m_places.erase(place);
             }
-            m_backend.DestroyBuffer(buffer.buffer);
+            m_shared.Free(buffer.slice);
             ++m_drops;
             return true;
         });

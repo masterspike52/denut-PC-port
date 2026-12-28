@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "assets/asset_data.h"
 #include "game/render_frame.h"
 #include "game/render_spatial.h"
 #include "render/kept_models.h"
@@ -46,11 +47,21 @@ struct PlaceHash
     }
 };
 
-std::shared_ptr<const ModelMesh> MakeMesh(const render::KeptModel& model, uint32_t indexCount)
+struct MeshSource
 {
-    const uint32_t stride = model.vertexData.data.stride;
-    const bool isWhole = model.vertexData.data.wholeFloats != 0;
-    const uint32_t vertexCount = stride ? model.vertices.size / stride : 0;
+    const uint8_t* vertices;
+    const uint8_t* indices;
+    uint32_t vertexBytes;
+    uint32_t stride;
+    uint32_t indexSize;
+    uint32_t indexCount;
+    bool isWhole; // the places are whole floats, not halves
+};
+
+std::shared_ptr<const ModelMesh> MakeMesh(const MeshSource& source)
+{
+    const uint32_t stride = source.stride;
+    const uint32_t vertexCount = stride ? source.vertexBytes / stride : 0;
     auto mesh = std::make_shared<ModelMesh>();
     std::unordered_map<Place, uint32_t, PlaceHash> known;
     std::vector<uint32_t> points(vertexCount, UINT32_MAX);
@@ -59,8 +70,8 @@ std::shared_ptr<const ModelMesh> MakeMesh(const render::KeptModel& model, uint32
         if (points[vertex] != UINT32_MAX)
             return points[vertex];
         Place place;
-        const uint8_t* const at = model.vertices.data + size_t{vertex} * stride;
-        if (isWhole)
+        const uint8_t* const at = source.vertices + size_t{vertex} * stride;
+        if (source.isWhole)
         {
             std::memcpy(place.data(), at, sizeof(place));
         }
@@ -75,13 +86,13 @@ std::shared_ptr<const ModelMesh> MakeMesh(const render::KeptModel& model, uint32
             mesh->points.push_back(place);
         return points[vertex] = found->second;
     };
-    for (uint32_t i = 0; i + 3 <= indexCount; i += 3)
+    for (uint32_t i = 0; i + 3 <= source.indexCount; i += 3)
     {
         std::array<uint32_t, 3> triangle;
         for (uint32_t j = 0; j < 3; ++j)
         {
             uint32_t vertex = 0;
-            std::memcpy(&vertex, model.indices.data + size_t{i + j} * model.indices.indexSize, model.indices.indexSize);
+            std::memcpy(&vertex, source.indices + size_t{i + j} * source.indexSize, source.indexSize);
             if (vertex >= vertexCount)
                 return nullptr;
             triangle[j] = pointOf(vertex);
@@ -104,18 +115,83 @@ std::shared_ptr<const ModelMesh> MakeMesh(const render::KeptModel& model, uint32
     return mesh;
 }
 
+// One that another thread makes, for a model whose data isn't in memory any more.
+struct ComingMesh
+{
+    std::shared_ptr<const ModelMesh> mesh;
+    uint64_t frame = 0; // when it was asked for last
+    bool isDone = false;
+};
+
 // Each thread and each of a model's materials would have its own otherwise.
 struct Meshes
 {
     std::mutex mutex;
     std::unordered_map<uint64_t, std::weak_ptr<const ModelMesh>> all;
+    std::unordered_map<uint64_t, ComingMesh> coming;
     size_t sweepAt = 1024;
+
+    // With the mutex held.
+    void Add(uint64_t key, const std::shared_ptr<const ModelMesh>& mesh)
+    {
+        if (all.size() > sweepAt)
+        {
+            std::erase_if(all, [](const auto& each) { return each.second.expired(); });
+            sweepAt = std::max<size_t>(1024, 2 * all.size());
+        }
+        all[key] = mesh;
+    }
 };
 
 Meshes& TheMeshes()
 {
     static Meshes& meshes = *new Meshes; // never destroyed, as the workers may still draw
     return meshes;
+}
+
+// Null until it's made, and also when it can't be, which isFinal says.
+std::shared_ptr<const ModelMesh> FindComing(uint64_t key, const MeshSource& source, bool* isFinal)
+{
+    Meshes& meshes = TheMeshes();
+    const uint64_t now = render::KeptFrame();
+    {
+        const std::lock_guard lock(meshes.mutex);
+        const auto [found, isNew] = meshes.coming.try_emplace(key);
+        found->second.frame = now;
+        if (!isNew)
+        {
+            *isFinal = found->second.isDone;
+            if (!found->second.isDone)
+                return nullptr;
+            const std::shared_ptr<const ModelMesh> mesh = std::move(found->second.mesh);
+            meshes.coming.erase(found);
+            if (mesh)
+                meshes.Add(key, mesh);
+            return mesh;
+        }
+        // What was asked for and has left the view since would stay for good.
+        std::erase_if(meshes.coming, [&](const auto& each)
+                      { return each.second.isDone && now - each.second.frame > render::kKeptFrames; });
+    }
+    *isFinal = false;
+    assets::AssetData_Copy(source.vertices,
+                           [key, source](const assets::AssetCopy& copy)
+                           {
+                               MeshSource from = source;
+                               from.vertices = copy.Find(source.vertices, source.vertexBytes);
+                               from.indices = copy.Find(source.indices, size_t{source.indexCount} * source.indexSize);
+                               std::shared_ptr<const ModelMesh> mesh;
+                               if (from.vertices && from.indices)
+                                   mesh = MakeMesh(from);
+                               Meshes& all = TheMeshes();
+                               const std::lock_guard lock(all.mutex);
+                               if (const auto asked = all.coming.find(key); asked != all.coming.end())
+                               {
+                                   asked->second.mesh = std::move(mesh);
+                                   asked->second.isDone = true;
+                               }
+                           });
+    return nullptr;
 }
 
 ClipPoint ToClip(const Place& p, const Matrix44& m)
@@ -147,6 +223,12 @@ std::shared_ptr<const ModelMesh> ModelMesh_Find(const render::KeptModel& model, 
                 return mesh;
         }
     }
+    const MeshSource source = {model.vertices.data, model.indices.data, model.vertices.size, vertex.stride,
+                               indexSize,           indexCount,         vertex.wholeFloats != 0};
+    const assets::AssetDataUse vertices(source.vertices, false);
+    const assets::AssetDataUse indices(source.indices, false);
+    if (!vertices.IsThere() || !indices.IsThere())
+        return FindComing(key, source, isFinal);
     thread_local uint64_t frame = 0;
     thread_local uint32_t made = 0;
     if (const uint64_t now = render::KeptFrame(); std::exchange(frame, now) != now)
@@ -157,16 +239,11 @@ std::shared_ptr<const ModelMesh> ModelMesh_Find(const render::KeptModel& model, 
         return nullptr;
     }
     made += indexCount;
-    std::shared_ptr<const ModelMesh> mesh = MakeMesh(model, indexCount);
+    std::shared_ptr<const ModelMesh> mesh = MakeMesh(source);
     if (!mesh)
         return nullptr;
     const std::lock_guard lock(meshes.mutex);
-    if (meshes.all.size() > meshes.sweepAt)
-    {
-        std::erase_if(meshes.all, [](const auto& each) { return each.second.expired(); });
-        meshes.sweepAt = std::max<size_t>(1024, 2 * meshes.all.size());
-    }
-    meshes.all[key] = mesh;
+    meshes.Add(key, mesh);
     return mesh;
 }
 

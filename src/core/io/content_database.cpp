@@ -3,7 +3,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <cwchar>
 #include <iterator>
 #include <new>
 
@@ -28,10 +27,10 @@ struct XContentOp
     XContentData contentData; // 0x4
     char rootName[256];       // 0x138, the root name the package mounts as
     char fileName[43];        // 0x238, the package's file name
-    wchar_t displayName[128]; // 0x264, its display name
-    int32_t isPending;        // 0x364, set while an overlapped call runs
-    XOverlapped overlapped;   // 0x368
-    uint32_t result;          // 0x384, the last call's result
+    char16_t displayName[128]; // 0x264, its display name
+    int32_t isPending;         // 0x364, set while an overlapped call runs
+    XOverlapped overlapped;    // 0x368
+    uint32_t result;           // 0x384, the last call's result
 };
 
 // A file inside a mounted package. 804 bytes on the Xbox, from Mem_AllocZeroed.
@@ -105,7 +104,7 @@ ContentDatabaseEntry MakeEntry(AssetId id, const AssetFileDesc* file)
 {
     ContentDatabaseEntry entry = {};
     entry.id = id;
-    wcscpy_s(entry.packageTitle, 128, file->packageTitle);
+    WString_CopyS(entry.packageTitle, 128, file->packageTitle);
     entry.deviceId = file->deviceId;
     return entry;
 }
@@ -191,18 +190,18 @@ void XContentOp_Create(XContentOp** out, Profile* profile, const char* rootName)
     ResetOverlapped(&op->overlapped);
     String_CopyTruncated(op->rootName, sizeof(op->rootName), rootName);
     op->fileName[0] = '\0';
-    op->displayName[0] = L'\0';
+    op->displayName[0] = u'\0';
 }
 
 // 0x822F5B78
-void XContentOp_SetContentData(XContentOp** op, const char* fileName, const wchar_t* displayName, uint32_t device,
+void XContentOp_SetContentData(XContentOp** op, const char* fileName, const char16_t* displayName, uint32_t device,
                                bool marketplace)
 {
     XContentOp* target = *op;
     String_CopyTruncated(target->fileName, sizeof(target->fileName), fileName);
-    wcscpy_s(target->displayName, 128, displayName);
+    WString_CopyS(target->displayName, 128, displayName);
     String_CopyTruncated(target->contentData.fileName, sizeof(target->contentData.fileName), target->fileName);
-    wcscpy_s(target->contentData.displayName, 128, target->displayName);
+    WString_CopyS(target->contentData.displayName, 128, target->displayName);
     target->contentData.contentType = marketplace ? kContentTypeMarketplace : kContentTypeSaveGame;
     target->contentData.deviceId = device;
 }
@@ -363,13 +362,13 @@ void ContentFile_Write(ContentFile* file, const void* buffer, uint32_t size, uin
 }
 
 // 0x82298DE0. A null or 0 id leaves assetId unset.
-ContentFileDesc::ContentFileDesc(const wchar_t* displayName, const AssetId* id, const char* path_, uint32_t device,
+ContentFileDesc::ContentFileDesc(const char16_t* displayName, const AssetId* id, const char* path_, uint32_t device,
                              uint32_t revision_, Profile* profile, const char* fileName)
     : deviceId(device), profile(profile)
 {
     path = path_;
     revision = revision_;
-    wcscpy_s(packageTitle, 128, displayName);
+    WString_CopyS(packageTitle, 128, displayName);
     if (id && *id)
         assetId = *id;
     if (fileName)
@@ -382,7 +381,7 @@ ContentFileDesc::ContentFileDesc(const wchar_t* displayName, const AssetId* id, 
 AssetFileDesc::AssetFileDesc(const ContentFileDesc& desc)
     : IoFile(desc), deviceId(desc.deviceId), profile(desc.profile), assetId(desc.assetId)
 {
-    wcscpy_s(packageTitle, 128, desc.packageTitle);
+    WString_CopyS(packageTitle, 128, desc.packageTitle);
     String_CopyTruncated(packageFileName, sizeof(packageFileName), desc.packageFileName);
 }
 
@@ -490,10 +489,10 @@ uint32_t ContentDatabase::Poll(FileManager*)
     reader.line[0] = '\0';
     for (const char* line = TextReader_NextLine(&reader); line; line = TextReader_NextLine(&reader))
     {
-        char name[128];
+        char name[128] = {};
         uint32_t revision = 0;
         float version = 0.0f;
-        sscanf_s(line, "%s %u %f", name, static_cast<unsigned>(sizeof(name)), &revision, &version);
+        std::sscanf(line, "%127s %u %f", name, &revision, &version);
         const AssetId assetId = AssetId_FromName(name, 0);
         const AssetId packageId = AssetId_FromName("aid_misc_banjoxdlc_dlccontentpackage1", 0);
         if (Movie_SameAsset(&assetId, &packageId))
@@ -745,7 +744,7 @@ void ContentDatabase_vf2_helper(ContentDatabase* database, uint32_t flags, uint3
 
 // 0x82296DF0. A marketplace package starts its index.txt read and returns true; a save is listed under the id
 // its "0x%08x" file name gives.
-bool UsesStr_index_txt(ContentDatabase* database, uint32_t device, const char* fileName, const wchar_t* displayName)
+bool UsesStr_index_txt(ContentDatabase* database, uint32_t device, const char* fileName, const char16_t* displayName)
 {
     if (database->isMarketplace)
     {
@@ -770,10 +769,10 @@ bool UsesStr_index_txt(ContentDatabase* database, uint32_t device, const char* f
     std::memcpy(name, fileName, 43);
     name[43] = '\0';
     uint32_t assetId = 0;
-    sscanf_s(name, "0x%08x", &assetId);
+    std::sscanf(name, "0x%08x", &assetId);
     ContentDatabaseEntry entry = {};
     entry.id = assetId;
-    wcscpy_s(entry.packageTitle, 128, displayName);
+    WString_CopyS(entry.packageTitle, 128, displayName);
     entry.deviceId = device;
     database->entries.insert({assetId, entry});
     return false;

@@ -86,6 +86,6 @@ PatchOutput WaterSheet(QuadInput input)
     Place(output.vertex, mul(Rows4(kClipRow), float4(position, 1.0)));
     output.vertex.texcoord0 = float4(position, 1.0);
     output.vertex.texcoord1.xy = onSheet;
-    output.cullDistance = hole != 0.0 ? -1.0 : 1.0;
+    output.cullDistance = hole != 0.0 ? kCulled : 1.0;
     return output;
 }

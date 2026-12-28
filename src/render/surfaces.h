@@ -3,6 +3,7 @@
 #include <compare>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -10,6 +11,7 @@
 #include "render/backend.h"
 #include "render/copy_allowance.h"
 #include "render/draw_state.h"
+#include "render/panels.h"
 #include "render/shader_library.h"
 #include "render/texture_cache.h"
 
@@ -95,6 +97,12 @@ private:
         uint64_t frame = 0;
     };
 
+    struct PanelTexture
+    {
+        TextureId texture = TextureId::None;
+        std::shared_ptr<const Panel> panel; // what's in it
+    };
+
     // What last happened at a place in EDRAM. A clear shows in the other surfaces there, which the game counts on.
     struct LastUse
     {
@@ -127,6 +135,7 @@ private:
     void ResolveColor(const ResolveCommand& resolve, const SurfaceInfo& info, const Rect& source);
     void ResolveDepth(const ResolveCommand& resolve, const SurfaceInfo& info, const Rect& source);
     TextureId Scratch(Format format, uint32_t width, uint32_t height);
+    void ShowPanel(PanelPlace place, TextureId window, uint32_t windowWidth, uint32_t windowHeight);
 
     Backend& m_backend;
     CopyAllowance& m_allowance;
@@ -138,6 +147,7 @@ private:
     std::map<std::pair<Format, uint64_t>, ScratchTexture> m_scratch;
     TextureId m_ramp = TextureId::None;
     uint32_t m_rampVersion = 0;
+    PanelTexture m_panels[static_cast<size_t>(PanelPlace::Count)];
     uint64_t m_frame = 0;
 };
 } // namespace render

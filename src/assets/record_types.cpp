@@ -29,6 +29,7 @@ constexpr RecordType kRecordTypes[] = {
     {"fxrumble", 2, VisitFxRumble},
     {"garagetutorial", 1, VisitGarageTutorial},
     {"gpuparticleeffect", 2, VisitGpuParticleEffect},
+    {"level", 1, VisitLevel},
     {"marker", 2, VisitMarker},
     {"misc", 2, VisitMisc},
     {"objparams", 2, VisitObjParams},

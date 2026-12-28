@@ -1,6 +1,5 @@
 #include "game/mp_results.h"
 
-#include <cwchar>
 #include <string>
 
 #include "core/array.h"
@@ -1147,7 +1146,7 @@ void MultiPlayerTeamResults_List::vf23(int32_t index, MultiPlayerResultsEntry* e
     entry->seriesPoints = static_cast<uint32_t>(side.finishedCount);
     entry->trueSkill = 0;
     const std::u16string name = side.side ? g_gruntysGangName : g_banjosBearsName;
-    wcscpy_s(reinterpret_cast<wchar_t*>(entry->name), 32, reinterpret_cast<const wchar_t*>(name.c_str()));
+    WString_CopyS(entry->name, 32, name.c_str());
 }
 
 // 0x8258B048. A team game keeps both of the result's side scores.
@@ -1207,7 +1206,7 @@ void MultiPlayerSeriesTeamResults_List::vf23(int32_t index, MultiPlayerResultsEn
     entry->isSide = 1;
     entry->trueSkill = 0;
     const std::u16string name = side.side ? g_gruntysGangName : g_banjosBearsName;
-    wcscpy_s(reinterpret_cast<wchar_t*>(entry->name), 32, reinterpret_cast<const wchar_t*>(name.c_str()));
+    WString_CopyS(entry->name, 32, name.c_str());
 }
 
 // 0x8258B308

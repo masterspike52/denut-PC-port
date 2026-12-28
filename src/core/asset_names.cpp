@@ -1,6 +1,6 @@
 #include "core/asset_names.h"
 
-#include <cstring>
+#include "core/string_util.h"
 
 std::map<AssetId, AssetName> g_assetNames;
 
@@ -8,7 +8,7 @@ std::map<AssetId, AssetName> g_assetNames;
 void AssetNames_Register(const char* name)
 {
     AssetName entry = {};
-    strncpy_s(entry.name, sizeof(entry.name), name, _TRUNCATE);
+    String_CopyTruncated(entry.name, sizeof(entry.name), name);
 
     const AssetId id = AssetId_FromName(name, '\0');
     if (g_assetNames.find(id) != g_assetNames.end())

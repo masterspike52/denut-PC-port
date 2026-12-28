@@ -20,7 +20,6 @@
 #include "game/loading_screen.h"
 #include "game/scene_control_common.h"
 #include "libraries/d3d.h"
-#include "render/renderer.h"
 
 using namespace scene_control;
 
@@ -124,17 +123,21 @@ int32_t EntitySceneControlBanjoXKlungoPong_Init(Object* object, const ObjCreateP
         paddle.speed = 0.0f;
         paddle.score = 0;
         paddle.isComputer = 1;
+        paddle.yBefore = 0.0f;
     }
     EntitySceneControlBanjoXKlungoPong_ResetBall(self);
     self->movingPaddleCount = 2;
+    self->ticks = {};
     return 1;
 }
 
-// 0x82447AF0. The computer follows the ball while it's coming; the right paddle always does.
-void EntitySceneControlBanjoXKlungoPong_Slot5(Object* object, GameWorld*, float frameTime)
+// Part of 0x82447AF0, whose every frame is one of these.
+static void EntitySceneControlBanjoXKlungoPong_Tick(EntitySceneControlBanjoXKlungoPong* self)
 {
-    auto* const self = static_cast<EntitySceneControlBanjoXKlungoPong*>(object);
-    render::HoldFrameRate();
+    self->ballXBefore = self->ballX;
+    self->ballYBefore = self->ballY;
+    for (EntitySceneControlBanjoXKlungoPong::Paddle& paddle : self->paddles)
+        paddle.yBefore = paddle.y;
     for (int32_t i = 0; i < 2; ++i)
     {
         EntitySceneControlBanjoXKlungoPong::Paddle& paddle = self->paddles[i];
@@ -165,6 +168,14 @@ void EntitySceneControlBanjoXKlungoPong_Slot5(Object* object, GameWorld*, float 
         paddle.y = std::clamp(paddle.y + paddle.speed, -kPaddleY, kPaddleY);
     }
     EntitySceneControlBanjoXKlungoPong_UpdateBall(self);
+}
+
+// 0x82447AF0. The computer follows the ball while it's coming; the right paddle always does.
+void EntitySceneControlBanjoXKlungoPong_Slot5(Object* object, GameWorld*, float frameTime)
+{
+    auto* const self = static_cast<EntitySceneControlBanjoXKlungoPong*>(object);
+    for (int32_t due = self->ticks.Advance(frameTime); due > 0; --due)
+        EntitySceneControlBanjoXKlungoPong_Tick(self);
     self->age += frameTime;
 }
 
@@ -215,6 +226,8 @@ void EntitySceneControlBanjoXKlungoPong_ResetBall(EntitySceneControlBanjoXKlungo
 {
     self->ballX = 0.0f;
     self->ballY = 0.0f;
+    self->ballXBefore = 0.0f;
+    self->ballYBefore = 0.0f;
     self->ballDirectionX = Random() >= 0.5f ? 1.0f : -1.0f;
     self->ballDirectionY = Random() * 0.5f;
     NormaliseDirection(self);
@@ -240,6 +253,7 @@ void EntitySceneControlBanjoXKlungoPong_HandleMessage(Object* object, void* mess
 // 0x82448020. The two walls, the dotted line, the paddles and scores, then the ball.
 void EntitySceneControlBanjoXKlungoPong_Draw(EntitySceneControlBanjoXKlungoPong* self)
 {
+    const float share = self->ticks.Share();
     EntitySceneControlBanjoXKlungoPong_BeginDraw(self);
     for (float x = -kHalfWidth; x < kHalfWidth; x += kBlockSize)
     {
@@ -251,7 +265,7 @@ void EntitySceneControlBanjoXKlungoPong_Draw(EntitySceneControlBanjoXKlungoPong*
     for (int32_t i = 0; i < self->movingPaddleCount; ++i)
     {
         const EntitySceneControlBanjoXKlungoPong::Paddle& paddle = self->paddles[i];
-        float y = paddle.y - static_cast<float>(16 * paddle.blockCount);
+        float y = Klungo_Between(paddle.yBefore, paddle.y, share) - static_cast<float>(16 * paddle.blockCount);
         for (int32_t block = 0; block < paddle.blockCount; ++block, y += kBlockSize)
             DrawBlock(paddle.x, y);
         for (int32_t row = 0; row < kDigitSize; ++row)
@@ -265,7 +279,7 @@ void EntitySceneControlBanjoXKlungoPong_Draw(EntitySceneControlBanjoXKlungoPong*
             }
         }
     }
-    DrawBlock(self->ballX, self->ballY);
+    DrawBlock(Klungo_Between(self->ballXBefore, self->ballX, share), Klungo_Between(self->ballYBefore, self->ballY, share));
 }
 
 // 0x824481E0. A layout unit is two of the game's, with the origin in the middle.
@@ -397,7 +411,6 @@ void EntitySceneControlBanjoXKlungosArcade_Slot5(Object* object, GameWorld* worl
             Audio_PauseSound(arcade->musicEmitter.emitter, true);
         return;
     }
-    render::HoldFrameRate();
     if (!arcade->world)
         arcade->world = world;
     EntitySceneControlBanjoXKlungosArcade_UpdateGame(arcade, frameTime);
@@ -494,7 +507,6 @@ void EntitySceneControlBanjoXKlungosDLC_Slot5(Object* object, GameWorld* world, 
             Audio_PauseSound(dlc->musicEmitter.emitter, true);
         return;
     }
-    render::HoldFrameRate();
     if (!dlc->world)
         dlc->world = world;
     dlc->Update(frameTime);

@@ -102,7 +102,7 @@ PatchOutput Sheet(QuadInput input)
     const float phase = waves.shore * kRipplesToShore - rippleSpeed * time;
     const float ripple = Arranged(ripples.SampleLevel(rippleSampler_linear_miplinear, phase.xx, 0.0), 1).y;
     output.vertex = OnWaves(position, waves, ripple);
-    output.cullDistance = waves.hole != 0.0 ? -1.0 : 1.0;
+    output.cullDistance = waves.hole != 0.0 ? kCulled : 1.0;
     return output;
 }
 
@@ -116,7 +116,7 @@ PatchOutput SheetWithRippleFrames(QuadInput input)
     const float ripple =
         SampleStackLevel(rippleFrames, rippleFrameSampler_linear_miplinear_volumelinear, place, 0.0, 1).x;
     output.vertex = OnWaves(position, waves, ripple);
-    output.cullDistance = waves.hole != 0.0 ? -1.0 : 1.0;
+    output.cullDistance = waves.hole != 0.0 ? kCulled : 1.0;
     return output;
 }
 

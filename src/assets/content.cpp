@@ -11,6 +11,7 @@
 #include <span>
 #include <thread>
 
+#include "assets/asset_data.h"
 #include "assets/pack.h"
 #include "assets/read_ahead.h"
 #include "core/io/async_file_system.h"
@@ -33,7 +34,7 @@ struct Content
 {
     std::filesystem::path folder;
     ContentIndex index; // only read once it's open
-    PackTable pack;     // so is this
+    PackTable packs;    // so is this
 
     std::mutex lock;
     std::condition_variable wake;
@@ -47,6 +48,46 @@ Content& TheContent()
     return content;
 }
 
+class PackReader
+{
+public:
+    // The entry's pack where its parts start, which are to be read in turn. Null when it isn't there.
+    std::ifstream* PackOf(const PackEntry& entry)
+    {
+        const PackTable& table = TheContent().packs;
+        packs.resize(table.Files().size());
+        std::ifstream& pack = packs[entry.file];
+        if (!pack.is_open() && !table.Open(entry.file, &pack))
+            return nullptr;
+        pack.clear();
+        pack.seekg(static_cast<std::streamoff>(entry.at));
+        return &pack;
+    }
+
+    bool ReadPart(std::ifstream& pack, uint32_t storedBytes, std::span<uint8_t> out)
+    {
+        if (storedBytes == out.size())
+            return bool(pack.read(reinterpret_cast<char*>(out.data()), storedBytes));
+        if (storedBytes > storedSize)
+        {
+            stored = std::make_unique_for_overwrite<uint8_t[]>(storedBytes);
+            storedSize = storedBytes;
+        }
+        return pack.read(reinterpret_cast<char*>(stored.get()), storedBytes) &&
+               UnpackBytes({stored.get(), storedBytes}, out);
+    }
+
+    void DropBuffer()
+    {
+        stored.reset();
+        storedSize = 0;
+    }
+
+private:
+    std::vector<std::ifstream> packs; // each opened once something in it is read
+    std::unique_ptr<uint8_t[]> stored; // kept for its memory
+    size_t storedSize = 0;
+};
 } // namespace
 
 class ContentWorker
@@ -61,6 +102,8 @@ public:
             std::shared_ptr<ContentLoad> load;
             {
                 std::unique_lock guard(content.lock);
+                if (content.queue.empty())
+                    DropBuffers();
                 content.wake.wait(guard, [&] { return !content.queue.empty(); });
                 load = std::move(content.queue.front());
                 content.queue.pop_front();
@@ -96,43 +139,42 @@ private:
 
     bool LoadPacked(const PackEntry& entry, LoadedAsset* out)
     {
-        if (!pack.is_open())
-            pack.open(TheContent().folder / kPackFile, std::ios::binary);
+        std::ifstream* const pack = reader.PackOf(entry);
+        if (!pack)
+            return false;
         auto* const block =
             static_cast<uint8_t*>(platform::low_heap::Alloc(std::max<size_t>(entry.bytes, 1), entry.alignment));
         if (!block)
             return false;
         extra.resize(static_cast<size_t>(entry.ExtraBytes()));
         PackExtra parts;
-        pack.clear();
-        pack.seekg(static_cast<std::streamoff>(entry.at));
-        if (!ReadPart(entry.storedBytes, {block, entry.bytes}) || !ReadPart(entry.storedExtraBytes, extra) ||
-            !ReadExtra(entry, extra, &parts) || !Settle(block, parts.pointers, parts.revisions, parts.shaders))
+        if (!reader.ReadPart(*pack, entry.storedBytes, {block, entry.bytes}) ||
+            !reader.ReadPart(*pack, entry.storedExtraBytes, extra) || !ReadExtra(entry, extra, &parts) ||
+            !Settle(block, parts.pointers, parts.revisions, parts.shaders))
         {
             platform::low_heap::Free(block);
             return false;
         }
         *out = {block, entry.size, entry.gpuSize};
+        // What Settle changes is never given up, so the pack has the rest as it is.
+        AssetData_Add(block, entry.bytes,
+                      [&entry](std::span<uint8_t> bytes)
+                      {
+                          PackReader again;
+                          std::ifstream* const from = again.PackOf(entry);
+                          return from && again.ReadPart(*from, entry.storedBytes, bytes);
+                      });
         return true;
     }
 
-    bool ReadPart(uint32_t storedBytes, std::span<uint8_t> out)
+    void DropBuffers()
     {
-        if (storedBytes == out.size())
-            return bool(pack.read(reinterpret_cast<char*>(out.data()), storedBytes));
-        if (storedBytes > storedSize)
-        {
-            stored = std::make_unique_for_overwrite<uint8_t[]>(storedBytes);
-            storedSize = storedBytes;
-        }
-        return pack.read(reinterpret_cast<char*>(stored.get()), storedBytes) &&
-               UnpackBytes({stored.get(), storedBytes}, out);
+        extra = {};
+        reader.DropBuffer();
     }
 
-    std::ifstream pack;
-    std::vector<uint8_t> extra; // kept for its memory, like the packed bytes
-    std::unique_ptr<uint8_t[]> stored;
-    size_t storedSize = 0;
+    PackReader reader;
+    std::vector<uint8_t> extra; // kept for its memory until the queue is empty
 };
 
 namespace
@@ -173,7 +215,7 @@ bool Content_Open()
 {
     Content& content = TheContent();
     content.folder = platform::HostPath("GAME:\\");
-    content.pack.Load(content.folder / kPackFile);
+    content.packs.Load(content.folder);
     return content.index.Load(content.folder / kIndexFile);
 }
 
@@ -183,8 +225,8 @@ void Content_ReadAhead(std::initializer_list<uint32_t> movies)
     std::vector<std::filesystem::path> files;
     for (const uint32_t id : movies)
         files.push_back(platform::HostPath(Content_GamePath(id).c_str()));
-    if (!content.pack.Entries().empty())
-        ReadAhead_Start(std::move(files), content.folder / kPackFile);
+    if (!content.packs.Entries().empty())
+        ReadAhead_Start(std::move(files), content.packs);
 }
 
 bool Content_Has(uint32_t id)
@@ -203,9 +245,9 @@ std::shared_ptr<ContentLoad> Content_Load(uint32_t id, std::string container)
     const Content& content = TheContent();
     auto load = std::make_shared<ContentLoad>(id, std::move(container));
     load->row = content.index.Find(id, load->container);
-    load->packed = load->row ? content.pack.Find(*load->row) : nullptr;
+    load->packed = load->row ? content.packs.Find(*load->row) : nullptr;
     if (const PackEntry* const packed = load->packed)
-        ReadAhead_WhenRead(packed->at, packed->StoredBytes(), [load] { Queue(load); });
+        ReadAhead_WhenRead(packed->file, packed->at, packed->StoredBytes(), [load] { Queue(load); });
     else
         Queue(load);
     return load;
@@ -213,6 +255,7 @@ std::shared_ptr<ContentLoad> Content_Load(uint32_t id, std::string container)
 
 void Content_Free(void* address)
 {
+    AssetData_Remove(address);
     platform::low_heap::Free(address);
 }
 
@@ -231,11 +274,16 @@ bool Content_FindPacked(uint32_t id, std::string_view part, PackedPlace* out)
         return false;
     ContentRow wanted = *row;
     wanted.container = part;
-    const PackEntry* const entry = content.pack.Find(wanted);
+    const PackEntry* const entry = content.packs.Find(wanted);
     if (!entry || entry->storedBytes != entry->bytes) // only what isn't packed can be read bit by bit
         return false;
-    *out = {content.folder / kPackFile, entry->at, entry->bytes};
+    *out = {entry->file, entry->at, entry->bytes};
     return true;
+}
+
+bool Content_OpenPack(size_t file, std::ifstream* out)
+{
+    return TheContent().packs.Open(file, out);
 }
 
 std::string Content_GamePath(uint32_t id)

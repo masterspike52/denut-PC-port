@@ -312,7 +312,7 @@ int32_t World_util_8239DBB8(Entity* seeker, Entity* entity, uint32_t flags)
     if ((flags & 0x40000) && Common_util_821E1C48(entity))
         return 0;
     if (flags & 0x8000)
-        return entity->isShownInSlot != nullptr;
+        return entity->isShownInSlot[0] != 0;
     return 1;
 }
 

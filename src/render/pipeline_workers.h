@@ -10,7 +10,6 @@
 #include <mutex>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <thread>
 #include <unordered_set>
 #include <utility>
@@ -18,6 +17,7 @@
 
 #include "platform/platform.h"
 #include "render/backend.h"
+#include "render/making_threads.h"
 
 // Threads that make a backend's pipelines, since the driver takes long over some. In between they give it pixel shaders
 // that it hasn't had yet, for it to have those ready once they're drawn with.
@@ -31,7 +31,7 @@ struct Pipeline
     std::atomic<bool> ready{false};
 };
 
-// A Job has copies of all that its pipeline is made from, the shaders in its code by their stage.
+// A Job has all that its pipeline is made from, with where the shaders' code is by their stage.
 template <typename Object, typename Job>
 class PipelineWorkers
 {
@@ -57,6 +57,8 @@ public:
     void Warm(std::span<const Code> pixels, uint32_t firstCount);
     void Hurry(Code pixel, bool isSure);
     void SetLoads(bool loads);
+
+    void NotePicture() { m_making.NotePicture(); } // see MakingThreads
 
 private:
     struct Queued
@@ -87,6 +89,7 @@ private:
 
     std::function<Object(const Job&)> m_make;
     std::function<void(Code)> m_warm;
+    MakingThreads m_making;
 
     std::mutex m_mutex;
     std::condition_variable m_queued;
@@ -217,14 +220,10 @@ void PipelineWorkers<Object, Job>::SetLoads(bool loads)
     m_queued.notify_all();
 }
 
-// The start and the length tell the shaders apart well enough: at worst one waits for another.
 template <typename Object, typename Job>
 size_t PipelineWorkers<Object, Job>::PixelKey(Code pixel)
 {
-    constexpr size_t kStart = 1024;
-    const Code start = pixel.first(std::min(pixel.size(), kStart));
-    const std::string_view text(reinterpret_cast<const char*>(start.data()), start.size());
-    return pixel.empty() ? 0 : std::hash<std::string_view>()(text) ^ pixel.size();
+    return pixel.empty() ? 0 : reinterpret_cast<uintptr_t>(pixel.data());
 }
 
 template <typename Object, typename Job>
@@ -293,7 +292,11 @@ void PipelineWorkers<Object, Job>::WaitFor(Pipeline<Object>& pipeline, std::uniq
     const Queued queued = std::move(*found);
     m_jobs.erase(found);
     lock.unlock();
-    Object made = m_make(queued.job);
+    Object made{};
+    {
+        const MakingThreads::Making making(m_making);
+        made = m_make(queued.job);
+    }
     lock.lock();
     pipeline.object = std::move(made);
     pipeline.ready = true;
@@ -309,7 +312,10 @@ void PipelineWorkers<Object, Job>::Work()
         if (isNew)
             m_newPixels.push_back(pixel);
         lock.unlock();
-        make();
+        {
+            const MakingThreads::Making making(m_making);
+            make();
+        }
         lock.lock();
         if (!isNew)
             return;

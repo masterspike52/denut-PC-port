@@ -99,16 +99,22 @@ bool WaveBankFile::OpenPacked(uint32_t id)
     PackedPlace place;
     if (!Content_FindPacked(id, {}, &place))
         return false;
-    ReadAhead_WaitFor(place.at, place.bytes);
-    pack.open(place.file, std::ios::binary);
-    pack.seekg(static_cast<std::streamoff>(place.at));
+    ReadAhead_WaitFor(place.file, place.at, place.bytes);
+    std::ifstream headPack;
+    if (!Content_OpenPack(place.file, &headPack))
+        return false;
+    headPack.seekg(static_cast<std::streamoff>(place.at));
     std::vector<uint8_t> bytes(place.bytes);
-    if (!pack.read(reinterpret_cast<char*>(bytes.data()), place.bytes) || !layout.FromPack(bytes))
+    if (!headPack.read(reinterpret_cast<char*>(bytes.data()), place.bytes) || !layout.FromPack(bytes))
         return false;
     if (layout.isStreamed)
         return true;
-    restAt = Content_FindPacked(id, kPackedWaves, &place) ? place.at : 0;
-    return restAt && place.bytes == layout.size - layout.head.size();
+    if (!Content_FindPacked(id, kPackedWaves, &place) || place.bytes != layout.size - layout.head.size() ||
+        !Content_OpenPack(place.file, &pack))
+        return false;
+    packFile = place.file;
+    restAt = place.at;
+    return true;
 }
 
 bool WaveBankFile::Read(uint32_t offset, uint32_t count, uint8_t* out)
@@ -124,7 +130,7 @@ bool WaveBankFile::Read(uint32_t offset, uint32_t count, uint8_t* out)
     if (ofHead == count)
         return true;
     const uint64_t at = restAt + offset + ofHead - headBytes;
-    ReadAhead_WaitFor(at, count - ofHead);
+    ReadAhead_WaitFor(packFile, at, count - ofHead);
     pack.clear();
     pack.seekg(static_cast<std::streamoff>(at));
     return bool(pack.read(reinterpret_cast<char*>(out + ofHead), count - ofHead));

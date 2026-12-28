@@ -1,8 +1,11 @@
 #include "game/graphics_options.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <bit>
 #include <iterator>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,7 +38,7 @@ struct GraphicsOption
     const char16_t* name;
     const OptionValue* values;
     int32_t valueCount;
-    int32_t current; // of the values, at first the default
+    std::atomic<int32_t> current; // of the values, at first the default
     void (*apply)(uint32_t value);
     const char16_t* (*note)(uint32_t value) = nullptr; // why the value doesn't show yet, or an empty text
     bool sizesWindow = false;
@@ -81,8 +84,17 @@ constexpr OptionValue kFurs[] = {{0, u"GAME"}, {1, u"HIGH"}};
 
 constexpr OptionValue kReflections[] ={{4, u"GAME"}, {2, u"2X"}}; // the picture's size over theirs
 
-constexpr OptionValue kBackends[] = {{static_cast<uint32_t>(render::BackendKind::D3D12), u"D3D12"},
-                                     {static_cast<uint32_t>(render::BackendKind::Vulkan), u"VULKAN"}};
+constexpr auto kBackends = []
+{
+    constexpr const char16_t* kNames[] = {u"D3D12", u"VULKAN", u"METAL"}; // by BackendKind
+    std::array<OptionValue, std::size(render::kBackendKinds)> values{};
+    for (size_t i = 0; i < values.size(); ++i)
+    {
+        const auto kind = static_cast<uint32_t>(render::kBackendKinds[i]);
+        values[i] = {kind, kNames[kind]};
+    }
+    return values;
+}();
 
 const char16_t* TimeNote(uint32_t value)
 {
@@ -109,7 +121,11 @@ const char16_t* BackendNote(uint32_t value)
     return kind != render::StartedBackend() ? u" (AFTER RESTART)" : u"";
 }
 
+constexpr size_t kFullScreenOption = 0;
+
 GraphicsOption s_options[] = {
+    {"fullScreen", u"FULL SCREEN", kOffOn, static_cast<int32_t>(std::size(kOffOn)), 1,
+     [](uint32_t value) { platform::SetGameWindowFullScreen(value != 0); }},
     {"resolution", u"RESOLUTION", kResolutions, static_cast<int32_t>(std::size(kResolutions)), 0,
      [](uint32_t value) { Display_SetWantedLines(value); }, nullptr, true},
     {"widescreen", u"WIDESCREEN", kShapes, static_cast<int32_t>(std::size(kShapes)), 0,
@@ -149,7 +165,7 @@ GraphicsOption s_options[] = {
      [](uint32_t value) { g_graphicsQuality.reflectionShare = value; }},
     {"screenReflections", u"SCREEN-SPACE REFLECTIONS", kEffectLevels, static_cast<int32_t>(std::size(kEffectLevels)),
      0, [](uint32_t value) { g_graphicsQuality.screenReflections = static_cast<EffectLevel>(value); }},
-    {"backend", u"BACKEND", kBackends, static_cast<int32_t>(std::size(kBackends)), 0,
+    {"backend", u"BACKEND", kBackends.data(), static_cast<int32_t>(kBackends.size()), 0,
      [](uint32_t value) { render::SetWantedBackend(static_cast<render::BackendKind>(value)); }, BackendNote},
 };
 
@@ -160,11 +176,20 @@ std::string OptionsPath()
 
 void Save()
 {
+    static std::mutex s_mutex; // so that the file ends up with the last change, whichever thread makes it
+    const std::lock_guard lock(s_mutex);
     Json file = Json::Object();
     for (const GraphicsOption& option : s_options)
         file.Set(option.key, Json::Unsigned(option.values[option.current].value));
     platform::DoOnDiskThread([text = file.Dump()]
                              { platform::WriteWholeFile(OptionsPath(), text.data(), text.size()); });
+}
+
+// On the window's thread, which may be long before the game's own loop runs.
+void KeepFullScreen(bool isFullScreen)
+{
+    s_options[kFullScreenOption].current = isFullScreen ? 1 : 0;
+    Save();
 }
 } // namespace
 
@@ -193,6 +218,7 @@ void GraphicsOptions_Load()
     uint32_t height = 0;
     Display_GetWindowSize(&width, &height);
     render::SetWantedWindowSize(width, height);
+    platform::SetFullScreenKeyHandler(KeepFullScreen);
 }
 
 int32_t GraphicsOptions_Count()

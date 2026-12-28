@@ -4,6 +4,8 @@
 #include <charconv>
 #include <cmath>
 
+#include "core/float_text.h"
+
 namespace assets
 {
 namespace
@@ -173,7 +175,7 @@ bool Json::GetFloat(float* out) const
     if (kind != Kind::Number)
         return false;
     const char* const end = text.data() + text.size();
-    const auto result = std::from_chars(text.data(), end, *out);
+    const auto result = Float_FromChars(text.data(), end, out);
     return result.ec == std::errc() && result.ptr == end;
 }
 
@@ -419,7 +421,7 @@ private:
         }
         const std::string token(text.substr(start, at - start));
         float number = 0.0f;
-        const auto result = std::from_chars(token.data(), token.data() + token.size(), number);
+        const auto result = Float_FromChars(token.data(), token.data() + token.size(), &number);
         const bool tooBig = result.ec == std::errc::result_out_of_range;
         if ((result.ec != std::errc() && !(whole && tooBig)) || result.ptr != token.data() + token.size())
             return Fail("a bad number");

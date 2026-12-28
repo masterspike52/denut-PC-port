@@ -1,19 +1,40 @@
 # Compiles the shaders that the .list files in src/render/shaders name, for the exe to have as resources. A line is
-#   <vertex, pixel or geometry> <file> <entry point> <what of the game's it stands for>
-# The last is the ids of shader assets, or the hash of a model's shader (install/shader_code.h), or - for neither.
+#   <vertex or pixel> <file> <entry point> <ids of assets, hash of a model's shader, or - for neither>
 
-find_program(DENUT_FXC fxc
-    HINTS "$ENV{WindowsSdkVerBinPath}x64"
-          "C:/Program Files (x86)/Windows Kits/10/bin/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/x64"
-          "C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64"
-    REQUIRED NO_DEFAULT_PATH)
+# Windows has them for Direct3D and Vulkan, a Mac for Metal and other systems for Vulkan. Elsewhere than on a Mac,
+# DENUT_METAL is for trying Metal's side with stand-ins for what Apple has.
+if(APPLE)
+    set(DENUT_VULKAN OFF)
+    option(DENUT_METAL "Build the Metal backend" ON)
+else()
+    set(DENUT_VULKAN ON)
+    option(DENUT_METAL "Build the Metal backend" OFF)
+endif()
+set(DENUT_METAL_COMPILER "xcrun;-sdk;macosx;metal" CACHE STRING "Apple's shader compiler")
+
+if(WIN32)
+    find_program(DENUT_FXC fxc
+        HINTS "$ENV{WindowsSdkVerBinPath}x64"
+              "C:/Program Files (x86)/Windows Kits/10/bin/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/x64"
+              "C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64"
+        REQUIRED NO_DEFAULT_PATH)
+endif()
 
 # The Windows SDK's dxc can't write SPIR-V, which Vulkan's shaders are.
 if(NOT DEFINED ENV{VULKAN_SDK})
     message(FATAL_ERROR "The Vulkan SDK is missing: install it from https://vulkan.lunarg.com and open a new prompt.")
 endif()
 file(TO_CMAKE_PATH "$ENV{VULKAN_SDK}" VULKAN_SDK_FOLDER)
-find_program(DENUT_DXC dxc HINTS "${VULKAN_SDK_FOLDER}/Bin" REQUIRED NO_DEFAULT_PATH)
+if(WIN32)
+    set(VULKAN_PROGRAMS ${VULKAN_SDK_FOLDER}/Bin)
+    set(VULKAN_HEADERS ${VULKAN_SDK_FOLDER}/Include)
+    set(DXC_LIBRARY ${VULKAN_PROGRAMS}/dxcompiler.dll)
+else()
+    set(VULKAN_PROGRAMS ${VULKAN_SDK_FOLDER}/bin)
+    set(VULKAN_HEADERS ${VULKAN_SDK_FOLDER}/include)
+    set(DXC_LIBRARY ${VULKAN_SDK_FOLDER}/lib/libdxcompiler${CMAKE_SHARED_LIBRARY_SUFFIX})
+endif()
+find_program(DENUT_DXC dxc HINTS "${VULKAN_PROGRAMS}" REQUIRED NO_DEFAULT_PATH)
 
 set(SHADER_FOLDER ${CMAKE_SOURCE_DIR}/src/render/shaders)
 set(SHADER_OUTPUT ${CMAKE_BINARY_DIR}/shaders)
@@ -43,9 +64,6 @@ denut_bind_registers(vertex_flags t 96 99 0 25)
 denut_bind_registers(vertex_flags u 4 5 0 29)
 denut_bind_registers(vertex_flags t 0 31 1 0)
 denut_bind_registers(vertex_flags s 0 15 1 32)
-set(geometry_flags ${vulkan_flags})
-denut_bind_registers(geometry_flags b 0 2 0 5)
-denut_bind_registers(geometry_flags b 4 4 0 4)
 set(pixel_flags ${vulkan_flags})
 denut_bind_registers(pixel_flags b 0 2 0 8)
 denut_bind_registers(pixel_flags t 0 11 2 0)
@@ -56,14 +74,38 @@ denut_bind_registers(pixel_flags s 12 15 3 4)
 string(REPLACE ";" "\n" pixel_flag_lines "${pixel_flags}")
 file(CONFIGURE OUTPUT ${SHADER_OUTPUT}/vulkan_pixel.txt @ONLY CONTENT "${pixel_flag_lines}\n") # for denut_materials
 
-# Adds the commands that make <name>.cso and <name>.spv, and the lines that make them resources.
+# Metal's are made of Vulkan's by SPIRV-Cross, which the Vulkan SDK has too, and then compiled by Apple's own compiler.
+if(DENUT_METAL)
+    set(SPIRV_CROSS_LIBRARIES "")
+    foreach(name c hlsl msl cpp reflect glsl core) # in the order they need each other
+        find_library(SPIRV_CROSS_${name} spirv-cross-${name} HINTS ${VULKAN_SDK_FOLDER}/Lib ${VULKAN_SDK_FOLDER}/lib
+            REQUIRED NO_DEFAULT_PATH)
+        list(APPEND SPIRV_CROSS_LIBRARIES ${SPIRV_CROSS_${name}})
+    endforeach()
+    add_executable(denut_metal
+        ${CMAKE_SOURCE_DIR}/tools/metal/main.cpp
+        ${CMAKE_SOURCE_DIR}/src/render/vulkan_shader.cpp)
+    target_include_directories(denut_metal PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_include_directories(denut_metal SYSTEM PRIVATE ${VULKAN_HEADERS})
+    target_link_libraries(denut_metal PRIVATE ${SPIRV_CROSS_LIBRARIES} Threads::Threads)
+    denut_set_options(denut_metal)
+    set(metal_compiler ${DENUT_METAL_COMPILER} -std=metal3.0 -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}
+        -fno-fast-math -fpreserve-invariance -w)
+endif()
+
+# Has the program get a file that the build makes, under a number.
+function(denut_add_resource number file)
+    set_property(GLOBAL APPEND PROPERTY DENUT_SHADER_OUTPUTS ${file})
+    set_property(GLOBAL APPEND PROPERTY DENUT_SHADER_EMBEDDED ${number} ${file})
+    set_property(GLOBAL APPEND_STRING PROPERTY DENUT_SHADER_RESOURCES "${number} RCDATA \"${file}\"\n")
+endfunction()
+
+# Adds the commands that make <name>.cso and <name>.spv, and makes them resources.
 function(denut_compile_shader name number stage file entry define)
     if(stage STREQUAL "vertex")
         set(profile vs)
-    elseif(stage STREQUAL "pixel")
-        set(profile ps)
     else()
-        set(profile gs)
+        set(profile ps)
     endif()
     set(output ${SHADER_OUTPUT}/${name}.cso)
     set(vulkan_output ${SHADER_OUTPUT}/${name}.spv)
@@ -75,20 +117,40 @@ function(denut_compile_shader name number stage file entry define)
         set(fxc_define /D${define})
         set(dxc_define -D ${define}=1)
     endif()
-    add_custom_command(OUTPUT ${output}
-        COMMAND ${DENUT_FXC} /nologo /WX /O3 /T ${profile}_5_0 /E ${entry} ${fxc_define} /Fo ${native_output}
-            ${native_file} > NUL
-        DEPENDS ${SHADER_FOLDER}/${file} ${SHADER_HEADERS}
-        COMMENT "Compiling the shader ${name}")
-    add_custom_command(OUTPUT ${vulkan_output}
-        COMMAND ${DENUT_DXC} ${${stage}_flags} -T ${profile}_6_0 -E ${entry} ${dxc_define} -Fo ${vulkan_output}
-            ${SHADER_FOLDER}/${file}
-        DEPENDS ${SHADER_FOLDER}/${file} ${SHADER_HEADERS}
-        COMMENT "Compiling the shader ${name} for Vulkan")
-    math(EXPR vulkan_number "${number} + 10000") # render::kVulkanResources
-    set_property(GLOBAL APPEND PROPERTY DENUT_SHADER_OUTPUTS ${output} ${vulkan_output})
-    set_property(GLOBAL APPEND_STRING PROPERTY DENUT_SHADER_RESOURCES
-        "${number} RCDATA \"${output}\"\n${vulkan_number} RCDATA \"${vulkan_output}\"\n")
+    if(WIN32)
+        add_custom_command(OUTPUT ${output}
+            COMMAND ${DENUT_FXC} /nologo /WX /O3 /T ${profile}_5_0 /E ${entry} ${fxc_define} /Fo ${native_output}
+                ${native_file} > NUL
+            DEPENDS ${SHADER_FOLDER}/${file} ${SHADER_HEADERS}
+            COMMENT "Compiling the shader ${name}")
+        denut_add_resource(${number} ${output})
+    endif()
+    if(DENUT_VULKAN)
+        add_custom_command(OUTPUT ${vulkan_output}
+            COMMAND ${DENUT_DXC} ${${stage}_flags} -T ${profile}_6_0 -E ${entry} ${dxc_define} -Fo ${vulkan_output}
+                ${SHADER_FOLDER}/${file}
+            DEPENDS ${SHADER_FOLDER}/${file} ${SHADER_HEADERS}
+            COMMENT "Compiling the shader ${name} for Vulkan")
+        math(EXPR vulkan_number "${number} + 10000") # render::kCodeResources
+        denut_add_resource(${vulkan_number} ${vulkan_output})
+    endif()
+    if(DENUT_METAL)
+        # Without Vulkan's the program still has the SPIR-V this is made of, as it says what a shader reads by which name.
+        set(spirv ${SHADER_OUTPUT}/${name}.metal.spv)
+        set(metal_output ${SHADER_OUTPUT}/${name}.metalshader)
+        add_custom_command(OUTPUT ${metal_output} ${spirv}
+            COMMAND ${DENUT_DXC} ${${stage}_flags} -T ${profile}_6_0 -E ${entry} -D METAL=1 ${dxc_define} -Fo ${spirv}
+                ${SHADER_FOLDER}/${file}
+            COMMAND denut_metal shader ${spirv} ${metal_output} ${metal_compiler}
+            DEPENDS denut_metal ${SHADER_FOLDER}/${file} ${SHADER_HEADERS}
+            COMMENT "Compiling the shader ${name} for Metal")
+        math(EXPR metal_number "${number} + 20000") # 2 * render::kCodeResources
+        denut_add_resource(${metal_number} ${metal_output})
+        if(NOT DENUT_VULKAN)
+            math(EXPR described_number "${number} + 10000")
+            denut_add_resource(${described_number} ${spirv})
+        endif()
+    endif()
 endfunction()
 
 set(resource 1000)
@@ -97,7 +159,7 @@ set(asset_rows "")
 set(shader_rows "")
 set(model_rows "")
 foreach(list ${SHADER_LISTS})
-    file(STRINGS ${list} lines REGEX "^(vertex|pixel|geometry) ")
+    file(STRINGS ${list} lines REGEX "^(vertex|pixel) ")
     foreach(line ${lines})
         string(REGEX REPLACE " +" ";" parts "${line}")
         list(GET parts 0 stage)
@@ -122,10 +184,8 @@ foreach(list ${SHADER_LISTS})
 
         if(stage STREQUAL "vertex")
             set(stage_name Vertex)
-        elseif(stage STREQUAL "pixel")
-            set(stage_name Pixel)
         else()
-            set(stage_name Geometry)
+            set(stage_name Pixel)
         endif()
         string(APPEND shader_rows
             "    {\"${name}\", Stage::${stage_name}, ${resource}, ${asset_count}, ${assets}},\n")
@@ -184,50 +244,72 @@ std::span<const SpecialModelShader> SpecialModelShaders()
 ]])
 
 # A version of model.hlsl for each material of the installed models, so building needs the content for the game to be fast.
-add_executable(denut_materials
-    ${CMAKE_SOURCE_DIR}/tools/materials/main.cpp
+file(GLOB MATERIALS_TOOL CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/materials/*.cpp)
+list(FILTER MATERIALS_TOOL EXCLUDE REGEX "${OTHERS_FILES}")
+add_executable(denut_materials ${MATERIALS_TOOL}
     ${CMAKE_SOURCE_DIR}/src/assets/json.cpp
     ${CMAKE_SOURCE_DIR}/src/render/material.cpp)
-target_include_directories(denut_materials PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_include_directories(denut_materials SYSTEM PRIVATE ${VULKAN_SDK_FOLDER}/Include)
-target_link_libraries(denut_materials PRIVATE d3dcompiler)
-target_compile_options(denut_materials PRIVATE /W4 /permissive- /utf-8)
-target_compile_definitions(denut_materials PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(denut_materials PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tools/materials)
+target_include_directories(denut_materials SYSTEM PRIVATE ${VULKAN_HEADERS})
+if(WIN32)
+    target_link_libraries(denut_materials PRIVATE d3dcompiler)
+else()
+    target_link_libraries(denut_materials PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+denut_set_options(denut_materials)
 
 file(GLOB CONTENT_INDEX CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/content/index.csv)
-set(MATERIAL_SHADERS ${SHADER_OUTPUT}/materials.bin)
 set(MATERIAL_SOURCES model.hlsl material.hlsli model_lighting.hlsli model_constants.hlsli pixel.hlsli components.hlsli)
 list(TRANSFORM MATERIAL_SOURCES PREPEND ${SHADER_FOLDER}/)
-add_custom_command(OUTPUT ${MATERIAL_SHADERS}
-    COMMAND denut_materials ${SHADER_FOLDER}/model.hlsl ${CMAKE_SOURCE_DIR}/content ${MATERIAL_SHADERS}
-    DEPENDS denut_materials ${MATERIAL_SOURCES} ${CONTENT_INDEX}
-    COMMENT "Compiling the models' materials, which takes some minutes")
+if(WIN32)
+    set(MATERIAL_SHADERS ${SHADER_OUTPUT}/materials.bin)
+    add_custom_command(OUTPUT ${MATERIAL_SHADERS}
+        COMMAND denut_materials ${SHADER_FOLDER}/model.hlsl ${CMAKE_SOURCE_DIR}/content ${MATERIAL_SHADERS}
+        DEPENDS denut_materials ${MATERIAL_SOURCES} ${CONTENT_INDEX}
+        COMMENT "Compiling the models' materials, which takes some minutes")
+endif()
 set(MATERIAL_VULKAN_SHADERS ${SHADER_OUTPUT}/materials_vulkan.bin)
 add_custom_command(OUTPUT ${MATERIAL_VULKAN_SHADERS}
     COMMAND denut_materials ${SHADER_FOLDER}/model.hlsl ${CMAKE_SOURCE_DIR}/content ${MATERIAL_VULKAN_SHADERS}
-        ${VULKAN_SDK_FOLDER}/Bin/dxcompiler.dll ${SHADER_OUTPUT}/vulkan_pixel.txt
+        ${DXC_LIBRARY} ${SHADER_OUTPUT}/vulkan_pixel.txt
     DEPENDS denut_materials ${MATERIAL_SOURCES} ${CONTENT_INDEX} ${SHADER_OUTPUT}/vulkan_pixel.txt
     COMMENT "Compiling the models' materials for Vulkan, which takes some minutes")
+if(DENUT_METAL)
+    set(MATERIAL_METAL_SHADERS ${SHADER_OUTPUT}/materials_metal.bin)
+    add_custom_command(OUTPUT ${MATERIAL_METAL_SHADERS}
+        COMMAND denut_metal materials ${MATERIAL_VULKAN_SHADERS} ${MATERIAL_METAL_SHADERS} ${metal_compiler}
+        DEPENDS denut_metal ${MATERIAL_VULKAN_SHADERS}
+        COMMENT "Compiling the models' materials for Metal, which takes some minutes")
+endif()
 
 # They're packed as the exe would otherwise be six times as large, all of which a cold start would wait for.
 add_executable(denut_pack_file
     ${CMAKE_SOURCE_DIR}/tools/pack_file/main.cpp
     ${CMAKE_SOURCE_DIR}/src/core/packed_bytes.cpp)
 target_include_directories(denut_pack_file PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_compile_options(denut_pack_file PRIVATE /W4 /permissive- /utf-8)
-target_compile_definitions(denut_pack_file PRIVATE NOMINMAX)
-foreach(materials ${MATERIAL_SHADERS} ${MATERIAL_VULKAN_SHADERS})
+denut_set_options(denut_pack_file)
+foreach(materials ${MATERIAL_SHADERS} ${MATERIAL_VULKAN_SHADERS} ${MATERIAL_METAL_SHADERS})
     get_filename_component(name ${materials} NAME)
     add_custom_command(OUTPUT ${materials}.packed
         COMMAND denut_pack_file ${materials} ${materials}.packed
         DEPENDS denut_pack_file ${materials}
         COMMENT "Packing ${name}")
 endforeach()
-set_property(GLOBAL APPEND PROPERTY DENUT_SHADER_OUTPUTS ${MATERIAL_SHADERS}.packed ${MATERIAL_VULKAN_SHADERS}.packed)
-set_property(GLOBAL APPEND_STRING PROPERTY DENUT_SHADER_RESOURCES
-    "999 RCDATA \"${MATERIAL_SHADERS}.packed\"\n998 RCDATA \"${MATERIAL_VULKAN_SHADERS}.packed\"\n")
+if(WIN32)
+    denut_add_resource(999 ${MATERIAL_SHADERS}.packed)
+endif()
+if(DENUT_VULKAN)
+    denut_add_resource(998 ${MATERIAL_VULKAN_SHADERS}.packed)
+endif()
+if(DENUT_METAL)
+    denut_add_resource(997 ${MATERIAL_METAL_SHADERS}.packed)
+endif()
 
-get_property(SHADER_OUTPUTS GLOBAL PROPERTY DENUT_SHADER_OUTPUTS)
-get_property(shader_resources GLOBAL PROPERTY DENUT_SHADER_RESOURCES)
-file(CONFIGURE OUTPUT ${SHADER_OUTPUT}/shaders.rc @ONLY CONTENT "@shader_resources@")
-set_source_files_properties(${SHADER_OUTPUT}/shaders.rc PROPERTIES OBJECT_DEPENDS "${SHADER_OUTPUTS}")
+if(WIN32)
+    get_property(SHADER_OUTPUTS GLOBAL PROPERTY DENUT_SHADER_OUTPUTS)
+    get_property(shader_resources GLOBAL PROPERTY DENUT_SHADER_RESOURCES)
+    file(CONFIGURE OUTPUT ${SHADER_OUTPUT}/shaders.rc @ONLY CONTENT "@shader_resources@")
+    set_source_files_properties(${SHADER_OUTPUT}/shaders.rc PROPERTIES OBJECT_DEPENDS "${SHADER_OUTPUTS}")
+else()
+    get_property(SHADER_EMBEDDED GLOBAL PROPERTY DENUT_SHADER_EMBEDDED) # for denut_embed
+endif()

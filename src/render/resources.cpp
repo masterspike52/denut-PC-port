@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "assets/asset_data.h"
 #include "assets/d3d_buffer.h"
 #include "assets/d3d_texture.h"
 #include "assets/gpu_data.h"
@@ -118,6 +119,7 @@ uint8_t* LockLevel(D3DTexture* texture, uint32_t slice, uint32_t level, uint32_t
         ReadBackTexture(*texture, slice, level, (flags & kLockReadOnly) != 0);
     else if (!(flags & kLockReadOnly))
         WaitForDraws();
+    assets::AssetData_Keep(layout->data);
     if (!(flags & kLockReadOnly))
         NoteLock(texture, {TextureTypeOf(*texture), slice, level});
     return layout->data;
@@ -379,6 +381,7 @@ void* D3DResource_Lock(void* resource, uint32_t type, uint32_t, uint32_t, uint32
 {
     uint8_t* const data = type == kLockIndexBuffer ? static_cast<D3DIndexBuffer*>(resource)->data
                                                    : static_cast<D3DVertexBuffer*>(resource)->data;
+    assets::AssetData_Keep(data);
     if (flags & kLockReadOnly)
     {
         ReadBackExport(data);

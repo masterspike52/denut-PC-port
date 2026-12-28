@@ -80,6 +80,26 @@ void Place(inout VertexOutput output, precise float4 position)
                              position.z * depthTransform.x + position.w * depthTransform.y, position.w);
 }
 
+// Triangles are left out when all their corners have kCulled for this. Metal has nothing like it, but it can cut them at a
+// plane that only takes a sliver off those that stay.
+#ifdef METAL
+#define CULL_DISTANCE SV_ClipDistance1
+static const float kCulled = -0.000001;
+#else
+#define CULL_DISTANCE SV_CullDistance
+static const float kCulled = -1.0;
+#endif
+
+// A point with a size is a square around its place, and PointPlace is where in it a pixel is. The shader runs for each of
+// its four corners, whose number is SV_VertexID, and gives a POINTSIZE for the renderer to know that.
+void PlaceCorner(uint corner, float size, inout VertexOutput vertex)
+{
+    const float2 place = float2(corner & 1, corner >> 1);
+    vertex.position.xy += (place - 0.5) * float2(1.0, -1.0) * pixelScale * clamp(size, 1.0, greatestPointSize) *
+                          vertex.position.w;
+    vertex.binormal0.xy = place;
+}
+
 // The three or four constants from one on as the rows of a matrix.
 float3x4 Rows3(uint first)
 {
@@ -128,6 +148,18 @@ float4 UnpackDirection(uint4 packed)
     const int4 value = int4(packed << uint4(22, 22, 22, 30)) >> int4(22, 22, 22, 30);
     return max(float4(value) / float4(511.0, 511.0, 511.0, 1.0), -1.0);
 }
+
+// One of those in a vertex. Metal can't give them as whole numbers, only as what they are of the greatest.
+#ifdef METAL
+typedef float4 PackedDirection;
+
+float4 UnpackDirection(float4 shares)
+{
+    return UnpackDirection(uint4(round(shares * float4(1023.0, 1023.0, 1023.0, 3.0))));
+}
+#else
+typedef uint4 PackedDirection;
+#endif
 
 // Three components of ten bits from -1 to 1, and a sign.
 float4 ReadDirection(ByteAddressBuffer from, uint at)

@@ -61,7 +61,6 @@ struct Features
     {
         visit(base.features.robustBufferAccess);
         visit(base.features.independentBlend);
-        visit(base.features.geometryShader);
         visit(base.features.sampleRateShading);
         visit(base.features.fillModeNonSolid);
         visit(base.features.depthBiasClamp);
@@ -101,16 +100,17 @@ bool Device::CreateInstance(std::string* why)
     const auto enumerateExtensions = reinterpret_cast<PFN_vkEnumerateInstanceExtensionProperties>(
         getProcedure(nullptr, "vkEnumerateInstanceExtensionProperties"));
     const auto createInstance = reinterpret_cast<PFN_vkCreateInstance>(getProcedure(nullptr, "vkCreateInstance"));
+    // An older one passes on what it doesn't know, so only the graphics driver has to be as new as kVersion.
     uint32_t version = 0;
     if (!enumerateVersion || !enumerateExtensions || !createInstance || enumerateVersion(&version) != VK_SUCCESS ||
-        version < kVersion)
+        version < VK_API_VERSION_1_1)
         return Fail(why, "version 1.4 or later is needed");
 
     uint32_t count = 0;
     enumerateExtensions(nullptr, &count, nullptr);
     std::vector<VkExtensionProperties> found(count);
     enumerateExtensions(nullptr, &count, found.data());
-    std::vector<const char*> extensions = {VK_KHR_SURFACE_EXTENSION_NAME, WindowExtension()};
+    std::vector<const char*> extensions = WindowExtensions();
     const bool hasMaintenance = Has(found, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME) &&
                                 Has(found, VK_KHR_SURFACE_MAINTENANCE_1_EXTENSION_NAME);
     if (hasMaintenance)

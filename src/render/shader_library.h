@@ -21,6 +21,7 @@ struct Program : ShaderBindings
 {
     std::string_view name; // its file's and, unless that's main, its entry point's: "surfaces.Fill"
     Stage stage;
+    // Only to be read while there's a ShaderCodeUse for it.
     std::span<const uint8_t> code[kShaderCodeCount];
     std::span<const uint8_t> tested[kShaderCodeCount]; // a pixel shader's with the alpha test
     const Program* general = nullptr; // of a material's version of model.hlsl, model.hlsl itself, which draws the same
@@ -41,7 +42,8 @@ const Program* FindMaterialProgram(const MaterialData& material); // model.hlsl 
 const Program* FindAssetProgram(uint32_t assetId, bool vertex); // what the game's shader asset became
 
 // Has to come before any draw or warming with this kind of code: the materials' programs only have model.hlsl's before.
-void UnpackMaterials(ShaderCode kind);
+void OpenMaterials(ShaderCode kind);
+uint16_t MaterialsResource(ShaderCode kind); // where the exe has them, for ReadProgramAhead
 
 // For Backend::WarmPixelShaders; the first are those the title and the menu draw with and what the towns wait longest for.
 std::vector<std::span<const uint8_t>> AllPixelShaders(ShaderCode kind, uint32_t* firstCount);

@@ -25,7 +25,7 @@ struct MeshInput
 struct MeshOutput
 {
     VertexOutput vertex;
-    float cullDistance : SV_CullDistance;
+    float cullDistance : CULL_DISTANCE;
 };
 
 struct Surface
@@ -69,7 +69,7 @@ MeshOutput Water(MeshInput input)
     output.vertex.texcoord0 = ToPicture(surface.clip);
     output.vertex.texcoord1.xyz = surface.normal;
     output.vertex.texcoord2.xyz = surface.inView.xyz;
-    output.cullDistance = surface.isDry ? -1.0 : 1.0;
+    output.cullDistance = surface.isDry ? kCulled : 1.0;
     return output;
 }
 
@@ -83,6 +83,6 @@ MeshOutput Liquid(MeshInput input)
     output.vertex.texcoord2 = mul(Rows4(kClipBeforeRow), float4(surface.world, 1.0));
     output.vertex.texcoord3.xyz = surface.normal;
     output.vertex.texcoord4.xy = surface.slopes * slopeToSpeed;
-    output.cullDistance = surface.isDry ? -1.0 : 1.0;
+    output.cullDistance = surface.isDry ? kCulled : 1.0;
     return output;
 }

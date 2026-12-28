@@ -14,7 +14,7 @@ static float4 ground = c[119]; // from the world to the textures
 struct GrassOutput
 {
     VertexOutput vertex;
-    float cullDistance : SV_CullDistance;
+    float cullDistance : CULL_DISTANCE;
 };
 
 GrassOutput main(uint id : SV_VertexID)
@@ -48,6 +48,6 @@ GrassOutput main(uint id : SV_VertexID)
         output.vertex.texcoord2.xyz = world;
     }
     // Less of it grows where the ground's alpha is lower.
-    output.cullDistance = ownColour.w > colour.w ? -1.0 : 1.0;
+    output.cullDistance = ownColour.w > colour.w ? kCulled : 1.0;
     return output;
 }

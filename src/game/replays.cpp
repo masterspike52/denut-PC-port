@@ -853,7 +853,7 @@ void UsesStr_replays(Replays* scene, int32_t state, int32_t slotSelectMode)
         params.entryIndex = static_cast<uint32_t>(scene->sentEntry);
         params.recipientXuid = scene->recipientXuid;
         CopyName(params.recipientName, scene->recipientName);
-        params.description = reinterpret_cast<const wchar_t*>(scene->sentTitle);
+        params.description = scene->sentTitle;
         Profile* const owner = Owner(scene);
         Player_AwardAchievement(owner, kSentReplayAchievement);
         Class82156DB0_util_824A7C50(ReplayAlbum_Get(), owner, &params, UsesStr_replays_callback_8259B3D8, scene, true);
@@ -1983,8 +1983,7 @@ void Replays_Album_LoadItem(Replays_Album* list, GameListItem* item)
         data->thumbnailSize = kThumbnailCapacity;
     }
     const auto entry = static_cast<uint32_t>(data->entry);
-    ReplayAlbum_GetEntryInfo(list->album, entry, nullptr, 0, reinterpret_cast<wchar_t*>(data->title), kTitleSize,
-                             &data->date, nullptr, nullptr);
+    ReplayAlbum_GetEntryInfo(list->album, entry, nullptr, 0, data->title, kTitleSize, &data->date, nullptr, nullptr);
     data->infoLoadState = kLoadRunning;
     ++list->loadsInFlight;
     if (!list->album->vf2(entry, ReplayAlbumItem_OnInfoLoaded, data))

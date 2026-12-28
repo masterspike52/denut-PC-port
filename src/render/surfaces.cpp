@@ -42,6 +42,7 @@ constexpr uint8_t kCompareAlways = 8;
 constexpr uint8_t kStencilReplace = 3;
 constexpr uint8_t kFilterLinearNoMips = 0x14;
 constexpr uint8_t kAddressClamp = 3;
+constexpr BlendTarget kBlendOver = {1, 2, 6, 1, 2, 6, 1, 0xF}; // colours that are multiplied by their alpha already
 
 // b0 of shaders/surfaces.hlsl, for both stages.
 struct PassConstants
@@ -662,6 +663,47 @@ void Surfaces::Show(TextureId texture, uint32_t width, uint32_t height, const ui
     const SamplerBinding samplers[] = {{Stage::Pixel, 0, smooth}};
     draw.textures = textures;
     draw.samplers = samplers;
+    m_backend.Draw(draw);
+    for (uint32_t i = 0; i < static_cast<uint32_t>(PanelPlace::Count); ++i)
+        ShowPanel(static_cast<PanelPlace>(i), window, windowWidth, windowHeight);
+}
+
+void Surfaces::ShowPanel(PanelPlace place, TextureId window, uint32_t windowWidth, uint32_t windowHeight)
+{
+    PanelTexture& shown = m_panels[static_cast<size_t>(place)];
+    std::shared_ptr<const Panel> panel = ShownPanel(place);
+    if (!panel && !shown.panel)
+        return;
+    const bool isSameSize =
+        panel && shown.panel && panel->width == shown.panel->width && panel->height == shown.panel->height;
+    if (!isSameSize && shown.texture != TextureId::None)
+        m_backend.DestroyTexture(std::exchange(shown.texture, TextureId::None));
+    const bool isNew = panel != shown.panel;
+    shown.panel = panel;
+    if (!panel)
+        return;
+    if (shown.texture == TextureId::None)
+        shown.texture = m_backend.CreateTexture(
+            {kBackBufferFormat, TextureKind::Flat, panel->width, panel->height, 1, 1, 1, false});
+    const auto pitch = static_cast<uint32_t>(panel->width * sizeof(uint32_t));
+    if (isNew)
+        m_backend.WriteTexture(shown.texture, 0, 0, panel->pixels.data(), pitch, pitch * panel->height);
+
+    const Rect area = Clip({panel->left, panel->top, panel->left + static_cast<int32_t>(panel->width),
+                            panel->top + static_cast<int32_t>(panel->height)},
+                           windowWidth, windowHeight);
+    if (IsEmpty(area))
+        return;
+    DrawCall draw = MakePass(area);
+    draw.pipeline.vertex = m_shaders.Get("surfaces.FullVertex");
+    draw.pipeline.pixel = m_shaders.Get("surfaces.Copy");
+    draw.pipeline.targets[0] = kBackBufferFormat;
+    draw.pipeline.blend[0] = kBlendOver;
+    draw.targets[0] = window;
+    draw.waits = false; // it's there for long enough
+    SetConstants(m_backend, {.offset = {-panel->left, -panel->top}}, &draw);
+    const TextureBinding textures[] = {{Stage::Pixel, ViewKind::Flat, 0, 0, shown.texture}};
+    draw.textures = textures;
     m_backend.Draw(draw);
 }
 

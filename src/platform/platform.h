@@ -20,6 +20,7 @@ void* CreateGameThread(ThreadEntry entry, void* param, uint32_t* outThreadId);
 void SetThreadProcessor(void* thread, uint32_t processor);
 void SetThreadPriority(void* thread, int32_t priority); // Win32 priority values
 void SetCurrentThreadPriority(int32_t priority);
+int32_t CurrentThreadPriority();
 void ResumeGameThread(void* thread);
 void WaitGameThread(void* thread); // until it exits
 void CloseGameThread(void* thread);
@@ -100,6 +101,8 @@ void* PhysicalAlloc(size_t size, size_t alignment, uint32_t protect);
 void PhysicalFree(void* block);
 size_t PhysicalSize(const void* block); // XPhysicalSize
 uint64_t FreeMemory(); // bytes of the PC's memory that no program uses, those of the file cache included
+// The whole pages of a range lose what they have, and take up no memory until something is written there again.
+void EmptyPages(void* start, size_t size);
 
 // XGetLanguage/XGetLocale/XGetGameRegion, numbered like the Xbox values.
 uint32_t GetLanguage();

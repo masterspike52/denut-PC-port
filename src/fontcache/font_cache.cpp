@@ -255,7 +255,7 @@ int32_t FontCache_Startup(const char* metafontPath)
             line = NextLine(line);
         int number = 0;
         if (line)
-            sscanf_s(line, "[%20d]", &number);
+            std::sscanf(line, "[%20d]", &number);
         if (!line || number >= kMostFonts)
             return kFail;
         line = NextLine(line);
@@ -269,8 +269,7 @@ int32_t FontCache_Startup(const char* metafontPath)
             if (!line)
                 return kFail;
             float scale = 1.0f;
-            if (sscanf_s(line, "%20[a-z]=%256[!-z]{%f}", key, static_cast<unsigned>(sizeof(key)), name,
-                         static_cast<unsigned>(sizeof(name)), &scale) == 2)
+            if (std::sscanf(line, "%20[a-z]=%256[!-z]{%f}", key, name, &scale) == 2)
                 scale = 1.0f;
             line = NextLine(line);
             if (!line || !AddFile(name, &files[i]))
@@ -280,7 +279,7 @@ int32_t FontCache_Startup(const char* metafontPath)
 
         char key[257] = {};
         int offset = 0;
-        if (sscanf_s(line, "%256[a-z]=%d", key, static_cast<unsigned>(sizeof(key)), &offset) == 2)
+        if (std::sscanf(line, "%256[a-z]=%d", key, &offset) == 2)
             line = NextLine(line);
         else
             offset = 0;

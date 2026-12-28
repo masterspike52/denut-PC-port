@@ -27,10 +27,6 @@ pixel edges.hlsl SmoothQuickly -
 pixel edges.hlsl FindEdges -
 pixel edges.hlsl WeighEdges -
 pixel edges.hlsl BlendEdges -
-geometry geometry.hlsl Points -
-geometry geometry.hlsl SizedPoints -
-geometry geometry.hlsl Rectangles -
-geometry geometry.hlsl CulledRectangles -
 vertex interface_vertex.hlsl Shape -
 vertex interface_vertex.hlsl Textured -
 vertex interface_vertex.hlsl Text -

@@ -416,11 +416,9 @@ void MultiPlayerMenu_DeserializeSeriesSlot(Profile* profile, BitStream* stream, 
         slot->challenges.push_back(entry);
     }
 
-    wchar_t name[kSlotNameLength + 1] = {};
+    char16_t name[kSlotNameLength + 1] = {};
     Common_util_8228E090(&slot->storedAsset, name, kSlotNameLength, profile);
-    slot->name.clear();
-    for (const wchar_t* c = name; *c; ++c)
-        slot->name += static_cast<char16_t>(*c);
+    slot->name = name;
     slot->isSettled = 1;
     slot->wasRead = 1;
 }
@@ -781,8 +779,7 @@ void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_OnSaveNameEntered(bool su
         SeriesSlot& slot = list->slots.at(static_cast<size_t>(list->chosenSlot));
         slot.name.assign(list->typedName, std::find(std::begin(list->typedName), std::end(list->typedName), u'\0'));
         AssetNames_Register(slot.versionedName.c_str());
-        if (Storage_SaveAssetAsync(&slot.versionedAsset, reinterpret_cast<const wchar_t*>(slot.name.c_str()),
-                                   reinterpret_cast<uintptr_t>(list),
+        if (Storage_SaveAssetAsync(&slot.versionedAsset, slot.name.c_str(), reinterpret_cast<uintptr_t>(list),
                                    MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_GetSaveData,
                                    MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_OnSaveComplete, list,
                                    g_session.players[0], false))

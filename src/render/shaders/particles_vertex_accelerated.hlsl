@@ -8,6 +8,7 @@ struct AcceleratedInput
     float4 velocityAndAlpha : TEXCOORD0;     // the alpha at its birth
     float4 accelerationAndAlpha : TEXCOORD1; // and at its death
     float2 birthAndDeath : TEXCOORD2;
+    uint corner : SV_VertexID;
 };
 
 struct MovedParticle
@@ -48,6 +49,7 @@ SpriteOutput HardEdged(AcceleratedInput input, bool isShadowed)
         output.vertex.texcoord0.xyz = isShadowed ? brightness * Sunlit(particle.world) : brightness;
         output.vertex.texcoord0.w = Alpha(input, particle);
     }
+    PlaceCorner(input.corner, output.pointSize, output.vertex);
     return output;
 }
 
@@ -62,6 +64,7 @@ SpriteOutput SoftEdged(AcceleratedInput input, bool isShadowed)
         output.vertex.texcoord0.y = Alpha(input, particle);
         output.vertex.texcoord0.z = isShadowed ? brightness * Sunlit(particle.world) : brightness;
     }
+    PlaceCorner(input.corner, output.pointSize, output.vertex);
     return output;
 }
 
@@ -99,5 +102,6 @@ SpriteOutput Perturbation(AcceleratedInput input)
         output.vertex.texcoord1.xy = position.xy / position.w;
         output.vertex.texcoord1.z = output.pointSize;
     }
+    PlaceCorner(input.corner, output.pointSize, output.vertex);
     return output;
 }

@@ -21,8 +21,21 @@ enum class BackendKind : uint32_t // as the graphics options keep it
 {
     D3D12,
     Vulkan,
+    Metal,
 };
-void SetWantedBackend(BackendKind kind); // for Start, which takes the other when this one doesn't work
+// Those that this program has, the one it takes by itself first.
+constexpr BackendKind kBackendKinds[] = {
+#ifdef _WIN32
+    BackendKind::D3D12,
+#endif
+#ifndef __APPLE__
+    BackendKind::Vulkan,
+#endif
+#ifdef DENUT_METAL
+    BackendKind::Metal,
+#endif
+};
+void SetWantedBackend(BackendKind kind); // for Start, which takes another when this one doesn't work
 BackendKind StartedBackend(); // or the wanted one while there's none yet
 bool HasBackendFailed(BackendKind kind);
 
@@ -82,9 +95,6 @@ void PrepareBuffer(const D3DVertexBuffer& buffer); // these two give the GPU its
 void PrepareBuffer(const D3DIndexBuffer& buffer);
 void DropContents(const void* memory, uint32_t size); // what the GPU drew there isn't needed any more
 void SetLoads(bool loads); // whether a loading screen shows, while which making shaders can have all the processors
-
-// The Klungo games move by the frame, so they ask for this each frame; the next ones are shown at 30 a second.
-void HoldFrameRate();
 void SetGammaRamp(const GammaRamp& ramp);
 
 // Puts what the GPU last drew there in the texture's memory, and waits for it. With recent set, something a few frames

@@ -12,6 +12,7 @@
 #include "platform/platform.h"
 #include "platform/window.h"
 #include "render/draw_queue.h"
+#include "render/geometry_cache.h"
 #include "render/kept_models.h"
 #include "render/material.h"
 #include "render/render_states.h"
@@ -430,6 +431,14 @@ uint8_t* AddVertices(DrawCommand* command, Arena& arena, uint32_t count, uint32_
     streams[0] = {{size, data, 0, 0}, 0, stride};
     command->state.streams = streams;
     return data;
+}
+
+// The Xbox works it out from the other three. The game only draws one rectangle at a time, of floats and with the corner
+// across from this one first.
+void AddFourthCorner(float* corners, uint32_t floats)
+{
+    for (uint32_t i = 0; i < floats; ++i)
+        corners[3 * floats + i] = corners[floats + i] + corners[2 * floats + i] - corners[i];
 }
 
 void DrawWith(D3DDevice* device, const DrawParameters& parameters)
@@ -1105,10 +1114,14 @@ void D3DDevice_DrawVerticesUP(D3DDevice* device, uint32_t primitiveType, uint32_
 {
     DeviceImpl& impl = ImplOf(device);
     Arena& arena = ArenaFor(impl);
-    DrawCommand* const command = Capture(impl, arena, {DrawKind::Vertices, primitiveType, 0, 0, vertexCount});
+    const uint32_t added = primitiveType == kRectangleList ? 1 : 0;
+    DrawCommand* const command = Capture(impl, arena, {DrawKind::Vertices, primitiveType, 0, 0, vertexCount + added});
     if (!command)
         return;
-    std::memcpy(AddVertices(command, arena, vertexCount, stride), data, size_t{vertexCount} * stride);
+    uint8_t* const vertices = AddVertices(command, arena, vertexCount + added, stride);
+    std::memcpy(vertices, data, size_t{vertexCount} * stride);
+    if (added)
+        AddFourthCorner(reinterpret_cast<float*>(vertices), stride / sizeof(float));
     Perform(impl, command);
 }
 

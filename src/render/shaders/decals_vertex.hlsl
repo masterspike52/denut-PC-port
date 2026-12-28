@@ -26,7 +26,7 @@ struct WrappedDecalInput
 struct BoundaryOutput
 {
     VertexOutput vertex;
-    float cullDistance : SV_CullDistance;
+    float cullDistance : CULL_DISTANCE;
 };
 
 // Three components from -1 to 1 of 10, 11 and 11 bits, from the lowest.
@@ -54,7 +54,7 @@ BoundaryOutput HitLevelBoundary(DecalInput input)
 
     BoundaryOutput output = (BoundaryOutput)0;
     Place(output.vertex, PlaceWhileItLasts(input.position, input.life));
-    output.cullDistance = age < 0.0 ? -1.0 : 1.0;
+    output.cullDistance = age < 0.0 ? kCulled : 1.0;
     output.vertex.texcoord0 = float4(input.position, input.life.y);
     output.vertex.normal0.x = 8.0 * input.corner.z;
     output.vertex.normal0.y = age;

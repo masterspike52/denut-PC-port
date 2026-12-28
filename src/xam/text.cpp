@@ -98,17 +98,17 @@ std::u16string ToUtf16(std::string_view text)
     return out;
 }
 
-std::u16string FromWide(const wchar_t* text, size_t capacity)
+std::u16string FromWide(const char16_t* text, size_t capacity)
 {
-    std::u16string out;
-    for (size_t i = 0; i < capacity && text[i]; ++i)
-        out += static_cast<char16_t>(text[i]);
-    return out;
+    size_t length = 0;
+    while (length < capacity && text[length])
+        ++length;
+    return std::u16string(text, length);
 }
 
-void CopyWide(std::u16string_view text, wchar_t* out, size_t capacity)
+void CopyWide(std::u16string_view text, char16_t* out, size_t capacity)
 {
     for (size_t i = 0; i < capacity; ++i)
-        out[i] = i < text.size() && i + 1 < capacity ? static_cast<wchar_t>(text[i]) : L'\0';
+        out[i] = i < text.size() && i + 1 < capacity ? text[i] : u'\0';
 }
 } // namespace xam

@@ -1,4 +1,4 @@
-#include "pixel.hlsli"
+#include "point_place.hlsli"
 
 // Particles that need more than their texture and colour.
 
@@ -56,7 +56,7 @@ static float4 projection = c[1];         // what turns the depth buffer's values
 static float2 tileOffset = c[2].xy;      // from the tile's pixels to the viewport's
 static const float kPollenSoftness = 2.0; // 1 / the distance at which it's all there
 
-float4 PollenPoint(PixelInput input, float2 place : POINTCOORD) : SV_Target0
+float4 PollenPoint(PixelInput input) : SV_Target0
 {
     float2 size;
     sceneDepth.GetDimensions(size.x, size.y);
@@ -64,7 +64,7 @@ float4 PollenPoint(PixelInput input, float2 place : POINTCOORD) : SV_Target0
     const float fromFar = 1.0 - Arranged(sceneDepth.Sample(sceneDepthSampler_point, pixel), 1).x;
     const float behind = (fromFar * projection.w + projection.y) / (fromFar * projection.z + projection.x);
 
-    float4 colour = ImageAt(place);
+    float4 colour = ImageAt(PointPlace(input));
     colour.w *= input.texcoord0.w * saturate(abs(input.texcoord0.x - behind) * kPollenSoftness);
     return Tested(colour * pollenColour);
 }

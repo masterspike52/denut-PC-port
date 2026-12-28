@@ -11,6 +11,7 @@
 #include "render/copy_allowance.h"
 #include "render/draw_state.h"
 #include "render/flat_map.h"
+#include "render/shared_buffers.h"
 #include "render/sharing.h"
 
 // The GPU's copies of the game's vertex and index buffers, and the vertices and indices that take the place of what the
@@ -53,7 +54,7 @@ class GeometryCache
 {
 public:
     GeometryCache(Backend& backend, CopyAllowance& allowance, Sharing& sharing)
-        : m_backend(backend), m_allowance(allowance), m_sharing(sharing), m_buffers(sharing)
+        : m_backend(backend), m_allowance(allowance), m_sharing(sharing), m_shared(backend), m_buffers(sharing)
     {
     }
 
@@ -61,7 +62,7 @@ public:
 
     // At most size bytes from the offset on; None past the end. Buffers that can change go to the sink anew each time.
     BufferSlice Slice(DrawSink& sink, const Memory& memory, uint32_t offset, uint32_t size, UploadKind kind);
-    BufferId Keep(const Memory& memory); // the copy of one that can't change, which isn't written to again
+    BufferSlice Keep(const Memory& memory); // the copy of one that can't change, which isn't written to again
     bool IsOnGpu(const Memory& memory) const; // whatever part of it is asked for, it costs nothing
 
     // Indices of triangles in place of a fan, quads or a strip of quads, whose vertices are numbered from 0. 32-bit.
@@ -88,10 +89,11 @@ public:
 private:
     struct StaticBuffer
     {
-        BufferId buffer = BufferId::None;
+        BufferSlice slice{};
         uint64_t frame = 0;
         uint32_t address = 0; // of the game's
-        bool isFreed = false; // which goes at the next sweep
+        bool isOnlyCopy = false; // as the game's has given up its memory
+        bool isFreed = false;    // which goes at the next sweep
     };
 
     struct Read
@@ -123,7 +125,7 @@ private:
     };
 
     ExportBuffer* FindExport(uint32_t address);
-    BufferId StaticBufferOf(const Memory& memory);
+    BufferSlice StaticBufferOf(const Memory& memory);
     const Pattern* GrowPattern(uint32_t primitive, uint32_t triangles); // null when it can't
     void Synchronize(ExportBuffer& target, uint32_t offset, uint32_t size);
     void GiveChanges(ExportBuffer& target, uint32_t offset, uint32_t last);
@@ -135,6 +137,7 @@ private:
     Backend& m_backend;
     CopyAllowance& m_allowance;
     Sharing& m_sharing;
+    SharedBuffers m_shared;
     SharedMap<FlatMap<uint32_t, StaticBuffer>> m_buffers; // by revision
     std::multimap<uint32_t, uint32_t> m_places;           // the same ones' revisions, by address
     std::map<uint32_t, ExportBuffer> m_exports;           // by address

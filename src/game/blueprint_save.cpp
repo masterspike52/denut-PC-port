@@ -136,7 +136,7 @@ bool UsesStr_garage_loctext_callback_helper_825F94B8(const void* data, uint32_t 
     GameText_GetIngame("loadvehicledisplay_vehiclesavetag", text, 2048, 1);
     char16_t tag[128];
     WString_Printf(tag, 128, u"%s%s", text, name);
-    return Storage_SaveAssetSync(id, reinterpret_cast<const wchar_t*>(tag), reinterpret_cast<uintptr_t>(&source),
+    return Storage_SaveAssetSync(id, tag, reinterpret_cast<uintptr_t>(&source),
                                  UsesStr_garage_loctext_callback_callback, player);
 }
 
@@ -180,8 +180,8 @@ bool UsesStr_player_825F9330(VehicleBlueprint* blueprint, const AssetId* id, con
         }
     }
     if (!sync)
-        return Storage_SaveAssetAsync(id, reinterpret_cast<const wchar_t*>(tag), reinterpret_cast<uintptr_t>(blueprint),
-                                      UsesStr_player_callback, callback, userData, player, false);
+        return Storage_SaveAssetAsync(id, tag, reinterpret_cast<uintptr_t>(blueprint), UsesStr_player_callback,
+                                      callback, userData, player, false);
     if (!*id)
         return false;
     return Group8221A350(id, reinterpret_cast<uintptr_t>(blueprint), UsesStr_player_callback);
@@ -237,8 +237,8 @@ bool Vehicle_SaveToStorage(Entity* vehicle, const AssetId* id, const char16_t* n
     Player_NoteProgressTime(player);
     if (static_cast<uint32_t>(saves) >= kSaveAchievementCount)
         Player_AwardAchievement(player, kSaveAchievement);
-    return Storage_SaveAssetAsync(id, reinterpret_cast<const wchar_t*>(tag), reinterpret_cast<uintptr_t>(vehicle),
-                                  Group8221A350_825F8F80, callback, userData, player, false);
+    return Storage_SaveAssetAsync(id, tag, reinterpret_cast<uintptr_t>(vehicle), Group8221A350_825F8F80, callback,
+                                  userData, player, false);
 }
 
 namespace

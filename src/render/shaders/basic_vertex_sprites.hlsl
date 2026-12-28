@@ -10,9 +10,9 @@ struct SpriteInput
 {
     float2 corner : POSITION0;
     float2 coordinates : TEXCOORD0;
-    uint4 axisX : POSITION1; // the rows of the matrix that turns the sprite
-    uint4 axisY : POSITION2;
-    uint4 axisZ : POSITION3;
+    PackedDirection axisX : POSITION1; // the rows of the matrix that turns the sprite
+    PackedDirection axisY : POSITION2;
+    PackedDirection axisZ : POSITION3;
     float4 centre : POSITION4; // and in w 1 / the size of a texture that lies over the whole emitter
     float4 colour : COLOR0;
 };
@@ -76,13 +76,19 @@ static float4 whirl = c[5]; // the points' least size, how much more in the midd
 static float4 whirlColour = c[6];
 static float4 whirlMiddleColour = c[7]; // what the middle has more
 
+struct PointInput
+{
+    float4 position : POSITION0;
+    uint corner : SV_VertexID;
+};
+
 struct PointOutput
 {
     VertexOutput vertex;
     float pointSize : POINTSIZE;
 };
 
-PointOutput PollenPoint(PositionInput input)
+PointOutput PollenPoint(PointInput input)
 {
     const float3 inBox = frac(input.position.xyz - pollenMiddle.xyz);
     const float4 position = float4(inBox * pollenBox + pollenCorner, input.position.w);
@@ -92,10 +98,11 @@ PointOutput PollenPoint(PositionInput input)
     output.vertex = PlacedAt(ToScreen(position));
     output.vertex.texcoord0 = float4(depth.xxx, saturate(depth * pollenFade.x + pollenFade.y));
     output.pointSize = pollenMiddle.w / -depth;
+    PlaceCorner(input.corner, output.pointSize, output.vertex);
     return output;
 }
 
-PointOutput WhirlPoint(PositionInput input)
+PointOutput WhirlPoint(PointInput input)
 {
     const float depth = dot(viewDepthRow, input.position);
     const float nearMiddle = 1.0 - saturate(abs(input.position.y - whirl.z) * whirl.w);
@@ -104,5 +111,6 @@ PointOutput WhirlPoint(PositionInput input)
     output.vertex = PlacedAt(ToScreen(input.position));
     output.vertex.colour0 = nearMiddle * whirlMiddleColour + whirlColour;
     output.pointSize = (nearMiddle * whirl.y + whirl.x) / -depth;
+    PlaceCorner(input.corner, output.pointSize, output.vertex);
     return output;
 }
