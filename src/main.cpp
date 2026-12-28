@@ -1,4 +1,3 @@
-#include <cstdio>
 #include <cstdlib>
 #include <thread>
 
@@ -25,7 +24,7 @@ int Game()
     std::thread(render::Start).detach();
     if (!assets::Content_Open())
     {
-        std::fputs("The content folder next to denut is missing: run denut_install first.\n", stderr);
+        platform::ShowProblem("The content folder next to denut is missing: run denut_install first.");
         std::_Exit(kNotInstalled); // as the graphics may still be starting
     }
     IntroMovie_PrepareLogo();

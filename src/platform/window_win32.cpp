@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
+#include <cstdio>
 #include <cwchar>
 #include <mutex>
 #include <string>
@@ -411,6 +412,14 @@ bool HasArgument(const char* argument)
         found |= ::_wcsicmp(arguments[i], wanted.c_str()) == 0;
     ::LocalFree(arguments);
     return found;
+}
+
+void ShowProblem(const char* message)
+{
+    if (::GetFileType(::GetStdHandle(STD_ERROR_HANDLE)) != FILE_TYPE_UNKNOWN)
+        std::fprintf(stderr, "%s\n", message);
+    else
+        ::MessageBoxW(nullptr, Widen(message).c_str(), L"denut", MB_OK | MB_ICONERROR);
 }
 
 void FailWithMessage(const char* message)

@@ -428,6 +428,11 @@ bool HasArgument(const char* argument)
     return false;
 }
 
+void ShowProblem(const char* message)
+{
+    std::fprintf(stderr, "%s\n", message);
+}
+
 void FailWithMessage(const char* message)
 {
     std::fprintf(stderr, "%s\n", message);

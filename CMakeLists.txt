@@ -121,6 +121,8 @@ set_target_properties(denut PROPERTIES
 if(MSVC)
     # A smaller exe is read faster at a cold start. Folding would give functions the same address, and the game compares them.
     target_link_options(denut PRIVATE /INCREMENTAL:NO /OPT:REF /OPT:NOICF)
+    # Without a console window behind the game's, but still with a plain main.
+    target_link_options(denut PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
 elseif(APPLE)
     # A Mac otherwise keeps every program out of the memory below 4 GB, where the game's own is.
     target_link_options(denut PRIVATE -Wl,-pagezero_size,0x10000 -Wl,-image_base,0x100000000)

@@ -27,6 +27,7 @@ bool WaitForVerticalBlank();                                              // tha
 bool ShowsFrameRate();                                                    // F3 turns it on and off
 
 bool HasArgument(const char* argument); // on the command line
+void ShowProblem(const char* message);  // as text where something takes it, else in a box; for before there's a window
 [[noreturn]] void FailWithMessage(const char* message);
 void WaitUntilCounter(int64_t counter); // a QueryCounter value
 }
