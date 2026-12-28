@@ -26,9 +26,13 @@ foreach(name avformat avcodec avutil) # in the order they need each other
     list(APPEND FFMPEG_LIBRARIES ${FFMPEG_FOLDER}/lib/lib${name}.a)
 endforeach()
 set(FFMPEG_SYSTEM "")
-if(APPLE AND CMAKE_OSX_ARCHITECTURES)
-    set(FFMPEG_SYSTEM --enable-cross-compile --target-os=darwin --arch=${CMAKE_OSX_ARCHITECTURES}
-        "--extra-cflags=-arch ${CMAKE_OSX_ARCHITECTURES}" "--extra-ldflags=-arch ${CMAKE_OSX_ARCHITECTURES}")
+if(APPLE)
+    set(FFMPEG_SYSTEM --extra-cflags=-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}
+        --extra-ldflags=-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET})
+    if(CMAKE_OSX_ARCHITECTURES) # else it's for the Mac that builds it
+        list(APPEND FFMPEG_SYSTEM --enable-cross-compile --target-os=darwin --arch=${CMAKE_OSX_ARCHITECTURES}
+            "--extra-cflags=-arch ${CMAKE_OSX_ARCHITECTURES}" "--extra-ldflags=-arch ${CMAKE_OSX_ARCHITECTURES}")
+    endif()
 endif()
 find_program(MAKE_PROGRAM NAMES gmake make REQUIRED)
 ExternalProject_Add(ffmpeg_build

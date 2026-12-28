@@ -2904,12 +2904,15 @@ struct EnclosedArea
 // outputs are optional, though the Xbox writes some unchecked.
 using WorldGroupCallback = void (*)(void* unk, void* body, const Vec4* position,
                                     float* height, float* rate, Vec4* plane, Vec4* velocity);
+// Gives the air's density and its push at the position, as a probe's airCallback does (game/water_query.h).
+using WorldGroupAirCallback = void (*)(void* unk, void* body, const Vec4* position, float radius, float* density,
+                                       Vec4* push);
 
 // The group callbacks WorldHook1 adds for keys 0 to 2.
 void WorldHook1_callback(void* unk, void* body, const Vec4* position, float* height,
                          float* rate, Vec4* plane, Vec4* velocity); // 0x825110E8
-void WorldHook1_callback_82511238(void* unk, void* body, const Vec4* position,
-                                  float* height, float* rate, Vec4* plane, Vec4* velocity); // 0x82511238
+void WorldHook1_callback_82511238(void* unk, void* body, const Vec4* position, float radius, float* density,
+                                  Vec4* push); // 0x82511238
 void WorldHook1_callback_82511270(void* unk, void* body, const Vec4* position,
                                   float* height, float* rate, Vec4* plane, Vec4* velocity); // 0x82511270
 
@@ -2918,7 +2921,7 @@ struct EnclosedAreaSurface
 {
     uint32_t surfaceKind; // 0x00, a group's
     WorldGroupCallback waterCallback; // 0x04
-    WorldGroupCallback airCallback;   // 0x08
+    WorldGroupAirCallback airCallback; // 0x08
     int32_t hasWater;  // 0x0C, set when a vehicle's new rider goes into its vehicle's group
 };
 

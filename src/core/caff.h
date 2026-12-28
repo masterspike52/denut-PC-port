@@ -2,8 +2,10 @@
 
 #include <cstdint>
 
+#include "platform/low_address.h"
+
 // Caff is Rare's container: an info stream (sections, names, symbols), a fixup stream, then the sections.
-// The format's pointers are 32 bits wide, so the section allocators keep Caff memory below 4 GB.
+// The format's pointers are 32 bits wide, so the section allocators keep Caff memory in the low range.
 
 struct Caff;
 
@@ -12,12 +14,12 @@ using CaffCallback = void (*)(Caff* caff, void* context, uint32_t failed);
 // The 32-bit form the format stores pointers in.
 inline uint8_t* Caff_Pointer(uint32_t address)
 {
-    return reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(address));
+    return platform::LowPointer(address);
 }
 
 inline uint32_t Caff_Address(const void* pointer)
 {
-    return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pointer));
+    return platform::LowAddress(pointer);
 }
 
 // A pointer field of an asset's record, which is read as a plain T*.
@@ -25,7 +27,7 @@ template <typename T>
 struct CaffPtr
 {
     uint32_t address;
-    operator T*() const { return reinterpret_cast<T*>(static_cast<uintptr_t>(address)); }
+    operator T*() const { return reinterpret_cast<T*>(Caff_Pointer(address)); }
 };
 
 // Caff::flags bits.

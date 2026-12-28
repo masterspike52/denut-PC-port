@@ -13,7 +13,7 @@ namespace
 {
 constexpr uint32_t kPhysicalProtect = 0x404; // PAGE_READWRITE | PAGE_WRITECOMBINE
 
-// The Xbox keeps these in .bss; the port zeroes a low-heap block, as the exe image sits above 4 GB.
+// The Xbox keeps these in .bss; the port zeroes a low-heap block, as the exe image is outside the low range.
 uint8_t (*AllocHeaderBlocks())[8]
 {
     void* const blocks = platform::PhysicalAlloc(kThreadSlotCount * 8, 16, 0);

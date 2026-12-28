@@ -6,6 +6,7 @@
 
 #include "assets/d3d_texture.h"
 #include "libraries/d3d.h"
+#include "platform/low_address.h"
 #include "render/formats.h"
 
 namespace render
@@ -284,7 +285,8 @@ void XGOffsetResourceAddress(void* resource, void* baseAddress)
 // 0x821BF510
 void XGOffsetBaseTextureAddress(D3DTexture* texture, uint32_t baseAddress, uint32_t mipAddress)
 {
-    MoveTexture(texture, baseAddress, mipAddress);
+    MoveTexture(texture, reinterpret_cast<uintptr_t>(platform::LowPointer(baseAddress)),
+                reinterpret_cast<uintptr_t>(platform::LowPointer(mipAddress)));
 }
 
 // 0x827E3DB0. No caller asks for the regions.

@@ -6,7 +6,7 @@
 #include "assets/d3d_texture.h"
 
 // What the loaders put where the Xbox's records have a Direct3D resource header: the data in PC form, for the
-// renderer to make its own resource from. They stay in the asset's block, below 4 GB.
+// renderer to make its own resource from. They stay in the asset's block, in the low heap.
 
 // A shader asset, released right after D3DDevice_Create*Shader gets it, so that must copy what it keeps. In a model it's
 // in the shader object itself and the literals are elsewhere; assets/types/shader_record.h has what the offsets lead to.

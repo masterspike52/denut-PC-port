@@ -30,7 +30,7 @@ class ConstraintInstance;
 constexpr uint32_t kNoKey = 0xFFFFFFFFu;
 constexpr int32_t kChildBufferSize = 512; // what HavokShapeContainer_ChildShape's callers give
 
-// Memory from the game's Havok allocator, below 4 GB as asset data holds 32-bit addresses.
+// Memory from the game's Havok allocator, in the low heap as asset data holds 32-bit addresses.
 void* Allocate(std::size_t size);
 void Free(void* block);
 } // namespace physics

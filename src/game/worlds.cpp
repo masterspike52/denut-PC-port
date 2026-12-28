@@ -7035,13 +7035,13 @@ void WorldHook1_callback(void* unk, void* body, const Vec4* position, float* hei
 }
 
 // 0x82511238
-void WorldHook1_callback_82511238(void* unk, void* body, const Vec4* position,
-                                  float* height, float* rate, Vec4* plane, Vec4* velocity)
+void WorldHook1_callback_82511238(void* unk, void* body, const Vec4* position, float radius, float* density,
+                                  Vec4* push)
 {
-    if (rate)
-        *rate = 0.001f;
-    if (plane)
-        *plane = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
+    if (density)
+        *density = 0.001f;
+    if (push)
+        *push = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
 }
 
 // 0x82511270. Only answers when asked for the height.

@@ -166,7 +166,7 @@ bool AddTexture(const InstalledFile& file, std::string_view extension, D3DTextur
     const uint32_t mips = add(baseBytes, mipBytes);
     Store(blob, slots.header, texture);
     blob->revisions.push_back(slots.header + static_cast<uint32_t>(offsetof(D3DTexture, revision)));
-    // The low halves of its two addresses; the block is below 4 GB, so the high ones stay 0.
+    // The low halves of its two addresses; Settle sees to the high ones.
     StorePointer(blob, slots.header + static_cast<uint32_t>(offsetof(D3DTexture, data)), base);
     StorePointer(blob, slots.header + static_cast<uint32_t>(offsetof(D3DTexture, mips)), mips);
     StorePointer(blob, slots.base, base);

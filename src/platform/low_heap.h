@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-// One thread-safe arena reserved below 4 GB, so game memory fits the 32-bit pointers Caff data keeps.
+// One thread-safe arena in the low range (low_address.h), so game memory fits the 32-bit pointers Caff data keeps.
 namespace platform::low_heap
 {
 void* Alloc(size_t size, size_t alignment); // alignment is a power of two; blocks are at least 16-byte aligned

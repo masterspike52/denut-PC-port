@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "game/achievements.h"
+#include "platform/low_address.h"
 #include "platform/platform.h"
 #include "platform/system_ui.h"
 #include "xam/content.h"
@@ -26,13 +27,12 @@ constexpr uint32_t kFlagsOfAll = 0xE; // each achievement's flags in the game's 
 constexpr uint32_t kFlagAchieved = 0x20000;
 constexpr size_t kLabelLength = 33; // with the null
 constexpr size_t kTextLength = 101;
-constexpr uintptr_t kPointerLimit = uintptr_t{1} << 32;
 
 // XACHIEVEMENT_DETAILS as the Xbox lays it out; the texts follow the array in the caller's buffer.
 struct AchievementDetails
 {
     uint32_t id;
-    uint32_t label; // the addresses fit, as the game's heap lies below 4 GB
+    uint32_t label; // the addresses fit, as the game's heap lies in the low range
     uint32_t description;
     uint32_t unachieved;
     uint32_t imageId;
@@ -65,8 +65,7 @@ uint32_t PlaceText(std::u16string_view text, size_t capacity, char16_t** at)
     std::copy_n(text.data(), length, start);
     start[length] = 0;
     *at += length + 1;
-    const auto address = reinterpret_cast<uintptr_t>(start);
-    return address < kPointerLimit ? static_cast<uint32_t>(address) : 0;
+    return platform::IsLowPointer(start) ? platform::LowAddress(start) : 0;
 }
 
 class AchievementEnumerator : public xam::Enumerator

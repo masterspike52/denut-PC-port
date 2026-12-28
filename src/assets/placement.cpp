@@ -1,9 +1,12 @@
 #include "assets/placement.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 
+#include "assets/d3d_texture.h"
 #include "assets/revision.h"
+#include "platform/low_address.h"
 #include "platform/low_heap.h"
 #include "render/material.h"
 #include "render/renderer.h"
@@ -36,12 +39,24 @@ const render::Program* ProgramOf(const ShaderSlot& slot, const render::ShaderRef
     }
     return nullptr;
 }
+
+// A texture has whole pointers, of which the pointer slots are only the low halves. Only textures have revision slots.
+void WidenPointers(uint8_t* texture)
+{
+    for (const size_t at : {offsetof(D3DTexture, data), offsetof(D3DTexture, mips)})
+    {
+        uint32_t address;
+        std::memcpy(&address, texture + at, sizeof(address));
+        const uint8_t* const pointer = platform::LowPointer(address);
+        std::memcpy(texture + at, &pointer, sizeof(pointer));
+    }
+}
 } // namespace
 
 bool Settle(uint8_t* block, std::span<const uint32_t> pointers, std::span<const uint32_t> revisions,
             std::span<const ShaderSlot> shaders)
 {
-    const auto base = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(block));
+    const uint32_t base = platform::LowAddress(block);
     for (const uint32_t slot : pointers)
     {
         uint32_t value;
@@ -53,6 +68,8 @@ bool Settle(uint8_t* block, std::span<const uint32_t> pointers, std::span<const 
     {
         const uint32_t revision = NextRevision();
         std::memcpy(block + slot, &revision, sizeof(revision));
+        if constexpr (platform::kLowRangeStart != 0)
+            WidenPointers(block + slot - offsetof(D3DTexture, revision));
     }
     for (const ShaderSlot& slot : shaders)
     {

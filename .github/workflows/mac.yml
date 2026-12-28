@@ -1,4 +1,5 @@
-# Builds the game and its installer for Macs. The result is at the bottom of the run's page, as denut-mac.tar.gz.
+# Builds the game and its installer on a Mac with one of Apple's own processors, and for those. The result is at the
+# bottom of the run's page, as denut-mac.tar.gz.
 name: Mac
 
 on:
@@ -20,7 +21,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v7
@@ -51,9 +52,10 @@ jobs:
           cmake -S . -B out/mac -G Ninja -DCMAKE_BUILD_TYPE=Release -DDENUT_MATERIALS=none
           cmake --build out/mac --target denut_install denut -- -k 0
 
-      # Without the game's files it ends with 3, but only once it has got its memory below 4 GB.
+      # Without the game's files it ends with 3, but only once it has got its memory (src/platform/low_address.h).
       - name: Try both programs
         run: |
+          test "$(lipo -archs denut) $(lipo -archs out/mac/denut_install)" = "arm64 arm64"
           out/mac/denut_install --help
           code=0
           perl -e 'alarm 60; exec @ARGV' ./denut || code=$?

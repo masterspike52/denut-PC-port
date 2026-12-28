@@ -1,12 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 
-# For Macs only. Apple's own processors have no memory below 4 GB to give, where the game's is, so theirs run it as x64.
-set(CMAKE_OSX_ARCHITECTURES x86_64 CACHE STRING "")
-set(CMAKE_OSX_DEPLOYMENT_TARGET 13.3 CACHE STRING "")
+set(CMAKE_OSX_DEPLOYMENT_TARGET 13.3 CACHE STRING "") # for Macs only
 project(denut LANGUAGES C CXX)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "denut builds as x64 only.")
+    message(FATAL_ERROR "denut builds for 64-bit processors only.")
 endif()
 
 if(NOT MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang") # see Vec4 in src/core/math.h
@@ -48,6 +46,9 @@ if(NOT WIN32)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
     include(cmake/embed.cmake)
     include(cmake/libraries.cmake)
+endif()
+if(APPLE)
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include \"${CMAKE_SOURCE_DIR}/src/platform/thread_stack_mac.h\">")
 endif()
 
 # Jolt Physics; whoever includes its headers must build with the same JPH_ definitions, so they're public.
@@ -123,9 +124,6 @@ if(MSVC)
     target_link_options(denut PRIVATE /INCREMENTAL:NO /OPT:REF /OPT:NOICF)
     # Without a console window behind the game's, but still with a plain main.
     target_link_options(denut PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
-elseif(APPLE)
-    # A Mac otherwise keeps every program out of the memory below 4 GB, where the game's own is.
-    target_link_options(denut PRIVATE -Wl,-pagezero_size,0x10000 -Wl,-image_base,0x100000000)
 endif()
 
 # The installer: turns the game's own files into the content folder that denut loads.

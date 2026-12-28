@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "core/memory.h"
+#include "platform/low_address.h"
 #include "platform/low_heap.h"
 
 HavokBlockPool* g_havokBlockPool; // 0x82DF1D24
@@ -24,7 +25,7 @@ void PushBlock(HavokBlockPoolBin* bin, uint8_t* block)
 {
     std::lock_guard<std::mutex> lock(bin->listLock);
     std::memcpy(block, &bin->freeBlocks, sizeof(uint32_t));
-    bin->freeBlocks = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(block));
+    bin->freeBlocks = platform::LowAddress(block);
 }
 
 void* PopBlock(HavokBlockPoolBin* bin)
@@ -32,7 +33,7 @@ void* PopBlock(HavokBlockPoolBin* bin)
     std::lock_guard<std::mutex> lock(bin->listLock);
     if (!bin->freeBlocks)
         return nullptr;
-    auto* const block = reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(bin->freeBlocks));
+    uint8_t* const block = platform::LowPointer(bin->freeBlocks);
     std::memcpy(&bin->freeBlocks, block, sizeof(uint32_t));
     return block;
 }

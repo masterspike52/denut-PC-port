@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "assets/asset_data.h"
+#include "platform/low_address.h"
 #include "platform/low_heap.h"
 #include "platform/platform.h"
 #include "platform/window.h"
@@ -1326,7 +1327,7 @@ void Renderer::Forget()
         m_caches.textures.Forget(block.address, block.size);
         m_caches.geometry.Forget(block.address, block.size);
         if (block.isKept)
-            platform::low_heap::FreeKept(reinterpret_cast<void*>(uintptr_t{block.address}));
+            platform::low_heap::FreeKept(platform::LowPointer(block.address));
     }
     m_freed.clear();
 }

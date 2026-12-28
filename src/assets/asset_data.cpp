@@ -102,7 +102,12 @@ bool IsPadding(const uint8_t* from, const uint8_t* to)
 // Neighbours become one part, since small ones only have whole pages together.
 void GiveUp(uint8_t* start, std::map<size_t, size_t>& parts, size_t at, size_t size)
 {
-    constexpr size_t kReach = 4096; // that a page has of the neighbours at most
+#ifdef __APPLE__
+    constexpr size_t kPageBytes = 16384; // on Apple's own processors
+#else
+    constexpr size_t kPageBytes = 4096;
+#endif
+    constexpr size_t kReach = kPageBytes; // that a page has of the neighbours at most
     size_t from = at;
     size_t to = at + size;
     auto next = parts.upper_bound(from);

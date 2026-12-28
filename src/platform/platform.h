@@ -88,7 +88,7 @@ void DestroyWaitTimer(WaitTimer* timer);
 void WaitEventOrTimer(Event* event, WaitTimer* timer, int64_t time);
 
 // Growable heap; blocks are 16-byte aligned and HeapSize works on any heap's block.
-// Heap and physical blocks all lie below 4 GB, since Caff data stores pointers in 32 bits.
+// Heap and physical blocks all lie in the low range (low_address.h), since Caff data stores pointers in 32 bits.
 struct Heap;
 Heap* CreateHeap(size_t initialSize);
 void* HeapAlloc(Heap* heap, size_t size);

@@ -10,6 +10,7 @@
 
 #include "assets/gpu_data.h"
 #include "libraries/d3d.h"
+#include "platform/low_address.h"
 #include "platform/low_heap.h"
 #include "render/shader_library.h"
 
@@ -19,7 +20,7 @@ constexpr int32_t kOutOfMemory = static_cast<int32_t>(0x8007000E); // E_OUTOFMEM
 constexpr int32_t kInvalidCall = static_cast<int32_t>(0x8876086C); // D3DERR_INVALIDCALL
 constexpr int32_t kInvalidData = static_cast<int32_t>(0x88760B59); // D3DXERR_INVALIDDATA
 
-// vtable 0x82008224. Its memory is below 4 GB, for the 32-bit addresses in what the compiler returns.
+// vtable 0x82008224. Its memory is from the low heap, for the 32-bit addresses in what the compiler returns.
 class Buffer final : public D3DXBuffer
 {
 public:
@@ -106,7 +107,7 @@ int32_t MakeShader(std::string_view name, D3DXBuffer** out)
     auto* const shader = new ((*out)->GetBufferPointer()) NamedShader{};
     shader->code.flags = kFlags | (program->stage == render::Stage::Vertex ? 1u : 0u);
     shader->code.headerSize = sizeof(D3DShaderCode);
-    shader->code.shaderAddress = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&shader->reference));
+    shader->code.shaderAddress = platform::LowAddress(&shader->reference);
     shader->reference.program = program;
     return 0;
 }

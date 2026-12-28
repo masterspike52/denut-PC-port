@@ -3,7 +3,7 @@
 #include <cstdint>
 
 // The Xbox's D3DVertexBuffer and D3DIndexBuffer, 32 bytes each there and no more here: they're built in place, in
-// models and in the game's own objects. The data stays below 4 GB, where Caff_Address gives its address.
+// models and in the game's own objects. The data stays in the low heap, where Caff_Address gives its address.
 struct D3DVertexBuffer
 {
     uint32_t size; // in bytes

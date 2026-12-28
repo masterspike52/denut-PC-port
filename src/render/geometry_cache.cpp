@@ -8,6 +8,7 @@
 #include <iterator>
 
 #include "assets/asset_data.h"
+#include "platform/low_address.h"
 
 namespace render
 {
@@ -38,7 +39,7 @@ uint32_t AddressOf(const uint8_t* data)
 // Vertices that come with a draw are in an arena, which can be anywhere.
 bool IsInLowHeap(const uint8_t* data)
 {
-    return reinterpret_cast<uintptr_t>(data) <= UINT32_MAX;
+    return platform::IsLowPointer(data);
 }
 
 // Calls add with the three places in the draw of each triangle's vertices.

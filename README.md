@@ -13,7 +13,7 @@ How to get it without building
 github builds it for each change. on the repo's Actions page, pick Windows, Linux or Mac on the left, open the newest run with a green check mark and download the file from the bottom of its page (you have to be signed in to github):
 * **windows:** `denut-windows`. the symbols next to it are only for reading crash dumps
 * **linux:** `denut-x86_64.AppImage`, see "Linux" below for how to start it
-* **mac:** `denut-mac.tar.gz`
+* **mac:** `denut-mac.tar.gz`, for macs with apple's own processors
 
 the windows and mac ones have a `READ ME.txt` with the steps. you still need your own copy of the game: its disc image, title update 3 and the dlc if you have it.
 
@@ -129,7 +129,7 @@ as in step 3, install the game first, or the shaders for its models get built tw
 
 untested. there's a Metal backend for it, but nobody has built or run the game on a real mac yet, so expect problems and please report them.
 
-the game needs macOS 13.3 or newer. it's built for intel macs, and ones with apple's own processors (M1 and later) run it through Rosetta.
+the game needs macOS 13.3 or newer. the download is for macs with apple's own processors (M1 and later, or the MacBook Neo) and doesn't need Rosetta. a build of your own is for the kind of processor your mac has, so an intel mac has to build it itself.
 
 to build it yourself you need:
 * Xcode 16.3 or newer, the whole app and not only its command line tools. open it once so that it finishes installing
@@ -137,12 +137,11 @@ to build it yourself you need:
 * the <a href="https://vulkan.lunarg.com/sdk/home#mac">Vulkan SDK</a> for mac (the standard install is enough). the game doesn't use Vulkan there, but its shaders are translated with it
 * the game's own files, as in "What you need" at the top
 
-**1.** do these once, in the Terminal app. the first has macOS use the whole Xcode. the second is only for Xcode 26 and newer, where the Metal compiler is a separate download. the third is only for macs with apple's own processors, as the build already needs Rosetta.
+**1.** do these once, in the Terminal app. the first has macOS use the whole Xcode. the second is only for Xcode 26 and newer, where the Metal compiler is a separate download.
 
 ```
 sudo xcode-select -s /Applications/Xcode.app
 xcodebuild -downloadComponent MetalToolchain
-softwareupdate --install-rosetta
 ```
 
 **2.** get the code, and load the Vulkan SDK. put the version you installed in place of `<version>`, and load it again whenever you open a new terminal to build in.
@@ -174,7 +173,7 @@ if the build stops, send the first error it shows and what's around it. if the g
 * *"The content folder next to denut is missing"*: run the installer from step 2
 * *cmake can't find `DENUT_FXC`*: the Windows SDK is missing, or you're not in the "x64 Native Tools Command Prompt"
 * *"The Vulkan SDK is missing"*: install it, then open a new prompt so that it's found
-* *"denut builds as x64 only"*: you opened the x86 prompt, use the x64 one. delete `out\build` before trying again
+* *"denut builds for 64-bit processors only"*: you opened the x86 prompt, use the x64 one. delete `out\build` before trying again
 
 Why did you do this?
 -----------------------------------------

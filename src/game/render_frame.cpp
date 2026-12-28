@@ -42,6 +42,7 @@
 #include "libraries/d3d.h"
 #include "libraries/font_cache.h"
 #include "libraries/xui.h"
+#include "platform/low_address.h"
 #include "platform/platform.h"
 #include "render/renderer.h"
 
@@ -1081,8 +1082,8 @@ void Game_util_82267458(RendererTargets* targets, const uint8_t* started)
             targets->shadowSurfaces[viewport][i] = D3DDevice_CreateSurface(size, size, kShadowFormat, 0, &parameters);
             auto* texture = static_cast<D3DTexture*>(Mem_Alloc(sizeof(D3DTexture)));
             XGSetTextureHeaderEx(size, size, 1, 0, kShadowFormat, 0, 0, 0, 0, 0, texture, nullptr, nullptr);
-            const uintptr_t base = (g_shadowMapTextures[i]->baseAddressWord & 0xFFFFF000u) + stride * viewport;
-            XGOffsetResourceAddress(texture, reinterpret_cast<void*>(base));
+            const uint32_t base = (g_shadowMapTextures[i]->baseAddressWord & 0xFFFFF000u) + stride * viewport;
+            XGOffsetResourceAddress(texture, platform::LowPointer(base));
             targets->shadowTextures[viewport][i] = texture;
         }
     }
@@ -1200,8 +1201,8 @@ void CreateShadowTargets()
         g_shadowTileTexture = static_cast<D3DTexture*>(Mem_Alloc(sizeof(D3DTexture)));
         XGSetTextureHeaderEx(tileSize, tileSize, 1, 0x200, kTargetShadowFormat, 0, 0, 0, 0, 0, g_shadowTileTexture, nullptr,
                              nullptr);
-        XGOffsetResourceAddress(g_shadowTileTexture, reinterpret_cast<void*>(
-                                                    static_cast<uintptr_t>(g_shadowMapTextures[0]->baseAddressWord & 0xFFFFF000u)));
+        XGOffsetResourceAddress(g_shadowTileTexture,
+                                platform::LowPointer(g_shadowMapTextures[0]->baseAddressWord & 0xFFFFF000u));
     }
     if (!g_shadowTileCopyTarget)
         g_shadowTileCopyTarget = D3DDevice_CreateSurface(tileSize, tileSize, 0x2D22AB9F, 0, &parameters);
