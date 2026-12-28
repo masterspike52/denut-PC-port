@@ -330,7 +330,7 @@ bool MakeMaterials(const Bytes& file, const std::filesystem::path& path, const s
     const size_t start = sizeof(header) + table.size() * sizeof(table[0]);
     if (header.magic != render::kMaterialShadersMagic || file.size() < start)
         return Fail("no materials");
-    std::memcpy(table.data(), &file[sizeof(header)], start - sizeof(header));
+    std::copy(file.begin() + sizeof(header), file.begin() + start, reinterpret_cast<uint8_t*>(table.data()));
 
     struct Shader
     {

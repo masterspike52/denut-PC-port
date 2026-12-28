@@ -8,6 +8,15 @@ NOTICE
  
 * this is fully buildable on windows and playable. however it is not fully tested. linux builds too, but is less tested than windows. the mac version has never been run on a real mac
 
+How to get it without building
+-----------------------------------------
+github builds it for each change. on the repo's Actions page, pick Windows, Linux or Mac on the left, open the newest run with a green check mark and download the file from the bottom of its page (you have to be signed in to github):
+* **windows:** `denut-windows`. the symbols next to it are only for reading crash dumps
+* **linux:** `denut-x86_64.AppImage`, see "Linux" below for how to start it
+* **mac:** `denut-mac.tar.gz`
+
+the windows and mac ones have a `READ ME.txt` with the steps. you still need your own copy of the game: its disc image, title update 3 and the dlc if you have it.
+
 How to build
 -----------------------------------------
 the game's files are not in this repo, you need to bring them from your own copy of banjo-kazooie: nuts and bolts.
@@ -61,7 +70,7 @@ the installer can also do everything from the command prompt, without its window
 cmake --build out/build --target denut
 ```
 
-do this after step 2, not before. the build also compiles shaders for the models in `content`, and without them the game runs a lot slower. the first build takes a long time because of it (about 40 minutes on an i7-9700K), as they're compiled for both D3D12 and Vulkan. later builds only take that long again when the model shaders change.
+do this after step 2, not before. the build also compiles shaders for the game's models, and does it again once `content` is there. the first build takes a long time because of it (about 40 minutes on an i7-9700K), as they're compiled for both D3D12 and Vulkan. later builds only take that long again when the model shaders change.
 
 **4. Play**
 
@@ -114,7 +123,7 @@ out/linux/denut_install
 cmake --build out/linux --target denut_appimage
 ```
 
-as in step 3, install the game first so that the shaders for its models get built too.
+as in step 3, install the game first, or the shaders for its models get built twice.
 
 **Mac**
 
@@ -122,7 +131,7 @@ untested. there's a Metal backend for it, but nobody has built or run the game o
 
 the game needs macOS 13.3 or newer. it's built for intel macs, and ones with apple's own processors (M1 and later) run it through Rosetta.
 
-to build it you need:
+to build it yourself you need:
 * Xcode 16.3 or newer, the whole app and not only its command line tools. open it once so that it finishes installing
 * `cmake` and `ninja`, for example from <a href="https://brew.sh">Homebrew</a>: `brew install cmake ninja`
 * the <a href="https://vulkan.lunarg.com/sdk/home#mac">Vulkan SDK</a> for mac (the standard install is enough). the game doesn't use Vulkan there, but its shaders are translated with it
@@ -152,7 +161,7 @@ cmake --build out/mac --target denut_install
 out/mac/denut_install
 ```
 
-**4.** build the game and start it. do this after step 3, so that the shaders for its models get built too. they take a long time the first time.
+**4.** build the game and start it. do this after step 3, or the shaders for its models get built twice. they take a long time the first time.
 
 ```
 cmake --build out/mac --target denut

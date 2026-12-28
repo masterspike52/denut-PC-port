@@ -1,0 +1,93 @@
+# Builds the game and its installer for Linux. The result is at the bottom of the run's page, as denut-x86_64.AppImage.
+name: Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "packaging/mac/**", "packaging/windows/**", ".github/workflows/mac.yml", ".github/workflows/windows.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux
+
+env:
+  SDK_VERSION: 1.4.357.0
+  SDK_SHA256: 0f09bf6a0625e346bf004be70b92907e934a4c76606b323441b2baf3a5a0e66d
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04 # the AppImage needs a system as new as this one
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install what the build needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang cmake ninja-build make squashfs-tools libx11-dev libxext-dev \
+            libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libdecor-0-dev libegl-dev libgl-dev libdbus-1-dev libibus-1.0-dev libudev-dev libdrm-dev \
+            libgbm-dev
+
+      - name: Install the Vulkan SDK
+        run: |
+          cd "$RUNNER_TEMP"
+          name="vulkansdk-linux-x86_64-$SDK_VERSION.tar.xz"
+          curl -fsSL --retry 5 -o "$name" "https://sdk.lunarg.com/sdk/download/$SDK_VERSION/linux/$name"
+          echo "$SDK_SHA256  $name" | sha256sum -c
+          tar xf "$name"
+          rm "$name"
+          "$RUNNER_TEMP/$SDK_VERSION/x86_64/bin/dxc" --version
+          echo "VULKAN_SDK=$RUNNER_TEMP/$SDK_VERSION/x86_64" >> "$GITHUB_ENV"
+
+      # The models' shaders take the longest by far, so everything else is built and tried without them first.
+      - name: Build without the models' shaders
+        run: |
+          cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DDENUT_MATERIALS=none
+          cmake --build out/linux --target denut_appimage -- -k 0
+
+      # Without the game's files it ends with 3, but only once it has got its memory below 4 GB.
+      - name: Try both programs
+        run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 ./denut-x86_64.AppImage --install --help
+          code=0
+          timeout 60 ./denut || code=$?
+          echo "denut ended with $code"
+          test "$code" = 3
+
+      - name: Look for finished shaders
+        id: vulkan
+        uses: actions/cache/restore@v6
+        with:
+          path: out/materials/materials_vulkan.bin
+          key: vulkan-${{ env.SDK_VERSION }}-${{ hashFiles('data/materials.bin', 'src/render/shaders/model.hlsl', 'src/render/shaders/*.hlsli', 'src/render/material.*', 'tools/materials/**', 'out/linux/shaders/vulkan_pixel.txt') }}
+
+      - name: Take over what's finished
+        run: cmake -S . -B out/linux -DDENUT_MATERIALS="$PWD/out/materials"
+
+      - name: Compile the models' shaders
+        if: steps.vulkan.outputs.cache-hit != 'true'
+        run: |
+          cmake --build out/linux --target shaders/materials_vulkan.bin
+          mkdir -p out/materials
+          cp out/linux/shaders/materials_vulkan.bin out/materials/
+
+      - name: Keep them for the next time
+        if: steps.vulkan.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: out/materials/materials_vulkan.bin
+          key: ${{ steps.vulkan.outputs.cache-primary-key }}
+
+      - name: Build the game with them
+        run: cmake --build out/linux --target denut_appimage
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: denut-x86_64.AppImage
+          archive: false
+          if-no-files-found: error

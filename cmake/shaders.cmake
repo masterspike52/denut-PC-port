@@ -243,7 +243,8 @@ std::span<const SpecialModelShader> SpecialModelShaders()
 } // namespace install
 ]])
 
-# A version of model.hlsl for each material of the installed models, so building needs the content for the game to be fast.
+# A version of model.hlsl for each material of the installed models, or of the ones on a list where nothing is installed.
+set(DENUT_MATERIALS "" CACHE STRING "none leaves them out, and a folder has finished ones that are used as they are")
 file(GLOB MATERIALS_TOOL CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/materials/*.cpp)
 list(FILTER MATERIALS_TOOL EXCLUDE REGEX "${OTHERS_FILES}")
 add_executable(denut_materials ${MATERIALS_TOOL}
@@ -261,25 +262,45 @@ denut_set_options(denut_materials)
 file(GLOB CONTENT_INDEX CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/content/index.csv)
 set(MATERIAL_SOURCES model.hlsl material.hlsli model_lighting.hlsli model_constants.hlsli pixel.hlsli components.hlsli)
 list(TRANSFORM MATERIAL_SOURCES PREPEND ${SHADER_FOLDER}/)
+if(DENUT_MATERIALS STREQUAL "none")
+    set(MATERIAL_CONTENT none)
+elseif(CONTENT_INDEX)
+    set(MATERIAL_CONTENT ${CMAKE_SOURCE_DIR}/content)
+    list(APPEND MATERIAL_SOURCES ${CONTENT_INDEX})
+else()
+    set(MATERIAL_CONTENT ${CMAKE_SOURCE_DIR}/data/materials.bin)
+    list(APPEND MATERIAL_SOURCES ${MATERIAL_CONTENT})
+endif()
+
+# denut_make_materials(<file> <comment> <command> DEPENDS <files>), where a finished file saves the command.
+function(denut_make_materials file comment)
+    get_filename_component(name ${file} NAME)
+    if(DENUT_MATERIALS AND EXISTS ${DENUT_MATERIALS}/${name})
+        add_custom_command(OUTPUT ${file}
+            COMMAND ${CMAKE_COMMAND} -E copy ${DENUT_MATERIALS}/${name} ${file}
+            DEPENDS ${DENUT_MATERIALS}/${name}
+            COMMENT "Taking the finished ${name}")
+    else()
+        add_custom_command(OUTPUT ${file} COMMAND ${ARGN} COMMENT "${comment}, which takes some minutes")
+    endif()
+endfunction()
+
 if(WIN32)
     set(MATERIAL_SHADERS ${SHADER_OUTPUT}/materials.bin)
-    add_custom_command(OUTPUT ${MATERIAL_SHADERS}
-        COMMAND denut_materials ${SHADER_FOLDER}/model.hlsl ${CMAKE_SOURCE_DIR}/content ${MATERIAL_SHADERS}
-        DEPENDS denut_materials ${MATERIAL_SOURCES} ${CONTENT_INDEX}
-        COMMENT "Compiling the models' materials, which takes some minutes")
+    denut_make_materials(${MATERIAL_SHADERS} "Compiling the models' materials"
+        denut_materials ${SHADER_FOLDER}/model.hlsl ${MATERIAL_CONTENT} ${MATERIAL_SHADERS}
+        DEPENDS denut_materials ${MATERIAL_SOURCES})
 endif()
 set(MATERIAL_VULKAN_SHADERS ${SHADER_OUTPUT}/materials_vulkan.bin)
-add_custom_command(OUTPUT ${MATERIAL_VULKAN_SHADERS}
-    COMMAND denut_materials ${SHADER_FOLDER}/model.hlsl ${CMAKE_SOURCE_DIR}/content ${MATERIAL_VULKAN_SHADERS}
+denut_make_materials(${MATERIAL_VULKAN_SHADERS} "Compiling the models' materials for Vulkan"
+    denut_materials ${SHADER_FOLDER}/model.hlsl ${MATERIAL_CONTENT} ${MATERIAL_VULKAN_SHADERS}
         ${DXC_LIBRARY} ${SHADER_OUTPUT}/vulkan_pixel.txt
-    DEPENDS denut_materials ${MATERIAL_SOURCES} ${CONTENT_INDEX} ${SHADER_OUTPUT}/vulkan_pixel.txt
-    COMMENT "Compiling the models' materials for Vulkan, which takes some minutes")
+    DEPENDS denut_materials ${MATERIAL_SOURCES} ${SHADER_OUTPUT}/vulkan_pixel.txt)
 if(DENUT_METAL)
     set(MATERIAL_METAL_SHADERS ${SHADER_OUTPUT}/materials_metal.bin)
-    add_custom_command(OUTPUT ${MATERIAL_METAL_SHADERS}
-        COMMAND denut_metal materials ${MATERIAL_VULKAN_SHADERS} ${MATERIAL_METAL_SHADERS} ${metal_compiler}
-        DEPENDS denut_metal ${MATERIAL_VULKAN_SHADERS}
-        COMMENT "Compiling the models' materials for Metal, which takes some minutes")
+    denut_make_materials(${MATERIAL_METAL_SHADERS} "Compiling the models' materials for Metal"
+        denut_metal materials ${MATERIAL_VULKAN_SHADERS} ${MATERIAL_METAL_SHADERS} ${metal_compiler}
+        DEPENDS denut_metal ${MATERIAL_VULKAN_SHADERS})
 endif()
 
 # They're packed as the exe would otherwise be six times as large, all of which a cold start would wait for.

@@ -1,0 +1,30 @@
+denut for Windows
+=================
+
+You need:
+- 64-bit Windows 10 or 11
+- a graphics card that supports D3D12 or Vulkan 1.4, with a recent driver
+- a disc image (.iso) of your copy of Banjo-Kazooie: Nuts & Bolts
+- the game's title update 3, a file whose name starts with TU_
+- the game's DLC package, if you have it
+- about 12 GB of free space
+
+
+Setting it up
+-------------
+
+1. Unpack everything into a folder of its own that can stay. The game's files and your saves end up in it.
+
+2. Start denut_install.exe. This isn't signed, so Windows may warn you. "More info" and then "Run anyway" starts it.
+
+3. Choose the disc image, the title update and the DLC, then INSTALL.
+
+4. Start denut.exe.
+
+
+If something goes wrong
+-----------------------
+
+- "The content folder next to denut is missing" means that the installer hasn't finished, or is in another folder.
+- If the game doesn't start or crashes, update your graphics driver first.
+- When you report a problem, say which graphics card and Windows version you have, and what you did just before it.

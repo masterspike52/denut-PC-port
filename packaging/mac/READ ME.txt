@@ -1,0 +1,45 @@
+denut for Mac, a test version
+=============================
+
+Nobody has run this on a real Mac yet, so it may well crash. That's what the test is for.
+
+You need:
+- macOS 13.3 or newer
+- a disc image (.iso) of your copy of Banjo-Kazooie: Nuts & Bolts
+- the game's title update 3, a file whose name starts with TU_
+- the game's DLC package, if you have it
+- about 12 GB of free space
+
+
+Setting it up
+-------------
+
+1. Put this folder where it can stay. The game's files and your saves end up in it.
+
+2. Open the Terminal app. Type cd and a space, drag this folder onto the Terminal window, and press return.
+
+3. Only on a Mac with an Apple processor (M1 or later): paste this and press return.
+
+       softwareupdate --install-rosetta
+
+4. This isn't signed by Apple, so macOS blocks it until you allow it. Paste this and press return.
+
+       xattr -dr com.apple.quarantine .
+
+5. Start the installer. Choose the disc image, the title update and the DLC, then INSTALL.
+
+       ./denut_install
+
+6. Start the game.
+
+       ./denut
+
+
+If something goes wrong
+-----------------------
+
+Please send:
+- what the Terminal window says
+- the crash report, if macOS shows one. It's also in the Console app, under Crash Reports
+- which Mac and which macOS version you have
+- how far the game got, and a screenshot if it looks wrong

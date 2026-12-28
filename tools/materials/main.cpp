@@ -11,6 +11,7 @@
 #include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <type_traits>
 #include <vector>
@@ -47,6 +48,23 @@ struct Version
     MaterialStructure structure;
     uint32_t bundle; // the first in kBundles that has it, or how many those are
     Bytes code[std::size(kVariants)];
+};
+
+// data/materials.bin, which takes the content folder's place where there is none. It has to be written again whenever
+// render::StructureOf changes: denut_materials --list <the content folder> <what to write>
+constexpr uint32_t kListMagic = 0x314C544D; // "MTL1"
+
+struct ListHeader
+{
+    uint32_t magic;
+    uint32_t entryBytes;
+    uint32_t count;
+};
+
+struct ListEntry
+{
+    MaterialStructure structure;
+    uint32_t bundle;
 };
 
 struct ModelMaterials
@@ -208,10 +226,44 @@ bool Fail(const std::string& why)
     return false;
 }
 
+bool ReadList(const std::filesystem::path& path, std::vector<Version>* out)
+{
+    Bytes file;
+    ListHeader header{};
+    if (ReadFile(path, &file) && file.size() >= sizeof(header))
+        std::memcpy(&header, file.data(), sizeof(header));
+    if (header.magic != kListMagic || header.entryBytes != sizeof(ListEntry) ||
+        file.size() != sizeof(header) + size_t{header.count} * sizeof(ListEntry))
+        return Fail(path.string() + " isn't a list of materials");
+    for (size_t i = 0; i < header.count; ++i)
+    {
+        ListEntry entry;
+        std::memcpy(&entry, file.data() + sizeof(header) + i * sizeof(entry), sizeof(entry));
+        out->push_back({entry.structure, entry.bundle, {}});
+    }
+    return true;
+}
+
+bool WriteList(const std::filesystem::path& path, const std::vector<Version>& versions)
+{
+    const ListHeader header{kListMagic, sizeof(ListEntry), static_cast<uint32_t>(versions.size())};
+    std::ofstream file(path, std::ios::binary);
+    file.write(reinterpret_cast<const char*>(&header), sizeof(header));
+    for (const Version& version : versions)
+    {
+        const ListEntry entry{version.structure, version.bundle};
+        file.write(reinterpret_cast<const char*>(&entry), sizeof(entry));
+    }
+    file.close();
+    return file || Fail("can't write " + path.string());
+}
+
 bool FindVersions(const std::filesystem::path& content, std::vector<Version>* out)
 {
     std::vector<std::filesystem::path> models;
     std::error_code none; // without the content there are no versions, and the game draws everything the slow way
+    if (std::filesystem::is_regular_file(content, none))
+        return ReadList(content, out);
     for (const auto& entry : std::filesystem::directory_iterator(content / "model", none))
     {
         if (entry.path().extension() == ".json")
@@ -314,6 +366,9 @@ int main(int count, char** arguments)
         Fail("needs the shader, the content folder and the file to write, and for Vulkan the compiler and its flags");
         return 1;
     }
+    std::vector<Version> versions;
+    if (std::string_view(arguments[1]) == "--list")
+        return FindVersions(arguments[2], &versions) && WriteList(arguments[3], versions) ? 0 : 1;
     const std::unique_ptr<Compiler> compiler = count == 6
                                                    ? materials::MakeVulkanCompiler(arguments[4], arguments[5])
                                                    : materials::MakeDirect3DCompiler();
@@ -323,7 +378,6 @@ int main(int count, char** arguments)
         return 1;
     }
     materials::RunInBackground();
-    std::vector<Version> versions;
     const bool done = FindVersions(arguments[2], &versions) && CompileVersions(*compiler, arguments[1], &versions) &&
                       Write(arguments[3], versions);
     return done ? 0 : 1;

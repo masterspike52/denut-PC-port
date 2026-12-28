@@ -1,0 +1,136 @@
+# Builds the game and its installer for Macs. The result is at the bottom of the run's page, as denut-mac.tar.gz.
+name: Mac
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "packaging/linux/**", "packaging/windows/**", ".github/workflows/linux.yml", ".github/workflows/windows.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac
+
+env:
+  SDK_VERSION: 1.4.357.0
+  SDK_SHA256: 539433589c83522e6f31b1c7b418a4167e21597a4a361ab119e1dc0760cf3865
+  XCODE: "16.4"
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Choose Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+          xcodebuild -version
+          xcrun -sdk macosx metal --version
+
+      - name: Install the Vulkan SDK
+        run: |
+          cd "$RUNNER_TEMP"
+          name="vulkansdk-macos-$SDK_VERSION.zip"
+          curl -fsSL --retry 5 -o "$name" "https://sdk.lunarg.com/sdk/download/$SDK_VERSION/mac/$name"
+          echo "$SDK_SHA256  $name" | shasum -a 256 -c
+          unzip -q "$name"
+          folder="$HOME/VulkanSDK/$SDK_VERSION"
+          sudo "vulkansdk-macOS-$SDK_VERSION.app/Contents/MacOS/vulkansdk-macOS-$SDK_VERSION" --root "$folder" \
+            --accept-licenses --default-answer --confirm-command install
+          rm "$name"
+          "$folder/macOS/bin/dxc" --version
+          echo "VULKAN_SDK=$folder/macOS" >> "$GITHUB_ENV"
+
+      # The models' shaders take the longest by far, so everything else is built and tried without them first.
+      - name: Build without the models' shaders
+        run: |
+          cmake -S . -B out/mac -G Ninja -DCMAKE_BUILD_TYPE=Release -DDENUT_MATERIALS=none
+          cmake --build out/mac --target denut_install denut -- -k 0
+
+      # Without the game's files it ends with 3, but only once it has got its memory below 4 GB.
+      - name: Try both programs
+        run: |
+          out/mac/denut_install --help
+          code=0
+          perl -e 'alarm 60; exec @ARGV' ./denut || code=$?
+          echo "denut ended with $code"
+          test "$code" = 3
+
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          sleep 10
+          tail -n 60 out/mac/ffmpeg_build/src/ffmpeg_build-stamp/*.log 2>/dev/null || true
+          head -c 20000 "$HOME"/Library/Logs/DiagnosticReports/denut* 2>/dev/null || true
+
+      - name: Look for finished Metal shaders
+        id: metal
+        uses: actions/cache/restore@v6
+        with:
+          path: out/materials/materials_metal.bin
+          key: metal-${{ env.XCODE }}-${{ env.SDK_VERSION }}-${{ hashFiles('data/materials.bin', 'src/render/shaders/model.hlsl', 'src/render/shaders/*.hlsli', 'src/render/material.*', 'tools/materials/**', 'out/mac/shaders/vulkan_pixel.txt', 'tools/metal/**', 'src/render/metal_shader.h', 'src/render/vulkan_shader.*', 'src/render/vulkan_bindings.h', 'cmake/shaders.cmake') }}
+
+      - name: Look for finished Vulkan shaders
+        id: vulkan
+        if: steps.metal.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: out/materials/materials_vulkan.bin
+          key: vulkan-${{ env.SDK_VERSION }}-${{ hashFiles('data/materials.bin', 'src/render/shaders/model.hlsl', 'src/render/shaders/*.hlsli', 'src/render/material.*', 'tools/materials/**', 'out/mac/shaders/vulkan_pixel.txt') }}
+
+      - name: Take over what's finished
+        run: cmake -S . -B out/mac -DDENUT_MATERIALS="$PWD/out/materials"
+
+      - name: Compile the models' shaders for Vulkan
+        if: steps.metal.outputs.cache-hit != 'true' && steps.vulkan.outputs.cache-hit != 'true'
+        run: |
+          cmake --build out/mac --target shaders/materials_vulkan.bin
+          mkdir -p out/materials
+          cp out/mac/shaders/materials_vulkan.bin out/materials/
+
+      - name: Keep them for the next time
+        if: steps.metal.outputs.cache-hit != 'true' && steps.vulkan.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: out/materials/materials_vulkan.bin
+          key: ${{ steps.vulkan.outputs.cache-primary-key }}
+
+      - name: Compile the models' shaders for Metal
+        if: steps.metal.outputs.cache-hit != 'true'
+        run: |
+          cmake --build out/mac --target shaders/materials_metal.bin
+          mkdir -p out/materials
+          cp out/mac/shaders/materials_metal.bin out/materials/
+
+      - name: Keep those too
+        if: steps.metal.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: out/materials/materials_metal.bin
+          key: ${{ steps.metal.outputs.cache-primary-key }}
+
+      - name: Build the game with them
+        run: cmake --build out/mac --target denut
+
+      # In a tar, as the zip that GitHub would make forgets that the programs can be started.
+      - name: Pack
+        run: |
+          mkdir -p denut-mac/licenses
+          cp denut out/mac/denut_install "packaging/mac/READ ME.txt" denut-mac/
+          for library in jolt/LICENSE miniaudio/LICENSE smaa/LICENSE.txt wmapro/LICENSE.txt metal-cpp/LICENSE.txt comic_neue/OFL.txt; do
+            cp "thirdparty/$library" "denut-mac/licenses/$(dirname "$library").txt"
+          done
+          cp out/mac/_deps/sdl3-src/LICENSE.txt denut-mac/licenses/SDL3.txt
+          cp out/mac/ffmpeg_build/src/ffmpeg_build/COPYING.LGPLv2.1 denut-mac/licenses/FFmpeg.txt
+          codesign --force --sign - denut-mac/denut denut-mac/denut_install
+          tar -czf denut-mac.tar.gz denut-mac
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: denut-mac.tar.gz
+          archive: false
+          if-no-files-found: error

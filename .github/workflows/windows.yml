@@ -1,0 +1,137 @@
+# Builds the game and its installer for Windows. The result is at the bottom of the run's page, as denut-windows. The
+# symbols next to it aren't needed to play, only to read the crash dumps of that same build.
+name: Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "packaging/linux/**", "packaging/mac/**", ".github/workflows/linux.yml", ".github/workflows/mac.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows
+
+env:
+  SDK_VERSION: 1.4.357.0
+  SDK_SHA256: 81f474711e9042f4cd22b31b2f7a8870db2e428b21586fb43dd80150be97310d
+  VCVARS: C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the Vulkan SDK
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP\vulkansdk.exe"
+          curl.exe -fsSL --retry 5 -o $installer "https://sdk.lunarg.com/sdk/download/$env:SDK_VERSION/windows/vulkansdk-windows-X64-$env:SDK_VERSION.exe"
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $env:SDK_SHA256) { throw "The Vulkan SDK isn't the expected file." }
+          $folder = "C:\VulkanSDK\$env:SDK_VERSION"
+          $run = Start-Process $installer -Wait -PassThru -ArgumentList "--root", $folder, "--accept-licenses", "--default-answer", "--confirm-command", "install"
+          if ($run.ExitCode -ne 0) { throw "The Vulkan SDK's installer ended with $($run.ExitCode)." }
+          & "$folder\Bin\dxc.exe" --version
+          "VULKAN_SDK=$folder" >> $env:GITHUB_ENV
+
+      # The models' shaders take the longest by far, so everything else is built and tried without them first. The C++
+      # runtime becomes a part of the programs, so that nobody has to install it.
+      - name: Build without the models' shaders
+        shell: cmd
+        run: |
+          call "%VCVARS%" || exit /b 1
+          cmake -S . -B out/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DDENUT_MATERIALS=none || exit /b 1
+          cmake --build out/build --target denut_install denut -- -k 0 || exit /b 1
+
+      # Without the game's files it ends with 3, but only once it has got its memory below 4 GB.
+      - name: Try both programs
+        shell: bash
+        run: |
+          out/build/denut_install.exe --help
+          code=0
+          timeout 60 ./denut.exe || code=$?
+          echo "denut ended with $code"
+          test "$code" = 3
+
+      - name: Look for finished Direct3D shaders
+        id: direct3d
+        uses: actions/cache/restore@v6
+        with:
+          path: out/materials/materials.bin
+          key: direct3d-${{ hashFiles('data/materials.bin', 'src/render/shaders/model.hlsl', 'src/render/shaders/*.hlsli', 'src/render/material.*', 'tools/materials/**') }}
+
+      - name: Look for finished Vulkan shaders
+        id: vulkan
+        uses: actions/cache/restore@v6
+        with:
+          path: out/materials/materials_vulkan.bin
+          key: vulkan-${{ env.SDK_VERSION }}-${{ hashFiles('data/materials.bin', 'src/render/shaders/model.hlsl', 'src/render/shaders/*.hlsli', 'src/render/material.*', 'tools/materials/**', 'out/build/shaders/vulkan_pixel.txt') }}
+
+      - name: Take over what's finished
+        shell: cmd
+        run: |
+          call "%VCVARS%" || exit /b 1
+          cmake -S . -B out/build "-DDENUT_MATERIALS=%GITHUB_WORKSPACE:\=/%/out/materials"
+
+      - name: Compile the models' shaders for Direct3D
+        if: steps.direct3d.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          call "%VCVARS%" || exit /b 1
+          cmake --build out/build --target shaders/materials.bin || exit /b 1
+          if not exist out\materials mkdir out\materials
+          copy out\build\shaders\materials.bin out\materials\
+
+      - name: Keep them for the next time
+        if: steps.direct3d.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: out/materials/materials.bin
+          key: ${{ steps.direct3d.outputs.cache-primary-key }}
+
+      - name: Compile the models' shaders for Vulkan
+        if: steps.vulkan.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          call "%VCVARS%" || exit /b 1
+          cmake --build out/build --target shaders/materials_vulkan.bin || exit /b 1
+          if not exist out\materials mkdir out\materials
+          copy out\build\shaders\materials_vulkan.bin out\materials\
+
+      - name: Keep those too
+        if: steps.vulkan.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: out/materials/materials_vulkan.bin
+          key: ${{ steps.vulkan.outputs.cache-primary-key }}
+
+      - name: Build the game with them
+        shell: cmd
+        run: |
+          call "%VCVARS%" || exit /b 1
+          cmake --build out/build --target denut
+
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p denut-windows/licenses
+          cp denut.exe out/build/denut_install.exe "packaging/windows/READ ME.txt" denut-windows/
+          for library in jolt/LICENSE miniaudio/LICENSE smaa/LICENSE.txt wmapro/LICENSE.txt; do
+            cp "thirdparty/$library" "denut-windows/licenses/$(dirname "$library").txt"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: denut-windows
+          path: denut-windows
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: denut-windows-symbols
+          path: out/build/denut.pdb
+          if-no-files-found: error

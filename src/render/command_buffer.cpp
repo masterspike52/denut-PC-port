@@ -180,9 +180,10 @@ private:
     static void Prefetch(const CommandList::Command& command)
     {
         constexpr size_t kBytes = 1536;
+        constexpr size_t kLine = 64; // not every standard library has a name for it
         const auto* const draw = std::get_if<const DrawCommand*>(&command);
         const auto* const from = draw ? reinterpret_cast<const char*>(*draw) : nullptr;
-        for (size_t at = 0; from && at < kBytes; at += std::hardware_destructive_interference_size)
+        for (size_t at = 0; from && at < kBytes; at += kLine)
             PrefetchLine(from + at);
     }
 
