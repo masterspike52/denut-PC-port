@@ -1,7 +1,6 @@
 #include "game/load_vehicle_display.h"
 
 #include <atomic>
-#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <string>
@@ -320,9 +319,7 @@ void FreeCategory(LoadVehicleCategory* category)
 
 void SortDescending(AssetIdList* ids)
 {
-    Array* const array = ids->array;
-    if (array->end > array->begin)
-        std::qsort(array->begin, Array_Count(array), array->elementSize, Compare_S32Descending);
+    Array_Sort(ids->array, Compare_S32Descending);
 }
 
 // Adds the table's vehicles the player has, those with an id unless anyId.
@@ -786,8 +783,7 @@ uint32_t SharedVf13_util(Profile* player)
     AssetIdList* const saved = AssetIdList_Create(32);
     SharedVf6_util_8228B2E0(saved, 0, player);
     Array* const array = saved->array;
-    if (array->end > array->begin)
-        std::qsort(array->begin, Array_Count(array), array->elementSize, Compare_S32Ascending);
+    Array_Sort(array, Compare_S32Ascending);
     const uint32_t count = Array_Count(array);
     const auto* const slots = reinterpret_cast<const uint32_t*>(array->begin);
     uint32_t slot = count ? slots[count - 1] + 1 : 1;
@@ -1565,8 +1561,7 @@ void LoadVehicleDisplay_ListComponents_c_BuildFromVehicle(LoadVehicleDisplay_Lis
     }
     if (order)
         Asset_Release(order);
-    if (list->components.end > list->components.data)
-        std::qsort(list->components.data, list->components.count, list->components.elementSize, UsesStr_vehicleBlockOrder_callback);
+    InlineArray_Sort(&list->components, UsesStr_vehicleBlockOrder_callback);
     list->itemCount = list->components.count;
     if (list->itemCount)
         Common_util_823B2130(list, list->itemCount);

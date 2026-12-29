@@ -3,12 +3,18 @@
 #include <cstring>
 
 #include "core/memory.h"
+#include "core/sort.h"
 
 namespace
 {
 constexpr uint32_t kMaxCapacity = 0x10000;
 constexpr uint16_t kNoStorageCapacity = 16;
 } // namespace
+
+void InlineArray_Sort(const InlineArray* array, int (*compare)(const void* a, const void* b))
+{
+    Sort_Elements(array->data, array->count, array->elementSize, compare);
+}
 
 // 0x821E2F48. A filled array starts with every element present and zeroed; otherwise it starts empty.
 void InlineArray_Init(InlineArray* array, uint16_t elementSize, uint32_t capacity, uint32_t filled)

@@ -294,8 +294,7 @@ PathEngineShape* avatar_util_82202930(const Vec4* corners, int32_t* centreZ, int
 int32_t avatar_util_helper_8236F068(InlineArray* points, InlineArray* hull)
 {
     constexpr float kSame = 2.0f;
-    if (points->end > points->data)
-        std::qsort(points->data, points->count, points->elementSize, Compare_Vec2XY);
+    InlineArray_Sort(points, Compare_Vec2XY);
     Vec4* const first = InlineArray_Begin<Vec4>(*points);
     for (Vec4* it = InlineArray_End<Vec4>(*points) - 1; it - 1 >= first; --it)
     {

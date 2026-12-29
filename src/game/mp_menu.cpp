@@ -474,7 +474,7 @@ void Class82152BF0_util_8257B578(const UIManager_B4_318* menu, int32_t category,
     for (size_t i = 1; i < ids->size(); ++i)
     {
         const auto count = static_cast<int32_t>(i + 1);
-        const int32_t pick = static_cast<int32_t>(std::rand() * kRandScale * count) % count;
+        const int32_t pick = static_cast<int32_t>((std::rand() & 0x7FFF) * kRandScale * count) % count;
         if (static_cast<size_t>(pick) != i)
             std::swap((*ids)[i], (*ids)[pick]);
     }

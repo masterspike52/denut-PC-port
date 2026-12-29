@@ -30,6 +30,9 @@
 #include "render/model_vertex.h"
 #include "render/picture_rate.h"
 #include "render/quality.h"
+#include "render/ray_passes.h"
+#include "render/ray_scene.h"
+#include "render/ray_surface.h"
 #include "render/render_states.h"
 #include "render/scene_effects.h"
 #include "render/shader_code.h"
@@ -78,11 +81,13 @@ constexpr uint32_t kThreeFloats = 6;  // DXGI_FORMAT_R32G32B32_FLOAT
 constexpr uint32_t kWholeSize = UINT32_MAX;
 constexpr uint32_t kBoneStream = 10; // of the models' vertex shaders, after the vertices and the shapes
 constexpr uint32_t kNearShadows = 13; // the slot of the first shadow map in the models' pixel shaders
+constexpr uint8_t kRayPictureSlot = 12;
 constexpr uint32_t kModelRegisters = 123; // the models' vertex shaders read some up to the world matrix's last row
 // By D3DPRIMITIVETYPE. A rectangle is a strip, as D3DDevice_DrawVerticesUP adds its fourth corner.
 constexpr uint32_t kTopologies[] = {0, 1, 2, 3, 4, 4, 5, 0, 5, 0, 0, 0, 0, 4, 4, 0, 0, 4, 4};
 
 std::atomic<bool> g_showsPicturesBetween{false};
+std::atomic<bool> g_tracesRays{false};
 std::atomic<uint32_t> g_picturesAhead{0};
 
 struct FreedBlock
@@ -252,7 +257,8 @@ struct Caches
     explicit Caches(Backend& backend)
         : shaders(backend, sharing), textures(backend, allowance, sharing), geometry(backend, allowance, sharing),
           surfaces(backend, allowance, shaders, textures), effects(backend, shaders, surfaces),
-          models(backend, sharing, allowance, shaders, textures, geometry)
+          models(backend, sharing, allowance, shaders, textures, geometry), rayScene(backend, models, geometry),
+          rays(backend, shaders, surfaces)
     {
     }
 
@@ -272,6 +278,8 @@ struct Caches
     Surfaces surfaces;
     SceneEffects effects;
     ModelObjects models;
+    RayScene rayScene;
+    RayPasses rays;
     std::vector<D3DRect> tiles;
     ShineNotes shine;
 };
@@ -284,7 +292,7 @@ public:
     DrawMaker(Caches& caches, DrawSink& sink, std::unique_ptr<DrawList> shineList)
         : m_sink(sink), m_sharing(caches.sharing), m_allowance(caches.allowance), m_shaders(caches.shaders),
           m_textures(caches.textures), m_geometry(caches.geometry), m_surfaces(caches.surfaces), m_kept(caches.models),
-          m_tiles(caches.tiles), m_shine(caches.shine), m_shineList(std::move(shineList))
+          m_tiles(caches.tiles), m_rays(caches.rays), m_shine(caches.shine), m_shineList(std::move(shineList))
     {
     }
 
@@ -300,6 +308,7 @@ public:
     {
         return std::exchange(m_hasShine, false) ? m_shineList->Take() : nullptr;
     }
+    RayLights& Lights() { return m_lights; } // of the draws for the rays' depths, until they're cleared
 
 private:
     // Which vertices a draw reads: count of them from first on, or all there are when count is kWholeSize.
@@ -343,8 +352,13 @@ private:
                      DrawCall* draw);
     void AddTextures(const ShaderState& state, Stage stage, uint32_t (&stacks)[kShaderTextures]);
     bool AddSampledTextures(const ShaderState& state, const Program& ofSamples); // for Program::ofSamples
-    void AddModels(const DrawCommand& command, PixelDrawConstants* pixelConstants);
+    void AddModels(const DrawCommand& command, bool isBare, PixelDrawConstants* pixelConstants);
+    bool AddCut(const KeptDraw& kept, PixelDrawConstants* pixelConstants, ModelDraw* draw);
+    void DrawInDepths(DrawCall* draw) const;
+    void AddRayPicture(const DrawCall& draw, PixelDrawConstants* pixelConstants);
     void NoteShine(const DrawCommand& command, const DrawCall& draw);
+    bool IsBare(const DrawCall& draw) const;
+    BufferSlice UploadBare(const MaterialData& material, const MaterialConstants& values, uint32_t size);
     bool SetIndices(const DrawState& state, const DrawParameters& parameters, VertexRange* range, DrawCall* draw);
     bool ReadsChangingVertices(const DrawState& state) const;
     void SetViewport(const DrawState& state, const BoundTargets& bound, VertexDrawConstants* constants,
@@ -364,6 +378,8 @@ private:
     Surfaces& m_surfaces;
     ModelObjects& m_kept;
     const std::vector<D3DRect>& m_tiles;
+    const RayPasses& m_rays;
+    RayLights m_lights;
     const ShineNotes& m_shine;
     std::unique_ptr<DrawList> m_shineList;
     bool m_hasShine = false;
@@ -372,6 +388,7 @@ private:
     RepeatedConstants m_pixelDraw;
     RepeatedConstants m_model;
     RepeatedConstants m_material;
+    RepeatedConstants m_bareMaterial;
     RepeatedConstants m_shineMaterial;
     WorkedOutFrom m_materialFrom;
     uint32_t m_drawCount = 0;
@@ -410,6 +427,7 @@ public:
         WarmMemoryShaders();
         SetKeepsModels(m_backend->KeepsModels());
         g_showsPicturesBetween = m_backend->ShowsPicturesBetween();
+        g_tracesRays = m_backend->TracesRays();
         for (uint32_t i = 0; i < m_helpers.WorkerCount(); ++i)
         {
             std::unique_ptr<DrawList> list = m_backend->CreateDrawList(m_caches.sharing.mutex);
@@ -422,13 +440,31 @@ public:
 
     void Draw(const DrawCommand& command, const RunState& run) { m_maker.Draw(command, run, nullptr); }
     void DrawParts(uint32_t count, const TargetStates& targets, const PartDraws& draws);
-    void Clear(const ClearCommand& command) { m_caches.surfaces.Clear(command); }
-    void Resolve(const ResolveCommand& command) { m_caches.surfaces.Resolve(command); }
+    void Clear(const ClearCommand& command)
+    {
+        if (!IsForDepths())
+            m_caches.surfaces.Clear(command);
+    }
+    void Resolve(const ResolveCommand& command)
+    {
+        if (!IsForDepths())
+            m_caches.surfaces.Resolve(command);
+    }
+    void BeginRayDepths(const RayPassCommand& command);
+    void NoteRays(std::span<const RayNote> notes)
+    {
+        if (IsForDepths())
+            m_caches.rayScene.Note(notes);
+    }
+    void TraceRays();
     void Occlude(const ScenePassCommand& command) { m_caches.effects.Occlude(command); }
-    void BeginReflections(const TargetStates& targets)
+    void MirrorInWater(const RayWaterCommand& command) { m_caches.rays.MirrorInWater(command); }
+    void AddSunbeams(const TargetStates& targets) { m_caches.rays.AddSunbeams(targets); }
+    void ShowRays(const TargetStates& targets) { m_caches.rays.Show(targets); }
+    void BeginReflections(const TargetStates& targets, bool isOfGlass)
     {
         DropShine();
-        m_caches.effects.BeginReflections(targets, &m_caches.shine);
+        m_caches.effects.BeginReflections(targets, isOfGlass, &m_caches.shine);
     }
     void Reflect(const ScenePassCommand& command);
     void SmoothEdges(const SmoothEdgesCommand& command) { m_caches.effects.SmoothEdges(command); }
@@ -467,6 +503,7 @@ private:
         DrawMaker maker;
     };
 
+    bool IsForDepths() const { return m_caches.rays.Depths().texture != TextureId::None; }
     void WarmMemoryShaders();
     void DropUploads();
     void DropShine(); // what was noted of it
@@ -494,7 +531,8 @@ void DrawMaker::DropUploads()
 {
     for (UploadedConstants& constants : m_constants)
         constants = {};
-    for (RepeatedConstants* const constants : {&m_vertexDraw, &m_pixelDraw, &m_model, &m_material, &m_shineMaterial})
+    for (RepeatedConstants* const constants :
+         {&m_vertexDraw, &m_pixelDraw, &m_model, &m_material, &m_bareMaterial, &m_shineMaterial})
         constants->size = 0;
     m_drawCount = 0;
 }
@@ -733,7 +771,7 @@ bool DrawMaker::AddSampledTextures(const ShaderState& state, const Program& ofSa
 }
 
 // Many of a command's models have their place in common, or their bones, and those go up once.
-void DrawMaker::AddModels(const DrawCommand& command, PixelDrawConstants* pixelConstants)
+void DrawMaker::AddModels(const DrawCommand& command, bool isBare, PixelDrawConstants* pixelConstants)
 {
     constexpr uint32_t kRowBytes = 4 * sizeof(float);
     const float (*lastPlace)[4] = nullptr;
@@ -744,6 +782,8 @@ void DrawMaker::AddModels(const DrawCommand& command, PixelDrawConstants* pixelC
     bool hadStacks = false;
     m_models.clear();
     m_shinyModels.clear();
+    const bool isForDepths = m_rays.Depths().texture != TextureId::None;
+    const bool isCut = isForDepths && pixelConstants->alphaTest != kAlphaAlways;
     for (const KeptDraw& kept : std::span(command.models, command.modelCount))
     {
         const KeptModel& model = *kept.model;
@@ -763,6 +803,12 @@ void DrawMaker::AddModels(const DrawCommand& command, PixelDrawConstants* pixelC
         if (place.buffer == BufferId::None)
             continue;
         ModelDraw draw{id, kept.indexCount, place, kept.bones ? bones : BufferSlice{}, {}, {}};
+        if (isForDepths)
+        {
+            if (!isCut || AddCut(kept, pixelConstants, &draw))
+                m_models.push_back(draw);
+            continue;
+        }
         if (model.pixel)
         {
             if (model.hasStacks || hadStacks)
@@ -776,6 +822,15 @@ void DrawMaker::AddModels(const DrawCommand& command, PixelDrawConstants* pixelC
         {
             m_materialFrom = {};
             draw.pixelConstants = UploadRepeated(m_material, kept.material, kept.materialBytes);
+            const BufferSlice bare = isBare && kept.materialFrom
+                                         ? UploadBare(*kept.materialFrom, *kept.material, kept.materialBytes)
+                                         : BufferSlice{};
+            if (bare.buffer != BufferId::None)
+                draw.pixelConstants = bare;
+        }
+        else if (isBare && model.bareMaterial)
+        {
+            draw.pixelConstants = UploadRepeated(m_bareMaterial, model.bareMaterial.get(), model.materialBytes);
         }
         m_models.push_back(draw);
         if (!m_shine.isOn || !model.pixel)
@@ -789,6 +844,74 @@ void DrawMaker::AddModels(const DrawCommand& command, PixelDrawConstants* pixelC
     }
 }
 
+// What shaders/model_cut.hlsl needs of a model with holes, instead of its material.
+bool DrawMaker::AddCut(const KeptDraw& kept, PixelDrawConstants* pixelConstants, ModelDraw* draw)
+{
+    const KeptModel& model = *kept.model;
+    if (!model.pixel || (!model.raySurface && !kept.materialFrom))
+        return false;
+    const RayPart opacity = model.raySurface
+                                ? model.raySurface->opacity
+                                : WorkOutRaySurface(model.vertexData, kept.materialFrom, kept.material).opacity;
+    draw->pixelDraw = UploadRepeated(m_pixelDraw, pixelConstants, sizeof(*pixelConstants));
+    draw->pixelConstants = UploadRepeated(m_shineMaterial, &opacity, sizeof(opacity));
+    return true;
+}
+
+// Has a draw into the scene go into the rays' depths instead, which can have another size.
+void DrawMaker::DrawInDepths(DrawCall* draw) const
+{
+    const RayDepths& depths = m_rays.Depths();
+    PipelineState& pipeline = draw->pipeline;
+    std::fill(std::begin(draw->targets), std::end(draw->targets), TextureId::None);
+    std::fill(std::begin(pipeline.targets), std::end(pipeline.targets), Format{});
+    std::fill(std::begin(pipeline.blend), std::end(pipeline.blend), BlendTarget{});
+    draw->depthTarget = depths.texture;
+    pipeline.depthTarget = kDepthFormat;
+    pipeline.samples = 1;
+    pipeline.alphaToCoverage = 0;
+    pipeline.stencilEnable = 0;
+    Viewport& view = draw->viewport;
+    for (float* const each : {&view.x, &view.y, &view.width, &view.height})
+        *each *= depths.scale;
+    const auto scaled = [&](int32_t pixel, float rounding)
+    { return static_cast<int32_t>(static_cast<float>(pixel) * depths.scale + rounding); };
+    const Rect& scissor = draw->scissor;
+    draw->scissor = {scaled(scissor.left, 0.0f), scaled(scissor.top, 0.0f), scaled(scissor.right, 0.5f),
+                     scaled(scissor.bottom, 0.5f)};
+}
+
+// The light that the rays found takes the place of the shadows' turns, which are only for softer edges.
+void DrawMaker::AddRayPicture(const DrawCall& draw, PixelDrawConstants* pixelConstants)
+{
+    const RayPicture& picture = m_rays.Picture();
+    if (picture.texture == TextureId::None || draw.depthTarget != picture.scene)
+        return;
+    const auto isPlace = [](const TextureBinding& binding)
+    { return binding.stage == Stage::Pixel && binding.slot == kRayPictureSlot; };
+    std::erase_if(m_textureBindings, isPlace);
+    m_textureBindings.push_back({Stage::Pixel, ViewKind::Flat, kRayPictureSlot, 0, picture.texture});
+    std::copy(std::begin(picture.constants), std::end(picture.constants), pixelConstants->rayLight);
+    pixelConstants->natural = picture.natural;
+}
+
+// Whether what the draw mirrors comes from rays alone, so that it goes without the game's pictures of the surroundings.
+bool DrawMaker::IsBare(const DrawCall& draw) const
+{
+    return m_shineList && IsOfScene(m_shine, draw) && m_rays.Traces(m_shine.isOfGlass ? kRaysForGlass : kRaysForReflections);
+}
+
+// None when the material has no such pictures, or mirrors too little for rays to bring anything.
+BufferSlice DrawMaker::UploadBare(const MaterialData& material, const MaterialConstants& values, uint32_t size)
+{
+    MaterialConstants bare;
+    std::memcpy(&bare, &values, size);
+    ShineMaterial shine;
+    if (!DropSurroundings(material, &bare) || !WorkOutShine(material, values, &shine))
+        return {};
+    return UploadRepeated(m_bareMaterial, &bare, size);
+}
+
 // What the draw brought up to the GPU stays there for its second time.
 void DrawMaker::NoteShine(const DrawCommand& command, const DrawCall& draw)
 {
@@ -796,12 +919,17 @@ void DrawMaker::NoteShine(const DrawCommand& command, const DrawCall& draw)
         return;
     const auto* const material = static_cast<const MaterialData*>(command.state.pixel.data);
     ShineMaterial shine;
-    if (command.modelCount
-            ? m_shinyModels.empty()
-            : !material || !m_material.size ||
-                  !WorkOutShine(*material, *reinterpret_cast<const MaterialConstants*>(m_material.bytes), &shine))
+    const auto isShiny = [&]
+    {
+        if (command.modelCount)
+            return !m_shinyModels.empty();
+        if (!material)
+            return m_shine.isOfGlass && WorkOutGlassShine(command.state.pixel.program->name, &shine);
+        return m_material.size && WorkOutShine(*material, *reinterpret_cast<const MaterialConstants*>(m_material.bytes), &shine);
+    };
+    if (!isShiny())
         return;
-    const ShaderId pixel = m_shaders.Get("model_shine");
+    const ShaderId pixel = m_shaders.Get(m_shine.isOfGlass ? "model_shine.WithDepth" : "model_shine");
     if (pixel == ShaderId::None)
         return;
     DrawCall again = AsShine(m_shine, draw, pixel);
@@ -932,6 +1060,16 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     uint32_t writes = alphaFunc ? WritesOf(command.state.states, pixel ? pixel->targets : 0) : 0;
     if (!writes && vertex->memory.empty())
         return;
+    const bool isForDepths = m_rays.Depths().texture != TextureId::None;
+    if (isForDepths)
+    {
+        const bool hasHoles = pixel && (alphaFunc != kAlphaAlways || IsCoveredByAlpha(command.state.states));
+        if (command.modelsReadShadows && run.constants[1])
+            m_lights.Note(*run.constants[1], command.state.boolConstants);
+        writes &= kDepthWrites;
+        if (!writes || !vertex->memory.empty() || IsBlended(command.state.states) || (hasHoles && !command.modelCount))
+            return;
+    }
 
     m_textureBindings.clear();
     m_samplerBindings.clear();
@@ -949,8 +1087,11 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     if (targets && writes)
         bound = *targets;
     const bool drawsNothing = exports && pixel && pixel->isBlank;
-    const bool isBound = writes && !drawsNothing && (targets || m_surfaces.Bind(*run.targets, writes, &bound));
-    if (isBound)
+    const bool isBound =
+        writes && !drawsNothing && (targets || m_surfaces.Bind(*run.targets, isForDepths ? 0 : writes, &bound));
+    if (isForDepths && (!isBound || bound.depth != m_rays.Depths().scene))
+        return;
+    if (isBound && !isForDepths)
         m_writes |= writes;
     const TileMasks tileMasks = {run.tileMask, command.state.tileMasks[1]};
     DrawState moved;
@@ -983,7 +1124,7 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     draw.depthTarget = bound.depth;
     draw.scissor = scissor;
     pipeline.depthTarget = bound.depthFormat;
-    pipeline.samples = std::max(bound.samples, 1u);
+    pipeline.samples = isForDepths ? 1u : std::max(bound.samples, 1u);
     if (pipeline.samples == 1 && pixel && alphaFunc == kAlphaAlways && IsCoveredByAlpha(state.states))
     {
         alphaFunc = kAlphaGreater; // the only sample there is counts from half on
@@ -997,11 +1138,17 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     VertexDrawConstants vertexConstants{};
     PixelDrawConstants pixelConstants{};
     SetViewport(state, bound, &vertexConstants, &draw);
+    if (isForDepths)
+    {
+        if (!pipeline.depthWrite)
+            return;
+        DrawInDepths(&draw);
+    }
 
     const bool drawsModels = command.modelCount != 0;
     if (!drawsModels && !SetGeometry(state, parameters, &vertexConstants, &draw))
         return;
-    const Program* const ofSamples = pixel && bound.samples == 1 ? pixel->ofSamples : nullptr;
+    const Program* const ofSamples = pixel && bound.samples == 1 && !isForDepths ? pixel->ofSamples : nullptr;
     const bool readsSamples = ofSamples && AddSampledTextures(state.pixel, *ofSamples);
     ShaderState pixelReads = state.pixel;
     if (readsSamples)
@@ -1009,11 +1156,11 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     const auto addTextures = [&]
     {
         AddTextures(state.vertex, Stage::Vertex, vertexConstants.stacks);
-        if (pixel && (!drawsModels || command.modelsReadShadows))
+        if (pixel && !isForDepths && (!drawsModels || command.modelsReadShadows))
             AddTextures(pixelReads, Stage::Pixel, pixelConstants.stacks);
     };
     addTextures();
-    if (!targets && !readsSamples && m_surfaces.SettleReads(bound, m_textureBindings))
+    if (!targets && !readsSamples && !isForDepths && m_surfaces.SettleReads(bound, m_textureBindings))
     {
         m_textureBindings.clear();
         m_samplerBindings.clear();
@@ -1024,7 +1171,13 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     draw.waits = exports;
     draw.together = state.together;
     pipeline.vertex = m_shaders.Get(*vertex);
-    if (pixel && writes)
+    const bool hasPixel = pixel && writes && (!isForDepths || alphaFunc != kAlphaAlways);
+    if (hasPixel && isForDepths)
+    {
+        pipeline.pixel = m_shaders.Get(*FindProgram("model_cut"), true);
+        draw.modelsShare = true;
+    }
+    else if (hasPixel)
     {
         pipeline.pixel = m_shaders.Get(readsSamples ? *ofSamples : *pixel, alphaFunc != kAlphaAlways);
         if (pixel->general)
@@ -1032,7 +1185,7 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     }
     if (parameters.primitive == kPointList && vertex->pointSize)
         MakeSquares(&draw);
-    if (pipeline.vertex == ShaderId::None || (pixel && writes && pipeline.pixel == ShaderId::None))
+    if (pipeline.vertex == ShaderId::None || (hasPixel && pipeline.pixel == ShaderId::None))
         return;
     pipeline.layout = m_shaders.Layout(m_layout, pipeline.vertex);
     if (!m_layout.empty() && pipeline.layout == LayoutId::None)
@@ -1056,6 +1209,11 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     pixelConstants.smoothsCutOuts = pipeline.samples > 1 && !pipeline.blend[0].enable &&
                                     (alphaFunc & kAlphaBounds) == kAlphaGreater &&
                                     g_smoothsCutOuts.load(std::memory_order_relaxed);
+    if (hasPixel && !isForDepths && (drawsModels || state.pixel.data || std::ranges::any_of(m_textureBindings, isShadows)))
+        AddRayPicture(draw, &pixelConstants);
+    const bool isBare = hasPixel && !isForDepths && IsBare(draw);
+    if (isBare && m_shine.isOfGlass && !drawsModels && !state.pixel.data)
+        pixelConstants.rayLight[0] |= kRaysForGlass; // for shaders/model_glass.hlsl
     BufferSlice (&vertexSlices)[kConstantSlots] = draw.constants[static_cast<uint32_t>(Stage::Vertex)];
     vertexSlices[0] = UploadConstants(Stage::Vertex, state.vertex, vertexBlock);
     vertexSlices[1] = UploadRepeated(m_vertexDraw, &vertexConstants, sizeof(vertexConstants));
@@ -1066,8 +1224,18 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
         BufferSlice (&pixelSlices)[kConstantSlots] = draw.constants[static_cast<uint32_t>(Stage::Pixel)];
         pixelSlices[0] = UploadConstants(Stage::Pixel, state.pixel, pixelBlock);
         pixelSlices[1] = UploadRepeated(m_pixelDraw, &pixelConstants, sizeof(pixelConstants));
-        if (state.pixel.data && pixelBlock)
-            pixelSlices[kMaterialBuffer] = UploadMaterial(*static_cast<const MaterialData*>(state.pixel.data), *pixelBlock);
+        if (state.pixel.data && pixelBlock && !isForDepths)
+        {
+            const auto& material = *static_cast<const MaterialData*>(state.pixel.data);
+            BufferSlice& slice = pixelSlices[kMaterialBuffer];
+            slice = UploadMaterial(material, *pixelBlock);
+            const BufferSlice bare =
+                isBare && m_material.size
+                    ? UploadBare(material, *reinterpret_cast<const MaterialConstants*>(m_material.bytes), m_material.size)
+                    : BufferSlice{};
+            if (bare.buffer != BufferId::None)
+                slice = bare;
+        }
     }
     draw.textures = m_textureBindings;
     draw.samplers = m_samplerBindings;
@@ -1076,17 +1244,17 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
     draw.memory = m_memoryBindings;
     if (drawsModels)
     {
-        AddModels(command, &pixelConstants);
+        AddModels(command, isBare, &pixelConstants);
         if (m_models.empty())
             return;
         draw.models = m_models;
-        draw.modelsTest = alphaFunc != kAlphaAlways;
+        draw.modelsTest = alphaFunc != kAlphaAlways && !isForDepths;
     }
     m_sink.Draw(draw);
     if (ofSamples && !targets && alphaFunc == kAlphaAlways && !state.pixel.textures.empty() &&
         CoversDepth(draw, bound, state.pixel.textures.front().texture))
         m_surfaces.DepthDrawn(state.pixel.textures.front().texture, bound);
-    if (m_shine.isOn)
+    if (m_shine.isOn && !isForDepths)
         NoteShine(command, draw);
     m_drawCount += 1 + command.modelCount / kModelsPerDraw;
 }
@@ -1132,6 +1300,28 @@ void Renderer::DrawParts(uint32_t count, const TargetStates& targets, const Part
         m_caches.surfaces.Bind(targets, writes, &bound);
 }
 
+// From here up to TraceRays the draws are of the scene, which comes again after it.
+void Renderer::BeginRayDepths(const RayPassCommand& command)
+{
+    m_caches.rayScene.Clear();
+    m_maker.Lights().Clear();
+    for (const std::unique_ptr<Worker>& worker : m_workers)
+        worker->maker.Lights().Clear();
+    m_caches.rays.BeginDepths(command);
+}
+
+void Renderer::TraceRays()
+{
+    if (!IsForDepths())
+        return;
+    m_caches.rays.EndDepths();
+    RayLights& lights = m_maker.Lights();
+    for (const std::unique_ptr<Worker>& worker : m_workers)
+        lights.Add(worker->maker.Lights());
+    m_caches.rayScene.Build();
+    m_caches.rays.Trace(lights);
+}
+
 void Renderer::Reflect(const ScenePassCommand& command)
 {
     ShineNotes& notes = m_caches.shine;
@@ -1143,7 +1333,7 @@ void Renderer::Reflect(const ScenePassCommand& command)
     for (std::unique_ptr<DrawPart>& part : notes.parts)
         m_backend->Play(std::move(part));
     if (hasAny)
-        m_caches.effects.Reflect(command, notes);
+        m_caches.effects.Reflect(command, notes, m_caches.rays);
     DropShine();
 }
 
@@ -1234,6 +1424,8 @@ void Renderer::EndFrame()
     m_caches.textures.EndFrame(ages);
     m_caches.surfaces.EndFrame(ages);
     m_caches.effects.EndFrame(ages);
+    m_caches.rayScene.Clear();
+    m_caches.rays.EndFrame(ages);
     m_caches.geometry.EndFrame(ages);
     m_caches.models.EndFrame(ages);
     if (ages)
@@ -1534,16 +1726,52 @@ void Occlude(const ScenePassCommand& command)
         renderer->Occlude(command);
 }
 
-void BeginReflections(const TargetStates& targets)
+void BeginReflections(const TargetStates& targets, bool isOfGlass)
 {
     if (Renderer* const renderer = g_renderer)
-        renderer->BeginReflections(targets);
+        renderer->BeginReflections(targets, isOfGlass);
 }
 
 void Reflect(const ScenePassCommand& command)
 {
     if (Renderer* const renderer = g_renderer)
         renderer->Reflect(command);
+}
+
+void BeginRayDepths(const RayPassCommand& command)
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->BeginRayDepths(command);
+}
+
+void NoteRays(std::span<const RayNote> notes)
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->NoteRays(notes);
+}
+
+void TraceRays()
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->TraceRays();
+}
+
+void MirrorInWater(const RayWaterCommand& command)
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->MirrorInWater(command);
+}
+
+void AddSunbeams(const TargetStates& targets)
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->AddSunbeams(targets);
+}
+
+void ShowRays(const TargetStates& targets)
+{
+    if (Renderer* const renderer = g_renderer)
+        renderer->ShowRays(targets);
 }
 
 void SmoothEdges(const SmoothEdgesCommand& command)
@@ -1596,6 +1824,11 @@ void BeginPicture(int64_t time)
 bool ShowsPicturesBetween()
 {
     return g_showsPicturesBetween.load(std::memory_order_relaxed);
+}
+
+bool TracesRays()
+{
+    return g_tracesRays.load(std::memory_order_relaxed);
 }
 
 void Swap(const D3DTexture& frontBuffer, uint32_t interval)

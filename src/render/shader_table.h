@@ -15,6 +15,7 @@ struct CompiledShader
     uint16_t resource; // of the exe, with its bytecode; the one after it has a pixel shader's with the alpha test
     uint16_t firstAsset;
     uint16_t assetCount;
+    bool isForRays; // only Direct3D 12 has it, and nothing knows what it reads
 };
 constexpr uint16_t kCodeResources = 10000; // from a shader's resource to the one with the next kind of ShaderCode
 constexpr uint16_t kMaterialMetalShadersResource = 997; // like those in material.h

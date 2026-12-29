@@ -222,6 +222,7 @@ struct Library
             program.name = shader.name;
             program.stage = shader.stage;
             program.isBlank = program.name == "particles_pixel.White";
+            program.isForRays = shader.isForRays;
             for (uint16_t kind = 0; kind < kShaderCodeCount; ++kind)
             {
                 const auto resource = static_cast<uint16_t>(shader.resource + kind * kCodeResources);
@@ -229,7 +230,7 @@ struct Library
                 if (shader.stage == Stage::Pixel)
                     program.tested[kind] = ShaderResource(resource + 1);
             }
-            if (!ReadShaderBindings(program.Code(kDescribedCode, false), &program))
+            if (!shader.isForRays && !ReadShaderBindings(program.Code(kDescribedCode, false), &program))
                 continue;
             const Program* const added = &programs.emplace_back(std::move(program));
             byName.emplace(added->name, added);
@@ -330,7 +331,7 @@ std::vector<std::span<const uint8_t>> AllPixelShaders(ShaderCode kind, uint32_t*
     *firstCount = static_cast<uint32_t>(all.size());
     for (const Program& program : library.programs)
     {
-        if (program.stage == Stage::Pixel && !program.name.starts_with("model"))
+        if (program.stage == Stage::Pixel && !program.name.starts_with("model") && !program.isForRays)
             all.insert(all.end(), {program.Code(kind, false), program.Code(kind, true)});
     }
     for (const Program* const program : materials.subspan(library.firstMaterials))

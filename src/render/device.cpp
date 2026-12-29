@@ -445,6 +445,8 @@ void DrawWith(D3DDevice* device, const DrawParameters& parameters)
 {
     DeviceImpl& impl = ImplOf(device);
     Arena& arena = ArenaFor(impl);
+    if (impl.rayNotes == RayNotes::Unseen)
+        return;
     if (const DrawCommand* const command = Capture(impl, arena, parameters))
         Perform(impl, command);
 }
@@ -732,10 +734,18 @@ void D3DDevice_SetDrawsTogether(D3DDevice* device, bool together)
     impl.drawsTogether = together;
 }
 
-static ScenePassCommand ScenePassOf(const DeviceImpl& impl, const float (&viewport)[4], const float (&projection)[4],
-                                    uint32_t samples, bool isHalfSize)
+// Port-only.
+void D3DDevice_NoteForRays(D3DDevice* device, RayNotes notes, uint8_t mask)
 {
-    ScenePassCommand command{impl.targets, {}, {}, samples, isHalfSize};
+    DeviceImpl& impl = ImplOf(device);
+    impl.rayNotes = notes;
+    impl.rayMask = mask;
+}
+
+static ScenePassCommand ScenePassOf(const DeviceImpl& impl, const float (&viewport)[4], const float (&projection)[4],
+                                    uint32_t samples, bool isHalfSize, bool tracesRays = false)
+{
+    ScenePassCommand command{impl.targets, {}, {}, samples, isHalfSize, tracesRays};
     std::copy(std::begin(viewport), std::end(viewport), command.viewport);
     std::copy(std::begin(projection), std::end(projection), command.projection);
     return command;
@@ -751,20 +761,73 @@ void D3DDevice_DrawOcclusion(D3DDevice* device, const float (&viewport)[4], cons
 }
 
 // Port-only.
-void D3DDevice_BeginReflections(D3DDevice* device)
+void D3DDevice_BeginReflections(D3DDevice* device, bool isOfGlass)
 {
     DeviceImpl& impl = ImplOf(device);
     FlushDraw(impl);
-    PostJob([targets = impl.targets] { BeginReflections(targets); });
+    PostJob([targets = impl.targets, isOfGlass] { BeginReflections(targets, isOfGlass); });
 }
 
 // Port-only.
 void D3DDevice_DrawReflections(D3DDevice* device, const float (&viewport)[4], const float (&projection)[4],
-                               uint32_t steps, bool isHalfSize)
+                               uint32_t steps, bool isHalfSize, bool tracesRays)
 {
     DeviceImpl& impl = ImplOf(device);
     FlushDraw(impl);
-    PostJob([command = ScenePassOf(impl, viewport, projection, steps, isHalfSize)] { Reflect(command); });
+    PostJob([command = ScenePassOf(impl, viewport, projection, steps, isHalfSize, tracesRays)] { Reflect(command); });
+}
+
+// Port-only. Not for command buffers, like the next.
+void D3DDevice_BeginRayDepths(D3DDevice* device, const float (&viewport)[4], const float (&projection)[4],
+                              const RaySettings& settings)
+{
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
+    RayPassCommand command{impl.targets, {}, {}, settings};
+    std::copy(std::begin(viewport), std::end(viewport), command.viewport);
+    std::copy(std::begin(projection), std::end(projection), command.projection);
+    PostJob([command] { BeginRayDepths(command); });
+}
+
+// Port-only.
+void D3DDevice_TraceRays(D3DDevice* device)
+{
+    FlushDraw(ImplOf(device));
+    PostJob([] { TraceRays(); });
+}
+
+// Port-only.
+void D3DDevice_MirrorInWater(D3DDevice* device, D3DSurface* target, const D3DTexture& texture, float height)
+{
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
+    RayWaterCommand command{impl.targets, {}, height};
+    command.picture.colors[0] = target->info;
+    ResolveCommand resolve{};
+    resolve.targets = command.picture;
+    resolve.dest = texture;
+    PostJob(
+        [command, resolve]
+        {
+            MirrorInWater(command);
+            Resolve(resolve);
+        });
+}
+
+// Port-only.
+void D3DDevice_AddSunbeams(D3DDevice* device)
+{
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
+    PostJob([targets = impl.targets] { AddSunbeams(targets); });
+}
+
+// Port-only.
+void D3DDevice_ShowRays(D3DDevice* device)
+{
+    DeviceImpl& impl = ImplOf(device);
+    FlushDraw(impl);
+    PostJob([targets = impl.targets] { ShowRays(targets); });
 }
 
 // Port-only. Not for command buffers.
@@ -1115,6 +1178,8 @@ void D3DDevice_DrawVerticesUP(D3DDevice* device, uint32_t primitiveType, uint32_
     DeviceImpl& impl = ImplOf(device);
     Arena& arena = ArenaFor(impl);
     const uint32_t added = primitiveType == kRectangleList ? 1 : 0;
+    if (impl.rayNotes == RayNotes::Unseen)
+        return;
     DrawCommand* const command = Capture(impl, arena, {DrawKind::Vertices, primitiveType, 0, 0, vertexCount + added});
     if (!command)
         return;
@@ -1130,7 +1195,10 @@ void* D3DDevice_BeginVertices(D3DDevice* device, uint32_t primitiveType, uint32_
 {
     DeviceImpl& impl = ImplOf(device);
     Arena& arena = ArenaFor(impl);
-    DrawCommand* const command = Capture(impl, arena, {DrawKind::Vertices, primitiveType, 0, 0, vertexCount});
+    DrawCommand* const command =
+        impl.rayNotes == RayNotes::Unseen
+            ? nullptr
+            : Capture(impl, arena, {DrawKind::Vertices, primitiveType, 0, 0, vertexCount});
     if (!command)
         return arena.Allocate(size_t{vertexCount} * stride);
     void* const vertices = AddVertices(command, arena, vertexCount, stride);

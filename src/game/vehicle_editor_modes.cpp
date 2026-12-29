@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
-#include <cstdlib>
 
 #include "core/array.h"
 #include "core/inline_array.h"
@@ -504,8 +503,7 @@ void entityMindPlayer_util_helper_82633E58(VehicleEditor* editor)
                          slot, &context);
     grid->slotsInUse[slot] = 0;
     // The Xbox sorts with entityMindPlayer_callback_826340D8, whose entries only have the same layout there.
-    if (reach.end > reach.data)
-        std::qsort(reach.data, reach.count, reach.elementSize, CompareByDistance);
+    InlineArray_Sort(&reach, CompareByDistance);
 }
 
 // 0x82633F20

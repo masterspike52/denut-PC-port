@@ -1,5 +1,6 @@
 # Compiles the shaders that the .list files in src/render/shaders name, for the exe to have as resources. A line is
 #   <vertex or pixel> <file> <entry point> <ids of assets, hash of a model's shader, or - for neither>
+# or, for Direct3D 12 alone, <compute, rays or ray_vertex> <file> <entry point>
 
 # Windows has them for Direct3D and Vulkan, a Mac for Metal and other systems for Vulkan. Elsewhere than on a Mac,
 # DENUT_METAL is for trying Metal's side with stand-ins for what Apple has.
@@ -18,6 +19,9 @@ if(WIN32)
               "C:/Program Files (x86)/Windows Kits/10/bin/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/x64"
               "C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64"
         REQUIRED NO_DEFAULT_PATH)
+    # It signs what it makes with the dxil.dll next to it, which Direct3D asks for. Shaders that trace rays need it.
+    get_filename_component(fxc_folder ${DENUT_FXC} DIRECTORY)
+    find_program(DENUT_WINDOWS_DXC dxc HINTS ${fxc_folder} REQUIRED NO_DEFAULT_PATH)
 endif()
 
 # The Windows SDK's dxc can't write SPIR-V, which Vulkan's shaders are.
@@ -153,6 +157,25 @@ function(denut_compile_shader name number stage file entry define)
     endif()
 endfunction()
 
+# The same for what only Direct3D 12 has: a compute shader, or one of the kinds of rays.list.
+function(denut_compile_ray_shader name number kind file entry)
+    set(output ${SHADER_OUTPUT}/${name}.cso)
+    file(TO_NATIVE_PATH ${output} native_output)
+    file(TO_NATIVE_PATH ${SHADER_FOLDER}/${file} native_file)
+    if(kind STREQUAL "compute")
+        set(compiler ${DENUT_FXC} /nologo /WX /O3 /T cs_5_0)
+    elseif(kind STREQUAL "ray_vertex")
+        set(compiler ${DENUT_WINDOWS_DXC} /nologo /WX /O3 /HV 2018 /T vs_6_0)
+    else()
+        set(compiler ${DENUT_WINDOWS_DXC} /nologo /WX /O3 /HV 2018 /T ps_6_5)
+    endif()
+    add_custom_command(OUTPUT ${output}
+        COMMAND ${compiler} /E ${entry} /Fo ${native_output} ${native_file} > NUL
+        DEPENDS ${SHADER_FOLDER}/${file} ${SHADER_HEADERS}
+        COMMENT "Compiling the shader ${name}")
+    denut_add_resource(${number} ${output})
+endfunction()
+
 set(resource 1000)
 set(asset_count 0)
 set(asset_rows "")
@@ -188,13 +211,35 @@ foreach(list ${SHADER_LISTS})
             set(stage_name Pixel)
         endif()
         string(APPEND shader_rows
-            "    {\"${name}\", Stage::${stage_name}, ${resource}, ${asset_count}, ${assets}},\n")
+            "    {\"${name}\", Stage::${stage_name}, ${resource}, ${asset_count}, ${assets}, false},\n")
         denut_compile_shader("${name}" ${resource} ${stage} ${file} ${entry} "")
         if(stage STREQUAL "pixel")
             math(EXPR tested "${resource} + 1")
             denut_compile_shader("${name}.tested" ${tested} ${stage} ${file} ${entry} "ALPHA_TEST")
         endif()
         math(EXPR asset_count "${asset_count} + ${assets}")
+        math(EXPR resource "${resource} + 2")
+    endforeach()
+
+    if(NOT WIN32)
+        continue()
+    endif()
+    file(STRINGS ${list} lines REGEX "^(compute|rays|ray_vertex) ")
+    foreach(line ${lines})
+        string(REGEX REPLACE " +" ";" parts "${line}")
+        list(GET parts 0 kind)
+        list(GET parts 1 file)
+        list(GET parts 2 entry)
+        get_filename_component(name ${file} NAME_WE)
+        string(APPEND name ".${entry}")
+        if(kind STREQUAL "rays")
+            set(stage_name Pixel)
+        else()
+            set(stage_name Vertex)
+        endif()
+        string(APPEND shader_rows
+            "    {\"${name}\", Stage::${stage_name}, ${resource}, ${asset_count}, 0, true},\n")
+        denut_compile_ray_shader("${name}" ${resource} ${kind} ${file} ${entry})
         math(EXPR resource "${resource} + 2")
     endforeach()
 endforeach()
@@ -260,7 +305,8 @@ endif()
 denut_set_options(denut_materials)
 
 file(GLOB CONTENT_INDEX CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/content/index.csv)
-set(MATERIAL_SOURCES model.hlsl material.hlsli model_lighting.hlsli model_constants.hlsli pixel.hlsli components.hlsli)
+set(MATERIAL_SOURCES model.hlsl material.hlsli model_lighting.hlsli model_constants.hlsli pixel.hlsli components.hlsli
+    natural_light.hlsli)
 list(TRANSFORM MATERIAL_SOURCES PREPEND ${SHADER_FOLDER}/)
 if(DENUT_MATERIALS STREQUAL "none")
     set(MATERIAL_CONTENT none)

@@ -18,6 +18,7 @@ void* Array_InsertAt(Array** array, uint32_t index);  // 0x822ED758
 void Array_RemoveElement(Array* array, void* element); // 0x82228DD8
 Array* Array_Clone(const Array* source);               // 0x822ED6E0
 void Array_Assign(const Array* source, Array** target); // 0x822ED640
+void Array_Sort(const Array* array, int (*compare)(const void* a, const void* b)); // inlined on the Xbox
 
 // What Array_BinarySearch's callback gives: where the key is from the element. -1 ends the search.
 constexpr int32_t kSearchFound = 0;

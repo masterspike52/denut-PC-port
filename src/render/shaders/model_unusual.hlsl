@@ -14,10 +14,11 @@ float3 Painted(float3 colour, float2 place, float4 amounts)
     return colour * amounts.y + Arranged(paint.Sample(paintSampler, place), 11).xyz * amounts.x;
 }
 
-Lighting FindLight(float3 position, float3 normal, float3 toEye)
+Lighting FindLight(float3 position, float3 normal, float3 toEye, float2 pixel)
 {
     const float gloss = c[0].x;
     Lighting lighting = (Lighting)0;
+    FindRays(position, pixel);
     AddSun(lighting, normal, toEye, gloss, 1.0);
     AddNearLights(lighting, position, normal, toEye, gloss);
     AddFill(lighting, normal);
@@ -70,7 +71,7 @@ float4 OwnPaint(PixelInput input) : SV_Target0
     const float3 position = input.texcoord1.xyz;
     const float3 normal = SafeNormalize(input.texcoord2.xyz);
     const float3 toEye = SafeNormalize(eye - position);
-    const Lighting lighting = FindLight(position, normal, toEye);
+    const Lighting lighting = FindLight(position, normal, toEye, input.position.xy);
 
     float3 colour = Arranged(image.Sample(imageSampler, place), 0).xyz * input.colour0.xyz;
     colour = Painted(colour, place, c[12]);
@@ -91,7 +92,7 @@ float4 ShiningPicture(PixelInput input) : SV_Target0
     const float3 position = input.texcoord1.xyz;
     const float3 normal = SafeNormalize(input.texcoord2.xyz);
     const float3 toEye = SafeNormalize(eye - position);
-    const Lighting lighting = FindLight(position, normal, toEye);
+    const Lighting lighting = FindLight(position, normal, toEye, input.position.xy);
 
     float4 colour = c[6];
     float3 shining = 0.0;

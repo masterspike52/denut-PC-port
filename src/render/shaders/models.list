@@ -6,6 +6,7 @@ vertex model_vertex_flag.hlsl main -
 vertex model_vertex_grass.hlsl main -
 vertex model_vertex_area.hlsl main -
 pixel model.hlsl main -
+pixel model_cut.hlsl main -
 pixel model_glass.hlsl Unlit 9c0821aa118b70f4
 pixel model_glass.hlsl Lit 20335d22c7c39351
 pixel model_glass.hlsl BumpedUnlit 62b2247265aad1db

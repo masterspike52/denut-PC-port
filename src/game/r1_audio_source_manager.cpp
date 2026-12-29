@@ -24,8 +24,8 @@ AudioSoundSource_c* FindSource(AudioSoundSourceManager_c* manager, int32_t sourc
 // StdSortPtr_Sort (0x82B56678) with slot 28: the farthest source first.
 void SortFarthestFirst(std::vector<AudioSoundSource_c*>* sources)
 {
-    std::sort(sources->begin(), sources->end(),
-              [](AudioSoundSource_c* a, AudioSoundSource_c* b) { return a->vf28(b); });
+    std::stable_sort(sources->begin(), sources->end(),
+                     [](AudioSoundSource_c* a, AudioSoundSource_c* b) { return a->vf28(b); });
 }
 
 // Stops the tagged sounds of the farthest candidate; true when one stopped.

@@ -38,6 +38,7 @@
 #include "render/memory_pool.h"
 #include "render/picture_device_d3d12.h"
 #include "render/pipeline_workers.h"
+#include "render/ray_scene_d3d12.h"
 #include "render/shader_code.h"
 #include "render/slot_map.h"
 #include "render/spare_blocks.h"
@@ -108,7 +109,15 @@ enum RootParameter : UINT
     kRootPixelSamplers,
     kRootPixelSharedSamplers,
     kRootParameterCount,
+    // These are only there when the device traces rays, and shaders/ray_scene.hlsli has them in spaces of their own.
+    kRootRayScene = kRootParameterCount,
+    kRootRaySurfaces,
+    kRootRayPositions,
+    kRootRayModels, // all the models' tables
+    kRootParameterCountWithRays,
 };
+constexpr uint32_t kModelVerticesPlace = 10; // in a model's table, for rays: its shaders have no textures there
+constexpr uint32_t kModelIndicesPlace = 11;
 
 constexpr D3D12_RESOURCE_STATES kShaderRead =
     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -508,6 +517,8 @@ struct Model
     SamplerKey samplers;
     D3D12_GPU_DESCRIPTOR_HANDLE samplerTable;
     uint64_t samplerHeap; // the serial of the one that the table is in
+    uint32_t vertexBytes;
+    std::shared_ptr<RayTree> rays; // once it's in a ray scene and nothing bends it
 };
 
 // Of the two tables, either all that a DrawCall has or a model's and the shared ones are set. These are for the latter.
@@ -850,7 +861,12 @@ void Reflect(Shader& shader)
     D3D11_SHADER_DESC desc = {};
     if (FAILED(D3DReflect(shader.code.data(), shader.code.size(), IID_PPV_ARGS(&reflection))) ||
         FAILED(reflection->GetDesc(&desc)))
+    {
+        // It's one of those for rays, where only the pixel shader reads anything.
+        if (shader.stage == Stage::Vertex)
+            shader.textures = shader.raw = shader.memory = shader.samplers = 0;
         return;
+    }
 
     shader.textures = 0;
     shader.raw = 0;
@@ -976,6 +992,8 @@ public:
     bool KeepsModels() const override { return bindingTier_ != D3D12_RESOURCE_BINDING_TIER_1; }
     ModelId CreateModel(const ModelDesc& desc) override;
     void DestroyModel(ModelId model) override;
+    bool TracesRays() const override { return tracesRays_; }
+    void BuildRayScene(std::span<const RayInstance> instances, std::span<const RayPlace> places) override;
 
     void WriteTexture(TextureId texture, uint32_t slice, uint32_t level, const void* data, uint32_t rowPitch,
                       uint32_t slicePitch) override;
@@ -1186,6 +1204,8 @@ private:
     static uint32_t FindModelStates(ModelPipelines& models, const PipelineState& state);
     void OrderModels(const DrawCall& draw, std::vector<ModelOrder>* order);
     void ReturnStrayed();
+    bool Grow(std::unique_ptr<Buffer>* buffer, uint64_t size);
+    void BindRays(Commands& commands) const;
     View ViewOf(Maker& maker, Texture& texture, const TextureBinding& binding);
     ID3D12PipelineState* FindPipeline(Maker& maker, const PipelineKey& key, bool waits, bool isReplaceable,
                                       bool* isComing);
@@ -1260,6 +1280,12 @@ private:
     std::deque<std::pair<uint64_t, uint32_t>> modelGraves_; // places with the fence that frees them
     std::vector<std::unique_ptr<UploadBlock>> modelBlocks_;
     std::vector<Texture*> strayed_; // models' textures that have gone to a state they can't be read in
+    bool tracesRays_ = false;
+    RaySceneD3D12 rays_;
+    std::unique_ptr<Buffer> rayPlaces_; // like the next, what the ray scene has in the graphics card's memory
+    std::unique_ptr<Buffer> raySurfaces_;
+    std::unique_ptr<Buffer> rayWork_;
+    std::unique_ptr<Buffer> rayScratch_;
     std::vector<std::vector<D3D12_INPUT_ELEMENT_DESC>> layouts_;
     PipelineMap pipelines_;
     uint32_t drawsLeftOut_ = 0;
@@ -1370,7 +1396,7 @@ HRESULT D3D12Backend::CreateRootSignature()
         range(D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, kSharedSlots, kFirstSharedSlot);
     static_assert(kEndOfShared == kMaxSamplerSlot);
 
-    std::array<D3D12_ROOT_PARAMETER, kRootParameterCount> parameters = {};
+    std::array<D3D12_ROOT_PARAMETER, kRootParameterCountWithRays> parameters = {};
     constexpr D3D12_SHADER_VISIBILITY kStages[kStageCount] = {D3D12_SHADER_VISIBILITY_VERTEX,
                                                               D3D12_SHADER_VISIBILITY_PIXEL};
     for (uint32_t stage = 0; stage < kStageCount; ++stage)
@@ -1408,10 +1434,22 @@ HRESULT D3D12Backend::CreateRootSignature()
     table(kRootVertexSamplers, {&samplers, 1}, D3D12_SHADER_VISIBILITY_VERTEX);
     table(kRootPixelSamplers, {&pixelSamplers, 1}, D3D12_SHADER_VISIBILITY_PIXEL);
     table(kRootPixelSharedSamplers, {&sharedSamplers, 1}, D3D12_SHADER_VISIBILITY_PIXEL);
+    for (const RootParameter index : {kRootRayScene, kRootRaySurfaces, kRootRayPositions})
+    {
+        address(index, D3D12_ROOT_PARAMETER_TYPE_SRV, index - kRootRayScene);
+        parameters[index].Descriptor.RegisterSpace = 1;
+        parameters[index].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    }
+    // The same tables, once as the textures that are in them and once as the buffers.
+    D3D12_DESCRIPTOR_RANGE rayModels[] = {range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT_MAX, 0),
+                                          range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT_MAX, 0)};
+    rayModels[0].RegisterSpace = 2;
+    rayModels[1].RegisterSpace = 3;
+    table(kRootRayModels, rayModels, D3D12_SHADER_VISIBILITY_PIXEL);
 
     // Version 1.0 leaves descriptors and data volatile, which is what the rings and written buffers need.
     D3D12_ROOT_SIGNATURE_DESC desc = {};
-    desc.NumParameters = static_cast<UINT>(parameters.size());
+    desc.NumParameters = tracesRays_ ? kRootParameterCountWithRays : kRootParameterCount;
     desc.pParameters = parameters.data();
     desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
                  D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
@@ -1587,6 +1625,8 @@ bool D3D12Backend::Init(HWND window, uint32_t width, uint32_t height, std::strin
     pipelineWorkers_.Init([this](const PipelineJob& job) { return MakePipeline(job); },
                           [this](std::span<const uint8_t> pixel) { WarmPixelShader(pixel); });
 
+    tracesRays_ = KeepsModels() && rays_.Start(device_.Get(), [this](ComPtr<ID3D12Pageable> object)
+                                               { Retire(std::move(object)); });
     result = CreateRootSignature();
     if (FAILED(result))
         return Fail(why, "no root signature", result);
@@ -2354,6 +2394,7 @@ ModelId D3D12Backend::CreateModel(const ModelDesc& desc)
     UseBuffer(*vertices, kRead);
     UseBuffer(*indices, kRead);
     model->vertices = vertices->address + desc.vertices.offset;
+    model->vertexBytes = desc.vertices.size;
     model->indices = {indices->address + desc.indices.offset, desc.indices.size,
                       desc.indexSize == 4 ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT};
     std::copy(std::begin(desc.pixel), std::end(desc.pixel), model->pixel);
@@ -2379,6 +2420,15 @@ ModelId D3D12Backend::CreateModel(const ModelDesc& desc)
         }
         device_->CopyDescriptorsSimple(1, CpuDescriptor(table + binding.slot), view.handle,
                                        D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    }
+    if (tracesRays_)
+    {
+        const D3D12_SHADER_RESOURCE_VIEW_DESC vertexView = RawReadDesc(desc.vertices.offset, desc.vertices.size);
+        const D3D12_SHADER_RESOURCE_VIEW_DESC indexView = RawReadDesc(desc.indices.offset, desc.indices.size);
+        device_->CreateShaderResourceView(vertices->resource.Get(), &vertexView,
+                                          CpuDescriptor(table + kModelVerticesPlace));
+        device_->CreateShaderResourceView(indices->resource.Get(), &indexView,
+                                          CpuDescriptor(table + kModelIndicesPlace));
     }
     FlushBarriers();
 
@@ -2406,6 +2456,141 @@ void D3D12Backend::DestroyModel(ModelId model)
 {
     if (const std::unique_ptr<Model> removed = models_.Remove(model))
         modelGraves_.emplace_back(UseFence(), removed->place);
+}
+
+// For what's only good for one ray scene, so nothing of the old one is kept.
+bool D3D12Backend::Grow(std::unique_ptr<Buffer>* buffer, uint64_t size)
+{
+    if (*buffer && (*buffer)->size >= size)
+        return true;
+    if (*buffer)
+        RetireBuffer(**buffer);
+    constexpr uint64_t kStep = 1ull << 20;
+    const uint64_t grown = AlignUp(size + size / 2, kStep);
+    *buffer = grown <= UINT32_MAX ? MakeBuffer(static_cast<uint32_t>(grown)) : nullptr;
+    return *buffer != nullptr;
+}
+
+void D3D12Backend::BuildRayScene(std::span<const RayInstance> instances, std::span<const RayPlace> places)
+{
+    if (!tracesRays_)
+        return;
+    rays_.Begin(fence_->GetCompletedValue());
+    for (const RayInstance& instance : instances)
+    {
+        Model* const model = models_.Find(instance.model);
+        if (!model || instance.firstPlace > places.size() || instance.placeCount > places.size() - instance.firstPlace)
+            continue;
+        RayBones bones = {0, instance.boneNumbers, instance.boneWeights};
+        if (instance.bones.buffer != BufferId::None)
+        {
+            uint32_t size = 0;
+            const Buffer* const buffer =
+                PrepareRead(maker_, instance.bones, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, &size);
+            if (!buffer)
+                continue;
+            bones.matrices = buffer->address + instance.bones.offset;
+        }
+        const RaySurface& surface = instance.surface;
+        const uint32_t indexSize = model->indices.Format == DXGI_FORMAT_R32_UINT ? 4 : 2;
+        const RayMeshSource mesh = {model->vertices,
+                                    model->indices.BufferLocation,
+                                    model->vertexBytes,
+                                    surface.stride,
+                                    surface.wholeFloats,
+                                    indexSize,
+                                    std::min(instance.count, model->indices.SizeInBytes / indexSize),
+                                    surface.copies};
+        rays_.Add(instance, mesh, bones, model->place * kMaxModelTextureSlot,
+                  places.subspan(instance.firstPlace, instance.placeCount), &model->rays);
+    }
+
+    const auto placeBytes = static_cast<uint32_t>(rays_.Places().size_bytes());
+    const auto surfaceBytes = static_cast<uint32_t>(rays_.Surfaces().size_bytes());
+    if (!Grow(&rayPlaces_, placeBytes + 1) || !Grow(&raySurfaces_, surfaceBytes + 1) ||
+        !Grow(&rayWork_, rays_.WorkBytes() + 1) || !Grow(&rayScratch_, rays_.ScratchBytes()))
+        return;
+    const UploadSpace space = AllocateStaging(uint64_t{placeBytes} + surfaceBytes + 1, 16); // which may submit the list
+    if (!space.block || !rays_.Finish(rayWork_->address, rayScratch_->address, nextFence_))
+        return;
+    std::memcpy(space.block->memory + space.offset, rays_.Places().data(), placeBytes);
+    std::memcpy(space.block->memory + space.offset + placeBytes, rays_.Surfaces().data(), surfaceBytes);
+
+    UseBuffer(*rayPlaces_, D3D12_RESOURCE_STATE_COPY_DEST);
+    UseBuffer(*raySurfaces_, D3D12_RESOURCE_STATE_COPY_DEST);
+    UseBuffer(*rayWork_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    FlushBarriers();
+    if (placeBytes)
+    {
+        CopyBufferPart(rayPlaces_->resource.Get(), 0, space.block->resource.Get(), space.offset, placeBytes);
+        CopyBufferPart(raySurfaces_->resource.Get(), 0, space.block->resource.Get(), space.offset + placeBytes,
+                       surfaceBytes);
+    }
+
+    using List = ID3D12GraphicsCommandList;
+    const std::span<const RayDispatch> dispatches = rays_.Dispatches();
+    if (!dispatches.empty())
+    {
+        Record([signature = rays_.Signature(), results = rayWork_->address](List* list, const std::byte*)
+               {
+                   list->SetComputeRootSignature(signature);
+                   list->SetComputeRootUnorderedAccessView(RaySceneD3D12::kRootResults, results);
+               });
+        for (const RayDispatch& dispatch : dispatches)
+            Record(
+                [dispatch](List* list, const std::byte*)
+                {
+                    SetPipeline(list, dispatch.pipeline);
+                    list->SetComputeRootShaderResourceView(RaySceneD3D12::kRootSource, dispatch.source);
+                    list->SetComputeRootShaderResourceView(RaySceneD3D12::kRootBones, dispatch.bones);
+                    list->SetComputeRoot32BitConstants(RaySceneD3D12::kRootConstants, RaySceneD3D12::kConstants,
+                                                       dispatch.constants, 0);
+                    list->Dispatch(dispatch.groups, 1, 1);
+                });
+        maker_.bound.pipeline = nullptr;
+    }
+
+    // The last frame's rays may still go through the trees that change.
+    const auto waitForTrees = [this]
+    {
+        D3D12_RESOURCE_BARRIER barrier = {};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        barriers_.push_back(barrier);
+    };
+    UseBuffer(*rayPlaces_, kShaderRead);
+    UseBuffer(*raySurfaces_, kShaderRead);
+    UseBuffer(*rayWork_, kShaderRead);
+    UseBuffer(*rayScratch_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    waitForTrees();
+    FlushBarriers();
+    const auto build = [](List* list, const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC& desc)
+    {
+        ComPtr<ID3D12GraphicsCommandList4> able;
+        if (SUCCEEDED(list->QueryInterface(IID_PPV_ARGS(&able))))
+            able->BuildRaytracingAccelerationStructure(&desc, 0, nullptr);
+    };
+    for (const RayBuild& tree : rays_.Builds())
+        Record([tree, build](List* list, const std::byte*)
+               { build(list, {tree.to, RaySceneD3D12::InputsOf(tree), 0, tree.scratch}); });
+    waitForTrees();
+    FlushBarriers();
+    Record([to = rays_.Address(), places = rayPlaces_->address, count = static_cast<uint32_t>(rays_.Places().size()),
+            scratch = rayScratch_->address, build](List* list, const std::byte*)
+           { build(list, {to, RaySceneD3D12::InputsOf(places, count), 0, scratch}); });
+    waitForTrees();
+    FlushBarriers();
+}
+
+void D3D12Backend::BindRays(Commands& commands) const
+{
+    commands.Add([scene = rays_.Address(), surfaces = raySurfaces_->address, positions = rayWork_->address,
+                  models = GpuDescriptor(kModelTables)](ID3D12GraphicsCommandList* list, const std::byte*)
+                 {
+                     list->SetGraphicsRootShaderResourceView(kRootRayScene, scene);
+                     list->SetGraphicsRootShaderResourceView(kRootRaySurfaces, surfaces);
+                     list->SetGraphicsRootShaderResourceView(kRootRayPositions, positions);
+                     list->SetGraphicsRootDescriptorTable(kRootRayModels, models);
+                 });
 }
 
 BufferId D3D12Backend::CreateBuffer(uint32_t size)
@@ -3841,7 +4026,8 @@ bool D3D12Backend::MakeModelDraws(Maker& maker, const DrawCall& draw)
         if (pixel)
         {
             wanted[count++] = {kPixelConstants + 1, addressOf(each.pixelDraw, kConstants)};
-            wanted[count++] = {kPixelConstants + 2, model->pixelConstants && !draw.modelsShare
+            const bool isOwn = each.pixelConstants.buffer == BufferId::None && !draw.modelsShare;
+            wanted[count++] = {kPixelConstants + 2, model->pixelConstants && isOwn
                                                         ? model->pixelConstants
                                                         : addressOf(each.pixelConstants, kConstants)};
             if (model->samplerHeap != samplerHeapSerial_)
@@ -3940,10 +4126,12 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
     if (!draw.count || draw.scissor.left >= draw.scissor.right || draw.scissor.top >= draw.scissor.bottom ||
         (indexed && !buffers_.Find(draw.indices.buffer)))
         return true;
-    if (part && !draw.memory.empty())
+    if (part && (!draw.memory.empty() || draw.tracesRays))
         part->failed = true;
     if (part && part->failed)
         return false;
+    if (draw.tracesRays && (!tracesRays_ || !rays_.Address()))
+        return true;
     bool isComing = false;
     PipelineKey key = {state, static_cast<uint32_t>(StripCut(draw))};
     const bool isReplaceable = draw.generalPixel != ShaderId::None && draw.generalPixel != state.pixel;
@@ -3978,6 +4166,12 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
         ReserveDescriptors();
         if (partDraws_ >= kDrawsPerPart)
             OpenPart();
+        if (draw.tracesRays)
+        {
+            ReturnStrayed();
+            UseBuffer(*raySurfaces_, kShaderRead);
+            UseBuffer(*rayWork_, kShaderRead);
+        }
         ++partDraws_;
         ++drawSerial_;
     }
@@ -4167,6 +4361,8 @@ bool D3D12Backend::MakeDraw(Maker& maker, const DrawCall& draw)
 
     if (!part)
         SetDrawing(true);
+    if (draw.tracesRays)
+        BindRays(commands);
     if (indexed)
         commands.Add([count = draw.count, instances = draw.instances, first = draw.first,
                       baseVertex = draw.baseVertex](List* list, const std::byte*)

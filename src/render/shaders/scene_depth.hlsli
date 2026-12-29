@@ -9,7 +9,7 @@ cbuffer ScenePassConstants : register(b0)
     float4 projection;   // the depth's scale, with 1 added, and offset, and one over the scales of x and y
     int2 direction;      // of the blur
     int pixelsPerTexel;  // the scene's
-    int sampleCount;
+    int sampleCount;     // 0 when rays have found what's mirrored
 };
 
 Texture2D<float> sceneDepth : register(t0);

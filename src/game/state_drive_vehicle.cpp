@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <iterator>
 
 #include "core/asset_id.h"
@@ -10,6 +9,7 @@
 #include "core/inline_array.h"
 #include "core/io/file_requests.h"
 #include "core/io/file_streamer.h"
+#include "core/sort.h"
 #include "core/string_util.h"
 #include "game/actor_body.h"
 #include "game/actor_body_reach.h"
@@ -1348,8 +1348,7 @@ void entityStateDriveVehicle_Slot5_helper_8245D6A8(Entity* entity, Entity* vehic
     Entity** const attachedEnd = vehicle->attachedEnd;
     for (Entity** attached = vehicle->attached; attached < attachedEnd; ++attached)
         AddNamedBlocks(&list, *attached);
-    if (list.end > list.data)
-        std::qsort(list.data, list.count, list.elementSize, WStrPtr_QsortCompare);
+    InlineArray_Sort(&list, WStrPtr_QsortCompare);
 
     bool take = asset == 0;
     bool previous = false;
@@ -2091,7 +2090,7 @@ int32_t entityStateDriveVehicle_Slot6_helper_8245D910(Entity* entity, Entity* ve
         for (WayOut& way : ways)
             way.stickMatch = Dot(
                 Vec3_Normalize(Minus(Common_util_82208AE8(way.position, way.yaw, 1.0f), entity->position)), *direction);
-        std::qsort(ways, std::size(ways), sizeof(ways[0]), entityStateDriveVehicle_QsortCompareDesc);
+        Sort_Elements(ways, std::size(ways), sizeof(ways[0]), entityStateDriveVehicle_QsortCompareDesc);
     }
 
     const float radius = entity->modelScale * entity->body->radius * entity->scaleZ;

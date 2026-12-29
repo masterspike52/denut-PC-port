@@ -627,14 +627,14 @@ void WorldHook4_helper_82504EC8(WorldLevel* level)
             if (level->playerScores[v].isPlaying)
                 players.push_back(v);
         }
-        std::sort(players.begin(), players.end(),
-                  [level](uint32_t a, uint32_t b) { return WorldHook4_shared_82504728(level, a, b); });
+        std::stable_sort(players.begin(), players.end(),
+                         [level](uint32_t a, uint32_t b) { return WorldHook4_shared_82504728(level, a, b); });
         std::vector<uint32_t> sides;
         if (Multiplayer_IsTeamGame())
         {
             sides = {0, 1};
-            std::sort(sides.begin(), sides.end(),
-                      [level](uint32_t a, uint32_t b) { return WorldHook4_shared_82504A10(level, a, b); });
+            std::stable_sort(sides.begin(), sides.end(),
+                             [level](uint32_t a, uint32_t b) { return WorldHook4_shared_82504A10(level, a, b); });
         }
         WorldHook4_helper_82506208(level, players, sides);
         WorldHook4_shared_8269E788(g_slaveParty);
@@ -681,7 +681,7 @@ void WorldHook4_helper_82504EC8(WorldLevel* level)
         }
         players.push_back(v);
     }
-    std::sort(players.begin(), players.end(), [level](uint32_t a, uint32_t b) {
+    std::stable_sort(players.begin(), players.end(), [level](uint32_t a, uint32_t b) {
         return WorldHook4_shared_82504418(level, Session_FindPlayerByValue(static_cast<int32_t>(a)),
                                           Session_FindPlayerByValue(static_cast<int32_t>(b)));
     });
@@ -802,8 +802,8 @@ void WorldHook4_helper_82504EC8(WorldLevel* level)
             }
         }
         sides = {0, 1};
-        std::sort(sides.begin(), sides.end(),
-                  [level](uint32_t a, uint32_t b) { return WorldHook4_shared_82504840(level, a, b); });
+        std::stable_sort(sides.begin(), sides.end(),
+                         [level](uint32_t a, uint32_t b) { return WorldHook4_shared_82504840(level, a, b); });
         int32_t rank = 0;
         for (uint32_t i = 0; i < sides.size(); ++i)
         {

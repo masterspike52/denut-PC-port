@@ -1,6 +1,5 @@
 #include "game/app.h"
 
-#include <cstdlib>
 #include <cstring>
 
 #include "core/array.h"
@@ -406,9 +405,8 @@ int32_t UIScene_OnInitMessage(UIScene* scene, SceneOpenParams* const* data, int3
     const uint32_t sceneId = (number & 0xFFFF) | (static_cast<uint32_t>(scene->sceneIndex) << 16);
     const SceneTableEntry entry{sceneId, scene->object, 0};
     std::memcpy(Array_Push(&bucket->entries), &entry, bucket->entries->elementSize);
-    const Array* const entries = bucket->entries;
-    if (bucket->sorted && entries->end > entries->begin)
-        std::qsort(entries->begin, Array_Count(entries), entries->elementSize, GameApp_CompareHandles);
+    if (bucket->sorted)
+        Array_Sort(bucket->entries, GameApp_CompareHandles);
     scene->sceneId = sceneId;
 
     const void* initData = nullptr;
@@ -693,9 +691,8 @@ bool SceneTable_Remove(SceneTableBucket* bucket, uint32_t* sceneId)
     *sceneId = kNoScene;
     entry->object = nullptr;
     Array_RemoveElement(bucket->entries, entry);
-    const Array* const entries = bucket->entries;
-    if (bucket->sorted && entries->end > entries->begin)
-        std::qsort(entries->begin, Array_Count(entries), entries->elementSize, GameApp_CompareHandles);
+    if (bucket->sorted)
+        Array_Sort(bucket->entries, GameApp_CompareHandles);
     return true;
 }
 

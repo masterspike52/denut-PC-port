@@ -4,6 +4,7 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #include "core/array.h"
 #include "core/caff.h"
@@ -22,6 +23,7 @@
 #include "game/occlusion.h"
 #include "game/picture_motion.h"
 #include "game/post_process.h"
+#include "game/ray_tracing.h"
 #include "game/volume_clouds.h"
 #include "game/water_render.h"
 #include "game/water_surface.h"
@@ -1392,6 +1394,23 @@ void WorldPatchesPass::Run()
     Group823A8910(commands, device);
 }
 
+bool DataRef_helper_82380470(const RendererPass* pass, const WorldDrawEntry* entry);
+
+// Port only: goes through an entry's draws just for rays to know of them. The game counts the others to see if there are
+// too many.
+void NoteUnseenEntry(DrawContext* context, WorldDrawEntry* entry, const RenderFrameMessage* message)
+{
+    const uint32_t indicesDrawn = context->indicesDrawn;
+    const uint32_t drawCallCount = context->drawCallCount;
+    const OcclusionView* const occlusion = std::exchange(context->occlusion, nullptr);
+    context->occluders = nullptr;
+    if (!(entry->color[3] < 1.0f))
+        Group821DFFF0_8237D1B8(entry, message);
+    context->occlusion = occlusion;
+    context->indicesDrawn = indicesDrawn;
+    context->drawCallCount = drawCallCount;
+}
+
 // 0x8237E4C0. The view's items, each in its cell's lights: with one camera and the worker's splitsView set, only those
 // whose sphere is on the slice's side of biasedPlane. Else slice 2 draws them all and the others record nothing.
 void ViewItemsPass::Run()
@@ -1446,10 +1465,25 @@ void ViewItemsPass::Run()
     {
         const RendererDrawItem& item = items->items[viewport][i];
         WorldDrawEntry* const entry = item.entry;
-        if (!item.isInView)
+        if (!item.isInView && !item.isForRays)
             continue;
         if (BoundingSphere_ClassifyPlane(entry, &frame.biasedPlane) != viewSlice && split)
             continue;
+        if (item.isForRays)
+        {
+            const bool isCaster = DataRef_helper_82380470(this, entry);
+            D3DDevice_NoteForRays(device, item.isInView ? render::RayNotes::Drawn : render::RayNotes::Unseen,
+                                  render::kRayMaskSolid | (isCaster ? render::kRayMaskCaster : 0));
+        }
+        else
+        {
+            D3DDevice_NoteForRays(device, render::RayNotes::None, 0);
+        }
+        if (!item.isInView)
+        {
+            NoteUnseenEntry(context, entry, &message);
+            continue;
+        }
         if (first || item.gridCell != lastCell)
             Group821DFFF0_8237ACC0(lights, context, 4, item.gridCell);
         lastCell = item.gridCell;
@@ -1462,6 +1496,7 @@ void ViewItemsPass::Run()
         Group822E5020_8237D268(this, entry);
         first = false;
     }
+    D3DDevice_NoteForRays(device, render::RayNotes::None, 0);
     context->occluders = nullptr;
     context->occlusion = nullptr;
     Group822E5020_8249FF38(device, 32, worker);
@@ -1603,7 +1638,7 @@ void ReflectionPass::Run()
     constexpr uint32_t kClearColour = 0xFF405080;
     DrawContext* const context = this->context;
     D3DDevice* const device = context->device;
-    if (this->viewport)
+    if (this->viewport || RayTracing_IsOn(buffer, render::kRaysForWater)) // whose rays draw it later
     {
         Group823A8890(commands, device, g_reflectionColourTarget, g_reflectionDepthTarget);
         Group823A8910(commands, device);
@@ -1761,7 +1796,10 @@ void SkyModelsPass::Run()
     device->dirtyStates |= 0x20800;
     Group824A0190(device, worker);
     Group822E5020_8249FE70(device, 32, worker);
+    if (RayTracing_IsOn(buffer))
+        D3DDevice_NoteForRays(device, render::RayNotes::Drawn, render::kRayMaskSky);
     Group822E5020_8239FD90(buffer->world->skyModels, &message, viewport, device, worker, buffer);
+    D3DDevice_NoteForRays(device, render::RayNotes::None, 0);
     Group822E5020_8249FF38(device, 32, worker);
     Group823A8910(commands, device);
 }
@@ -1854,6 +1892,7 @@ void BackToFrontItemsPass::Run()
 
     const RendererDrawItems* const items = drawItems;
     const int32_t last = items->itemCounts[viewport] - 1;
+    bool first = true;
     int32_t lastCell = 0;
     EntryMotionSetter motions(device, buffer, items->drawList, viewport);
     const OcclusionView occlusionView(*buffer->world->renderer->occlusion[viewport], projection, projection);
@@ -1862,11 +1901,20 @@ void BackToFrontItemsPass::Run()
     {
         const RendererDrawItem& item = items->items[viewport][i];
         WorldDrawEntry* const entry = item.entry;
-        if (!item.isInView)
+        if (!item.isInView && !item.isForRays)
             continue;
         if (!(entry->color[3] > kAlphaLimit) && !g_isOnline)
             continue;
-        if (i == last || item.gridCell != lastCell)
+        D3DDevice_NoteForRays(device, !item.isForRays ? render::RayNotes::None
+                                      : item.isInView ? render::RayNotes::Drawn
+                                                      : render::RayNotes::Unseen,
+                              render::kRayMaskSeeThrough);
+        if (!item.isInView)
+        {
+            NoteUnseenEntry(context, entry, &message);
+            continue;
+        }
+        if (first || item.gridCell != lastCell)
             Group821DFFF0_8237ACC0(lights, context, 4, item.gridCell);
         lastCell = item.gridCell;
         Group822E5020_8237D080(this, entry);
@@ -1875,7 +1923,9 @@ void BackToFrontItemsPass::Run()
             Group821DFFF0_8237D1B8(entry, &entryMessage);
         Group821DFFF0_8237D1B8(entry, &message);
         Group822E5020_8237D268(this, entry);
+        first = false;
     }
+    D3DDevice_NoteForRays(device, render::RayNotes::None, 0);
     context->occlusion = nullptr;
     Group822E5020_824A00C8(device, 64, worker);
     Group823A8910(commands, device);
@@ -1928,7 +1978,8 @@ void DataRef_helper_8237F7F0(DrawItemSortPass* pass)
     for (int32_t i = 0; i < count; ++i)
     {
         const RendererDrawItem& item = items->items[viewport][i];
-        if (!item.isInFirstCascade && !item.isInSecondCascade && !item.isInView && !item.isInShadowTile)
+        if (!item.isInFirstCascade && !item.isInSecondCascade && !item.isInView && !item.isInShadowTile &&
+            !item.isForRays)
             continue;
         const WorldDrawEntry* const entry = item.entry;
         ModelInstance* const model = entry->model;
@@ -1962,6 +2013,7 @@ void DrawItemSortPass::Run()
     DataRef_helper_8237A6E0(&buffer->lightChanges, lights, spatial);
     const int32_t viewport = this->viewport;
     RendererDrawItems* const items = drawItems;
+    items->hasRays = RayTracing_IsOn(buffer);
     for (int32_t i = 0; i < items->itemCounts[viewport]; ++i)
     {
         RendererDrawItem& item = items->items[viewport][i];
@@ -1981,6 +2033,7 @@ void DrawItemSortPass::Run()
         if ((flags & 0x4000) || (flags & 0x20000))
             DataRef_helper_82378788(items, spatial, viewport, buffer->views[viewport].view, i, buffer->drawListIndex);
     }
+    RayTracing_MarkItems(items, buffer, viewport);
     DataRef_helper_8237F7F0(this);
 
     // The key is the squared distance from the camera as a half float.

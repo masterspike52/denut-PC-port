@@ -5,8 +5,11 @@
 // what render::WorkOutShine leaves of its material.
 static const uint kReads = 6;
 
-Texture2D<float4> flatTextures[kReads] : register(t0);
-SamplerState materialSamplers[kReads] : register(s0);
+static const uint kAllReads = 10; // model.hlsl's
+
+Texture2D<float4> flatTextures[kAllReads] : register(t0);
+TextureCube<float4> cubeTextures[kAllReads] : register(t16);
+SamplerState materialSamplers[kAllReads] : register(s0);
 
 // render::ShineMaterial. Each sum is of a read's four components times these, and the number.
 cbuffer ShineMaterial : register(b2)
@@ -25,7 +28,9 @@ cbuffer ShineMaterial : register(b2)
     float2 bumpsNumber;
     float2 moreNumber;
     float blends; // 1 when the second bumps take the first ones' place by the mask, 0 when they're added
-    float3 unused;
+    uint picture; // 1 + the read that's the game's picture of the surroundings, and 0x100 for a cube, or 0
+    float2 unused;
+    float4 pictureTint; // what the material multiplies it by
 };
 
 uint Byte(uint2 words, uint index)
@@ -75,7 +80,7 @@ float3 NormalOf(PixelInput input, float4 reads[kReads])
     return Normalized(normal);
 }
 
-float4 main(PixelInput input) : SV_Target0
+float4 ShineOf(PixelInput input)
 {
     const uint used = Byte(slots, 7);
     float4 reads[kReads];
@@ -96,5 +101,54 @@ float4 main(PixelInput input) : SV_Target0
     shine.normal = float3(dot(normal, ViewRow(0).xyz), dot(normal, ViewRow(1).xyz), -dot(normal, ViewRow(2).xyz));
     shine.strength = any(normal) ? max(gleam, surroundings) : 0.0;
     shine.polish = surroundings > gleam ? max(polish, 0.75) : polish;
-    return PackShine(shine);
+    return PackShine(shine, picture && surroundings > gleam);
+}
+
+// Some metals only have their colour from the picture, so its hue as a whole is that of what they mirror.
+float4 TintOf()
+{
+    static const float kLeast = 100.0; // more levels than any texture has
+    float3 colour = 0.0;
+    [unroll]
+    for (uint i = 0; i < kAllReads; ++i)
+    {
+        [branch]
+        if ((picture & 0xFF) == i + 1)
+        {
+            [unroll]
+            for (int side = -1; side <= 1; side += 2)
+            {
+                [branch]
+                if (picture >> 8)
+                {
+                    const float3 along = float(side) * float3(1.0, 0.5, 0.5);
+                    colour += Arranged(cubeTextures[i].SampleLevel(materialSamplers[i], along.xyz, kLeast), i).xyz;
+                    colour += Arranged(cubeTextures[i].SampleLevel(materialSamplers[i], along.yxz, kLeast), i).xyz;
+                    colour += Arranged(cubeTextures[i].SampleLevel(materialSamplers[i], along.yzx, kLeast), i).xyz;
+                }
+                else
+                {
+                    const float2 place = 0.5 + float(side) * float2(0.15, 0.15);
+                    colour += Arranged(flatTextures[i].SampleLevel(materialSamplers[i], place, kLeast), i).xyz;
+                    colour += Arranged(flatTextures[i].SampleLevel(materialSamplers[i], float2(place.x, 1.0 - place.y), kLeast), i).xyz;
+                }
+            }
+        }
+    }
+    const float most = max(colour.x, max(colour.y, colour.z));
+    return float4((most > 0.0 ? colour / most : 1.0) * pictureTint.xyz, 1.0);
+}
+
+float4 main(PixelInput input, out float4 hue : SV_Target1) : SV_Target0
+{
+    hue = TintOf();
+    return ShineOf(input);
+}
+
+// Glass isn't in the scene's depths, so it brings its own.
+float4 WithDepth(PixelInput input, out float4 hue : SV_Target1, out float depth : SV_Target2) : SV_Target0
+{
+    hue = TintOf();
+    depth = input.position.z;
+    return ShineOf(input);
 }

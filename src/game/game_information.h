@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "game/app.h"
+#include "game/graphics_options.h"
 #include "game/xui_list.h"
 
 struct Leaderboard;
@@ -77,6 +78,8 @@ struct GameInformation : UIScene
     // Not the Xbox's.
     int32_t showsGraphics = 0;    // the params'
     int32_t wantsBack = 0;        // set once back is pressed on the graphics options; the scene it's in leaves them
+    GraphicsPage graphicsPage = GraphicsPage::Options;
+    GraphicsPage wantedGraphicsPage = GraphicsPage::Options; // which vf6 turns to
     uint32_t lastSelectFrame = 0; // when an option was last picked, as a press can come from the list and the A button
 };
 
@@ -90,6 +93,7 @@ struct GameInformationMenuList : XuiClassList
 
     int32_t itemCount = 0; // 0x1C, the item count
     int32_t showsGraphics = 0; // not the Xbox's: set while its items are the graphics options
+    GraphicsPage graphicsPage = GraphicsPage::Options; // and which of them
 };
 
 // The "GameStatsList" list (vtable 0x8214D330), 36 bytes on the Xbox: a page of the game's stats.
@@ -164,6 +168,8 @@ int32_t UsesStr_detailedstatistics_82562AA8(GameInformation* scene, void* source
                                             int32_t* handled); // 0x82562AA8
 // Port-only. A press while it lists the graphics options: A and right take the next value, left the one before.
 int32_t GameInformation_OnGraphicsPress(GameInformation* scene, void* source);
+// Port-only. Back from the graphics options: from the RTX page to the first one, and from that to where they were opened.
+void GameInformation_GoBackInGraphics(GameInformation* scene);
 // Port-only. Gives the scene it's in its toolbar and title back, before the graphics options close.
 void GameInformation_LeaveGraphics(GameInformation* scene);
 void GameInformation_RegisterClasses(); // 0x82562DD0

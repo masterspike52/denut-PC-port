@@ -847,8 +847,7 @@ int32_t entityMindPlayer_util_82631D68(VehicleEditor* editor, int32_t fromPrevio
         places.count = 0;
         editor->cursor = editor->mirrorCell;
         entityMindPlayer_util_helper_82632870(editor);
-        if (places.end > places.data)
-            std::qsort(places.data, places.count, places.elementSize, entityMindPlayer_callback_826340D8);
+        InlineArray_Sort(&places, entityMindPlayer_callback_826340D8);
         Vec4 rotation = kBlockTurns[turn];
         const int32_t extra = editor->isInGarage ? entityMindPlayer_util_824EB010(editor->garage, editor->player) : 0;
         for (;;)

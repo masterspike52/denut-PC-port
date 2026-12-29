@@ -7,6 +7,8 @@
 #include "assets/d3d_texture.h"
 #include "core/math.h"
 #include "game/display.h"
+#include "render/ray_effects.h"
+#include "render/ray_instance.h"
 
 // Direct3D, D3DX and XGraphics as the Xbox has them: what the game calls of them, not decompiled code.
 
@@ -313,15 +315,28 @@ void D3DDevice_DirtySamplerStates(D3DDevice* device, uint32_t count);
 void D3DDevice_SetMotion(D3DDevice* device, const Matrix44* motion);
 // Port-only: the draws while it's set only show once all of them can be drawn, for those that later ones have to cover.
 void D3DDevice_SetDrawsTogether(D3DDevice* device, bool together);
+// Port-only, for command buffers: whether the models drawn from here on are there for rays, and to which: a kRayMask.
+void D3DDevice_NoteForRays(D3DDevice* device, render::RayNotes notes, uint8_t mask);
 // Port-only: darkens the corners of what the targets have in the viewport: its x, y, width and height. The projection is
 // the depth's scale and offset, and one over the scales of x and y.
 void D3DDevice_DrawOcclusion(D3DDevice* device, const float (&viewport)[4], const float (&projection)[4],
                              uint32_t samples, bool isHalfSize);
-// Port-only: mirrors what the targets have in the shiny surfaces that were drawn to them since BeginReflections. A ray
-// for each pixel of those goes over the picture in that many steps.
-void D3DDevice_BeginReflections(D3DDevice* device);
+// Port-only: mirrors what the targets have in the shiny surfaces that were drawn to them since BeginReflections, or only
+// in the glass. A ray for each pixel of those goes over the picture in that many steps, or through the scene.
+void D3DDevice_BeginReflections(D3DDevice* device, bool isOfGlass);
 void D3DDevice_DrawReflections(D3DDevice* device, const float (&viewport)[4], const float (&projection)[4],
-                               uint32_t steps, bool isHalfSize);
+                               uint32_t steps, bool isHalfSize, bool tracesRays);
+// Port-only: the command buffers run between these two are of the scene that the targets get next. They only give the rays
+// depths to start from and models to hit, and then the light that those find is there for the rest of the frame.
+void D3DDevice_BeginRayDepths(D3DDevice* device, const float (&viewport)[4], const float (&projection)[4],
+                              const render::RaySettings& settings);
+void D3DDevice_TraceRays(D3DDevice* device);
+// Port-only: after that, has rays draw what still water at a height mirrors, to a target and from there into a texture.
+void D3DDevice_MirrorInWater(D3DDevice* device, D3DSurface* target, const D3DTexture& texture, float height);
+// Port-only: adds what the sun lights up in the air to the first target, if the frame has traced rays for the overhaul.
+void D3DDevice_AddSunbeams(D3DDevice* device);
+// Port-only: draws the debug view that BeginRayDepths was told of over the first target, if the frame has traced rays.
+void D3DDevice_ShowRays(D3DDevice* device);
 // Port-only: smooths the edges in the first target, which can't be multisampled, with SMAA or else FXAA.
 void D3DDevice_SmoothEdges(D3DDevice* device, bool isThorough);
 // Port-only: from here on the frame may be drawn several times, up to how things were at that time.

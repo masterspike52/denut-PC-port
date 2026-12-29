@@ -30,6 +30,7 @@ public:
 private:
     render::KeptModel* Choose(KeptItem& item);
     void AddMaterial(const KeptItem& item, render::KeptDraw* draw);
+    void NoteForRays(const render::KeptDraw& draw, uint32_t copies, bool castsShadow);
     bool IsHidden(const KeptItem& item, uint32_t first, uint32_t copies) const;
     void NoteOccluder(const KeptItem& item, uint32_t first, uint32_t copies);
 

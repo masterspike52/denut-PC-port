@@ -16,6 +16,7 @@ pixel occlusion.hlsl Blur -
 pixel occlusion.hlsl Darken -
 pixel occlusion.hlsl DarkenSamples -
 pixel model_shine.hlsl main -
+pixel model_shine.hlsl WithDepth -
 pixel reflections.hlsl Shines -
 pixel reflections.hlsl ShinesOfSamples -
 pixel reflections.hlsl Blocks -

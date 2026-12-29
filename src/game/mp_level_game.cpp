@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <string>
@@ -1561,7 +1560,7 @@ void WorldHook4_helper_82509188(WorldLevel* level)
     }
     if (entries.end != entries.data)
     {
-        std::qsort(entries.data, entries.count, entries.elementSize, WorldHook4_helper_82509040);
+        InlineArray_Sort(&entries, WorldHook4_helper_82509040);
         uint32_t place = 0;
         int32_t previous = 0;
         if (first)

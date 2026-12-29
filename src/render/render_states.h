@@ -19,6 +19,11 @@ constexpr uint32_t kAlphaAlways = 7; // the D3DCMPFUNC without a test
 uint32_t AlphaFuncOf(const RenderStates& states);
 bool IsCoveredByAlpha(const RenderStates& states); // the alpha says how many of a pixel's samples are drawn
 
+bool IsBlended(const RenderStates& states);
+uint8_t CullOf(const RenderStates& states); // as PipelineState::cull
+// RaySurface::alphaReference for draws that are blended, or 0 when it's in a way that rays don't know.
+float SeeThroughOf(const RenderStates& states);
+
 // Blending, depth, stencil and rasterizer states. culls is false for primitives that have no faces.
 void ApplyStates(const RenderStates& states, uint32_t writes, bool culls, PipelineState* pipeline);
 void ApplyValues(const RenderStates& states, DrawCall* draw); // the blend factor and the stencil reference

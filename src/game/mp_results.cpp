@@ -323,7 +323,8 @@ void WorldHook4_util_824DD340(MultiplayerResultsState* prompts)
         SeriesResults* const series = prompts->seriesResults;
         if (!series->players.empty())
         {
-            std::sort(series->playersByPoints.begin(), series->playersByPoints.end(), WorldHook4_shared_824DE080{series, true});
+            std::stable_sort(series->playersByPoints.begin(), series->playersByPoints.end(),
+                             WorldHook4_shared_824DE080{series, true});
             int32_t place = 0;
             int32_t index = 0;
             int32_t last = series->players[series->playersByPoints.front()].points;
@@ -358,7 +359,8 @@ void WorldHook4_util_824DD340(MultiplayerResultsState* prompts)
                     entry.points += points;
                     entry.lastPoints = points;
                 }
-                std::sort(series->sidesByPoints.begin(), series->sidesByPoints.end(), WorldHook4_shared_824DE080{series, false});
+                std::stable_sort(series->sidesByPoints.begin(), series->sidesByPoints.end(),
+                                 WorldHook4_shared_824DE080{series, false});
                 int32_t rank = 0;
                 int32_t previous = series->sides[series->sidesByPoints.front()].points;
                 for (uint32_t sideIndex : series->sidesByPoints)

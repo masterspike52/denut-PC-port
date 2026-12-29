@@ -94,8 +94,9 @@ HuffmanTree::HuffmanTree(uint32_t count, const uint32_t* weights, bool escape)
         queue[i] = leaves[i];
     while (queue.size() > 1)
     {
-        std::sort(queue.begin(), queue.end(),
-                  [](const HuffmanNodeBase* a, const HuffmanNodeBase* b) { return a->weight < b->weight; });
+        // Stable, so that players on different systems get the same codes.
+        std::stable_sort(queue.begin(), queue.end(),
+                         [](const HuffmanNodeBase* a, const HuffmanNodeBase* b) { return a->weight < b->weight; });
         HuffmanNodeBase* const first = queue.front();
         queue.pop_front();
         HuffmanNodeBase* const second = queue.front();

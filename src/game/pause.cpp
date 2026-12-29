@@ -832,7 +832,7 @@ int32_t Pause::vf13(void* source, int32_t key, uint8_t user)
         return 1;
     if (source == backButton && showsGraphics)
     {
-        gameInformation->wantsBack = 1;
+        GameInformation_GoBackInGraphics(gameInformation);
         return 1;
     }
     if ((source == backButton || source == startButton) && !isBackBlocked && XuiControlIsEnabled(toolBarListControl))

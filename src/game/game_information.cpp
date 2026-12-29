@@ -348,7 +348,7 @@ int32_t GameInformation::OnInit(const void* data)
     DeleteAllItems(menu);
     showsGraphics = params->showsGraphics;
     menu->showsGraphics = showsGraphics;
-    menu->itemCount = showsGraphics ? GraphicsOptions_Count() : g_infoMenuEntryCount;
+    menu->itemCount = showsGraphics ? GraphicsOptions_Count(graphicsPage) : g_infoMenuEntryCount;
     Common_util_823B2130(menu, menu->itemCount);
     Common_util_82570CA0(menu->object, 0);
     if (showsGraphics)
@@ -469,7 +469,7 @@ int32_t GameInformation_OnGraphicsPress(GameInformation* scene, void* source)
 {
     if (source == scene->backButton)
     {
-        scene->wantsBack = 1;
+        GameInformation_GoBackInGraphics(scene);
         return 1;
     }
     int32_t direction = 0;
@@ -486,21 +486,56 @@ int32_t GameInformation_OnGraphicsPress(GameInformation* scene, void* source)
         direction = 1;
         scene->lastSelectFrame = g_frameCount;
     }
+    const GraphicsPage page = scene->graphicsPage;
     const int32_t index = XuiSend_XM_2007(scene->menuListHandle);
-    if (!direction || index < 0 || index >= GraphicsOptions_Count())
+    if (!direction || index < 0 || index >= GraphicsOptions_Count(page) || scene->wantedGraphicsPage != page)
         return 1;
+    if (GraphicsOptions_OpensRtx(page, index))
+    {
+        if (source != scene->leftButton)
+            scene->wantedGraphicsPage = GraphicsPage::Rtx;
+        return 1;
+    }
 
-    GraphicsOptions_Step(index, direction);
-    char16_t text[kTextSize] = {};
-    GraphicsOptions_GetText(index, text, kTextSize);
+    GraphicsOptions_Step(page, index, direction);
     const XuiClassList* const menu =
         ListFromHandle(scene->menuListHandle, g_infoMenuListClass, g_infoMenuListBaseClass, u"GameInformationMenuList");
-    GameListItem* const item = menu->Item(index);
-    ListItem_SetText(item, 0, text);
-    if (void* const control = XuiSend_XM_2009(scene->menuListHandle, index))
-        XuiControlSetText(control, item->columns[0].text);
+    for (int32_t row = 0; row < GraphicsOptions_Count(page); ++row) // all, as an option can change what others say
+    {
+        char16_t text[kTextSize] = {};
+        GraphicsOptions_GetText(page, row, text, kTextSize);
+        GameListItem* const item = menu->Item(row);
+        ListItem_SetText(item, 0, text);
+        if (void* const control = XuiSend_XM_2009(scene->menuListHandle, row))
+            XuiControlSetText(control, item->columns[0].text);
+    }
     PlaySound(kMoveSound);
     return 1;
+}
+
+void GameInformation_GoBackInGraphics(GameInformation* scene)
+{
+    if (scene->graphicsPage == GraphicsPage::Options)
+        scene->wantsBack = 1;
+    else
+        scene->wantedGraphicsPage = GraphicsPage::Options;
+}
+
+// The list's items change here and not at the press, which comes from inside the list.
+static void TurnGraphicsPage(GameInformation* scene)
+{
+    const GraphicsPage page = scene->wantedGraphicsPage;
+    const bool isRtx = page == GraphicsPage::Rtx;
+    scene->graphicsPage = page;
+    auto* const menu = static_cast<GameInformationMenuList*>(
+        ListFromHandle(scene->menuListHandle, g_infoMenuListClass, g_infoMenuListBaseClass, u"GameInformationMenuList"));
+    DeleteAllItems(menu);
+    menu->graphicsPage = page;
+    menu->itemCount = GraphicsOptions_Count(page);
+    Common_util_823B2130(menu, menu->itemCount);
+    Common_util_82570DF8(menu->object, isRtx ? 0 : GraphicsOptions_Count(page) - 1); // back on the row it was opened from
+    Common_util_82A25780(scene->titleText, isRtx ? u"RTX" : u"GRAPHICS");
+    PlaySound(isRtx ? kSelectSound : kBackSound);
 }
 
 void GameInformation_LeaveGraphics(GameInformation* scene)
@@ -936,6 +971,8 @@ int32_t UsesStr_detailedstatistics_82562AA8(GameInformation* scene, void* source
 // 0x82562C50. Goes back to the menu once a board's error box closes, and keeps a replay downloading.
 void GameInformation::vf6(float)
 {
+    if (showsGraphics && graphicsPage != wantedGraphicsPage)
+        TurnGraphicsPage(this);
     if (currentPage != kStateLeaderboardView)
         return;
     if (leaderboard->state == kBoardErrorClosed)
@@ -959,7 +996,7 @@ int32_t GameInformationMenuList::vf10(int32_t index, GameListItem* item)
     char16_t text[kTextSize] = {};
     if (showsGraphics)
     {
-        GraphicsOptions_GetText(index, text, kTextSize);
+        GraphicsOptions_GetText(graphicsPage, index, text, kTextSize);
         ListItem_SetText(item, 0, text);
         return 1;
     }

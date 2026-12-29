@@ -9,6 +9,8 @@ Texture2D<float4> shines : register(t3); // the same in the size of the passes
 Texture2D<float4> scene : register(t4);
 Texture2D<float4> mirrored : register(t5); // the colour times how much of it there is, and that
 Texture2D<float2> blocks : register(t6); // Blocks's
+Texture2D<float4> sceneTints : register(t7);
+Texture2DMS<float4> sampledSceneTints : register(t7);
 SamplerState smoothSampler : register(s0);
 
 static const float kFarthest = 400.0; // that a ray goes, in metres
@@ -227,6 +229,12 @@ float AmountOf(Shine shine, float2 position)
     return shine.strength * lerp(kHeadOn, 1.0, flat * flat * flat);
 }
 
+// Rays take the place of the game's pictures of the surroundings, which some metals only have their colour from.
+float4 Tinted(float4 colour, float3 tint)
+{
+    return float4(sampleCount ? colour.xyz : colour.xyz * tint, colour.w);
+}
+
 float4 Mix(float4 position : SV_Position) : SV_Target0
 {
     const int2 pixel = int2(position.xy);
@@ -234,7 +242,7 @@ float4 Mix(float4 position : SV_Position) : SV_Target0
     if (shine.strength <= 0.0)
         discard;
     const float away = DistanceOf(sceneDepth.Load(int3(pixel, 0)));
-    return MirroredFor(pixel, shine, away) * AmountOf(shine, position.xy);
+    return Tinted(MirroredFor(pixel, shine, away), sceneTints.Load(int3(pixel, 0)).xyz) * AmountOf(shine, position.xy);
 }
 
 // The part of a pixel that's shiny counts, and the first sample of that part for what it mirrors.
@@ -245,6 +253,7 @@ float4 MixSamples(float4 position : SV_Position) : SV_Target0
     uint count;
     sampledSceneShine.GetDimensions(size.x, size.y, count);
     Shine shine = (Shine)0;
+    float3 tint = 1.0;
     float away = 0.0;
     float amount = 0.0;
     [loop]
@@ -258,11 +267,12 @@ float4 MixSamples(float4 position : SV_Position) : SV_Target0
             if (shine.strength <= 0.0)
             {
                 shine = there;
+                tint = sampledSceneTints.Load(pixel, i).xyz;
                 away = DistanceOf(sampledSceneDepth.Load(pixel, i));
             }
         }
     }
     if (amount <= 0.0)
         discard;
-    return MirroredFor(pixel, shine, away) * (amount / float(count));
+    return Tinted(MirroredFor(pixel, shine, away), tint) * (amount / float(count));
 }

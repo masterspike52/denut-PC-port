@@ -58,7 +58,9 @@ struct KeptModel
     bool hasLive;           // textures that the GPU can draw to
     uint32_t materialBytes; // 0 when each draw brings its own
     std::unique_ptr<std::byte[]> material; // so much of a MaterialConstants
+    std::unique_ptr<std::byte[]> bareMaterial; // the same after DropSurroundings, when it's shiny and had any
     std::unique_ptr<const ShineMaterial> shine; // when it's shiny
+    std::unique_ptr<const RaySurface> raySurface; // null when each draw brings its own material, or nothing traces rays
     uint32_t readCount;
     std::unique_ptr<TextureFetch[]> textures; // one for each read, as are the samplers
     std::unique_ptr<SamplerFetch[]> samplers;

@@ -6,6 +6,7 @@
 #include <deque>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -21,6 +22,9 @@
 #include "render/flat_map.h"
 #include "render/kept_models.h"
 #include "render/material.h"
+#include "render/ray_surface.h"
+#include "render/render_states.h"
+#include "render/renderer.h"
 #include "render/shine.h"
 
 using namespace render;
@@ -96,6 +100,7 @@ struct KeptItem
     uint64_t frame = UINT64_MAX; // the last that it was looked at in
     bool isKept = false;
     bool changesFixed = false; // the game has written to its fixed registers, so they're read each time
+    bool isOnlyForRays = false; // it has blend shapes, mostly a face's: rays get it without those, and it's not drawn kept
 
     KeptVertexData vertexData{};
     const Program* pixel = nullptr;
@@ -115,6 +120,7 @@ struct KeptItem
 
     std::shared_ptr<const ModelMesh> mesh; // or null, for good when knowsMesh is set
     bool knowsMesh = false;
+    std::optional<bool> castsShadow; // once it's asked for
 };
 
 struct KeptPlace
@@ -254,7 +260,8 @@ public:
     bool Read()
     {
         const RenderGraphDrawItem& item = m_kept.item;
-        if (item.extraStreams && CaffAt<const uint32_t>(item.extraStreams)[1])
+        m_kept.isOnlyForRays = item.extraStreams && CaffAt<const uint32_t>(item.extraStreams)[1];
+        if (m_kept.isOnlyForRays && !TracesRays())
             return false;
         if (item.shaderConstants)
         {
@@ -282,7 +289,9 @@ private:
         ModelVertexData& data = kept.data;
         const uint32_t perDraw = static_cast<const RenderGraphPasses*>(m_graph.passes)->matricesPerDraw;
         const bool isBatched = perDraw > 1;
-        if (data.shapes || data.clipRow != m_graph.graph->worldViewRegister || (data.batched != 0) != isBatched ||
+        if (std::exchange(data.shapes, 0) && !m_kept.isOnlyForRays)
+            return false;
+        if (data.clipRow != m_graph.graph->worldViewRegister || (data.batched != 0) != isBatched ||
             perDraw > kMostCopies)
             return false;
 
@@ -471,6 +480,25 @@ bool HasChangedFixed(const KeptItem& kept)
     return false;
 }
 
+// Whether the graph draws the same triangles into the shadow maps: passes 5 and 6 are those for it. Characters can have a
+// simpler body for that, which stands for all of theirs.
+bool CastsShadow(const RenderGraphDrawItem& item, const RenderGraphInstance& graph, bool isCharacter)
+{
+    const auto* const indices = BufferOf<D3DIndexBuffer>(item.indexBuffer);
+    for (const RenderGraphPass& pass : std::span(static_cast<const RenderGraphPasses*>(graph.passes)->passes + 5, 2))
+    {
+        for (const auto& entry : std::span(CaffAt<const RenderGraphDrawEntry>(pass.entries), pass.entryCount))
+        {
+            for (const auto& other : std::span(CaffAt<const RenderGraphDrawItem>(entry.items), entry.itemCount))
+            {
+                if (isCharacter || BufferOf<D3DIndexBuffer>(other.indexBuffer) == indices)
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
 // Once a frame: another model can have come to the item's address, or the game can have changed what it leads to.
 void Look(KeptItem& kept, const RenderGraphDrawItem& item, const RenderGraphInstance& graph, uint64_t frame)
 {
@@ -606,6 +634,14 @@ KeptModel* MakeModel(const KeptItem& kept, std::span<const BoundRead> reads, con
         model->isShiny = WorkOutShine(*kept.material, material, &shine);
         if (model->isShiny)
             model->shine = std::make_unique<const ShineMaterial>(shine);
+        if (TracesRays())
+            model->raySurface =
+                std::make_unique<const RaySurface>(WorkOutRaySurface(model->vertexData, kept.material, &material));
+        if (TracesRays() && model->isShiny && DropSurroundings(*kept.material, &material))
+        {
+            model->bareMaterial = std::make_unique_for_overwrite<std::byte[]>(model->materialBytes);
+            std::memcpy(model->bareMaterial.get(), &material, model->materialBytes);
+        }
     }
     model->readCount = static_cast<uint32_t>(reads.size());
     model->textures = std::make_unique<TextureFetch[]>(reads.size());
@@ -815,6 +851,42 @@ void KeptPass::NoteOccluder(const KeptItem& kept, uint32_t first, uint32_t copie
     }
 }
 
+// Notes down what's solid, or solid in parts, and what's blended over that.
+void KeptPass::NoteForRays(const KeptDraw& draw, uint32_t copies, bool castsShadow)
+{
+    constexpr uint32_t kDepthTest = 2;
+    constexpr uint32_t kDepthTestAndWrite = 6;
+    const RenderStates states{.alphaTest = m_device->alphaTest, .rasterMode = m_device->rasterMode,
+                              .blendModes = m_device->blendModes, .blendEnable = m_device->blendEnable};
+    const bool isSky = m_device->rayMask == kRayMaskSky;
+    const bool isSeeThrough = IsBlended(states);
+    if (m_isFur || !draw.model->pixel || (isSeeThrough && isSky))
+        return;
+    const uint32_t needed = isSeeThrough ? kDepthTest : isSky ? 0 : kDepthTestAndWrite;
+    if ((m_device->depthStencil & needed) != needed)
+        return;
+    const float reference = isSeeThrough                            ? SeeThroughOf(states)
+                            : AlphaFuncOf(states) != kAlphaAlways ? std::max(m_device->alphaReference, 0.004f)
+                            : IsCoveredByAlpha(states)            ? 0.5f
+                                                                  : 0.0f;
+    if (isSeeThrough && reference == 0.0f)
+        return;
+    const uint8_t mask = isSeeThrough  ? kRayMaskSeeThrough
+                         : castsShadow ? m_device->rayMask
+                                       : static_cast<uint8_t>(m_device->rayMask & ~kRayMaskCaster);
+    if (!mask)
+        return;
+    const RaySurface* surface = draw.model->raySurface.get();
+    if (!surface)
+    {
+        auto* const own = static_cast<RaySurface*>(m_device->list->arena.Allocate(sizeof(RaySurface)));
+        *own = WorkOutRaySurface(draw.model->vertexData, draw.materialFrom, draw.material);
+        surface = own;
+    }
+    m_device->list->rays.push_back({draw.model, draw.place, copies, draw.indexCount / std::max(copies, 1u), draw.bones,
+                                    surface, reference, mask, CullOf(states)});
+}
+
 bool KeptPass::Draw(const RenderGraphDrawItem& item)
 {
     if (!m_device)
@@ -825,16 +897,20 @@ bool KeptPass::Draw(const RenderGraphDrawItem& item)
         Look(kept, item, *m_graph, m_frame);
     // An item without a pixel shader keeps the device's.
     KeptModel* const model = kept.isKept && (item.pixelShader || !m_device->pixelShader) ? Choose(kept) : nullptr;
-    if (!model)
-    {
+    const bool isOnlyForRays = kept.isOnlyForRays;
+    if (!model || isOnlyForRays)
         m_isSame = false;
+    if (!model || (isOnlyForRays && m_device->rayNotes == RayNotes::None))
         return false;
-    }
 
     // These have to be the same as in Group821DFFF0_82376B98.
     const uint32_t indexCount = CaffAt<const uint32_t>(item.indexBuffer)[1];
-    m_context->indicesDrawn += static_cast<uint32_t>(m_context->matrixCount) * indexCount;
-    m_context->drawCallCount += static_cast<uint32_t>(m_context->fullDrawCount + (m_context->leftoverMatrices > 0 ? 1 : 0));
+    if (!isOnlyForRays)
+    {
+        m_context->indicesDrawn += static_cast<uint32_t>(m_context->matrixCount) * indexCount;
+        m_context->drawCallCount +=
+            static_cast<uint32_t>(m_context->fullDrawCount + (m_context->leftoverMatrices > 0 ? 1 : 0));
+    }
 
     Arena& arena = m_device->list->arena;
     KeptDraw common{};
@@ -852,8 +928,9 @@ bool KeptPass::Draw(const RenderGraphDrawItem& item)
         common.indexCount = std::min(indexCount * std::max(copies, 1u), indicesThere);
         if (!common.indexCount)
             return;
-        const bool hasMesh = m_context->occlusion && kept.mesh;
-        if (hasMesh && IsHidden(kept, first, std::max(copies, 1u)))
+        const bool hasMesh = m_context->occlusion && kept.mesh && !isOnlyForRays;
+        const bool isHidden = hasMesh && IsHidden(kept, first, std::max(copies, 1u));
+        if (isHidden && m_device->rayNotes == RayNotes::None)
             return;
         KeptPlace place = FindPlace(*m_context, arena, first, copies);
         if (!kept.own.empty())
@@ -861,6 +938,14 @@ bool KeptPass::Draw(const RenderGraphDrawItem& item)
                                arena);
         common.place = place.rows;
         common.placeRows = place.count;
+        if (m_device->rayNotes != RayNotes::None)
+        {
+            if (!kept.castsShadow)
+                kept.castsShadow = CastsShadow(item, *m_graph, common.bones != nullptr);
+            NoteForRays(common, copies, *kept.castsShadow);
+        }
+        if (isHidden || isOnlyForRays || m_device->rayNotes == RayNotes::Unseen)
+            return;
         AddKeptDraw(*m_device, model->pixel != nullptr, model->readsShadows, m_isSame) = common;
         m_isSame = true;
         if (hasMesh && m_context->occluders)
@@ -872,5 +957,5 @@ bool KeptPass::Draw(const RenderGraphDrawItem& item)
         draw(m_context->batchesMatrices ? i * perDraw : i, m_context->batchesMatrices ? perDraw : 0);
     if (m_context->batchesMatrices && m_context->leftoverMatrices > 0)
         draw(fullDraws * perDraw, static_cast<uint32_t>(m_context->leftoverMatrices));
-    return true;
+    return !isOnlyForRays;
 }

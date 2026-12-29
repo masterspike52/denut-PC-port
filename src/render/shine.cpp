@@ -16,6 +16,7 @@ namespace
 constexpr uint8_t kCompareEqual = 3;
 constexpr uint8_t kCompareAlways = 8;
 constexpr uint8_t kStencilKeep = 1;
+constexpr uint8_t kBlendWithoutSourceAlpha = 6;
 constexpr uint8_t kWriteAll = 0xF;
 constexpr uint8_t kWriteColour = 7;
 
@@ -121,6 +122,40 @@ float SetBrightness(const Sum& sum, float (&scale)[4], float* number)
     return std::max(most, 0.0f);
 }
 
+// Its hue where the read is white, with the strongest of the three at 1.
+void SetTint(const Sum& sum, float (&tint)[4])
+{
+    float most = 0.0f;
+    for (uint32_t i = 0; i < 3; ++i)
+    {
+        tint[i] = std::max(sum.number[i] + (sum.read != kNoMaterialIndex ? sum.scale[i] : 0.0f), 0.0f);
+        most = std::max(most, tint[i]);
+    }
+    for (uint32_t i = 0; i < 3; ++i)
+        tint[i] = most > 0.0f ? tint[i] / most : 1.0f;
+}
+
+bool IsPicture(const MaterialData& material, const MaterialTermData& term)
+{
+    if (term.source != MaterialSource::Texture || term.read >= material.readCount)
+        return false;
+    const MaterialReadKind kind = material.reads[term.read].kind;
+    return kind == MaterialReadKind::Mirror || kind == MaterialReadKind::Cube;
+}
+
+// ShineMaterial::picture for a part's layers.
+uint32_t PictureOf(const MaterialData& material, const MaterialRun& layers)
+{
+    constexpr uint32_t kIsCube = 0x100;
+    for (uint32_t i = layers.first; i < uint32_t{layers.first} + layers.count && i < material.layerCount; ++i)
+    {
+        const MaterialTermData& term = material.layers[i].term;
+        if (IsPicture(material, term))
+            return 1u + term.read + (material.reads[term.read].kind == MaterialReadKind::Cube ? kIsCube : 0);
+    }
+    return 0;
+}
+
 void SetPair(const Sum& sum, float (&scale)[2][4], float (&number)[2])
 {
     for (uint32_t i = 0; i < 2; ++i)
@@ -208,7 +243,10 @@ bool WorkOutShine(const MaterialData& material, const MaterialConstants& values,
         bool mirrors = false;
         const Sum sum = SumOf(material, values, part.layers, &mirrors);
         if (mirrors)
+        {
             surroundings = sum;
+            out->picture = PictureOf(material, part.layers);
+        }
         else if (part.light == MaterialLight::Highlight)
             highlight = sum;
     }
@@ -217,6 +255,7 @@ bool WorkOutShine(const MaterialData& material, const MaterialConstants& values,
     out->surroundingsRead = surroundings.read;
     const float brightest = SetBrightness(highlight, out->highlightScale, &out->highlightNumber);
     const float most = SetBrightness(surroundings, out->surroundingsScale, &out->surroundingsNumber);
+    SetTint(surroundings, out->tint);
     if (std::max(2.0f * std::sqrt(brightest) * out->polish, most) < kLeastStrength)
         return false;
 
@@ -233,12 +272,49 @@ bool WorkOutShine(const MaterialData& material, const MaterialConstants& values,
     return true;
 }
 
+bool DropSurroundings(const MaterialData& material, MaterialConstants* values)
+{
+    bool hadAny = false;
+    for (const MaterialPartData& part : std::span(material.parts, material.partCount))
+    {
+        if (part.light == MaterialLight::Opacity)
+            continue;
+        for (uint32_t i = part.layers.first; i < uint32_t{part.layers.first} + part.layers.count && i < material.layerCount; ++i)
+        {
+            if (!IsPicture(material, material.layers[i].term))
+                continue;
+            std::ranges::fill(values->layers[i].termScale, 0.0f);
+            std::ranges::fill(values->layers[i].termOffset, 0.0f);
+            hadAny = true;
+        }
+    }
+    return hadAny;
+}
+
+bool WorkOutGlassShine(std::string_view program, ShineMaterial* out)
+{
+    constexpr float kGlassStrength = 0.7f;
+    *out = {};
+    const bool isBumped = program == "model_glass.BumpedShadowed";
+    if (!isBumped && program != "model_glass.Lit")
+        return false;
+    out->highlightRead = out->surroundingsRead = out->maskRead = kNoMaterialIndex;
+    out->bumpsRead = out->moreRead = kNoMaterialIndex;
+    out->isBumped = 0; // its normal alone is enough, as the picture behind it shows the bumps
+    out->normal = isBumped ? 3 : 1;
+    out->surroundingsNumber = kGlassStrength;
+    out->polish = 1.0f;
+    std::ranges::fill(out->tint, 1.0f);
+    return true;
+}
+
 bool IsOfScene(const ShineNotes& notes, const DrawCall& draw)
 {
     const PipelineState& state = draw.pipeline;
+    const bool isGlass = state.blend[0].enable && state.blend[0].dest == kBlendWithoutSourceAlpha;
     return notes.isOn && draw.targets[0] == notes.colour && draw.depthTarget == notes.depth && draw.memory.empty() &&
-           state.pixel != ShaderId::None && state.depthEnable && !state.blend[0].enable &&
-           (state.blend[0].writeMask & kWriteColour);
+           state.pixel != ShaderId::None && state.depthEnable && (state.blend[0].writeMask & kWriteColour) &&
+           (notes.isOfGlass ? isGlass : !state.blend[0].enable);
 }
 
 DrawCall AsShine(const ShineNotes& notes, const DrawCall& draw, ShaderId pixel)
@@ -252,9 +328,21 @@ DrawCall AsShine(const ShineNotes& notes, const DrawCall& draw, ShaderId pixel)
     state.blend[0].writeMask = kWriteAll;
     state.targets[0] = kShineFormat;
     shine.targets[0] = notes.shine;
+    state.blend[1].writeMask = kWriteAll;
+    state.targets[1] = kShineTintFormat;
+    shine.targets[1] = notes.tint;
     state.alphaToCoverage = 0;
     state.depthWrite = 0;
-    state.depthFunc = kCompareEqual;
+    if (notes.isOfGlass)
+    {
+        state.blend[2].writeMask = kWriteAll;
+        state.targets[2] = kGlassDepthFormat;
+        shine.targets[2] = notes.glassDepth;
+    }
+    else
+    {
+        state.depthFunc = kCompareEqual;
+    }
     state.stencilEnable = 0;
     state.stencilReadMask = 0;
     state.stencilWriteMask = 0;

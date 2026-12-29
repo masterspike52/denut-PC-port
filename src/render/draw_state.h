@@ -11,6 +11,7 @@
 #include "assets/d3d_buffer.h"
 #include "assets/d3d_texture.h"
 #include "game/display.h"
+#include "render/ray_effects.h"
 #include "render/resources.h"
 #include "render/shader_library.h"
 
@@ -256,6 +257,24 @@ struct ScenePassCommand
     float projection[4]; // the depth's scale and offset, and one over the scales of x and y
     uint32_t samples; // around each texel, or on the way of its ray
     bool isHalfSize; // it's worked out in half the size
+    bool tracesRays; // through the scene, instead of over the picture
+};
+
+// What rays look from: the same view as a ScenePassCommand's.
+struct RayPassCommand
+{
+    TargetStates targets;
+    float viewport[4];
+    float projection[4];
+    RaySettings settings;
+};
+
+// Has rays draw what still water at a height mirrors of the scene that the targets have.
+struct RayWaterCommand
+{
+    TargetStates targets;
+    TargetStates picture; // whose first colour it's drawn to
+    float height;
 };
 
 struct SmoothEdgesCommand

@@ -4,6 +4,12 @@
 #include <cstring>
 
 #include "core/memory.h"
+#include "core/sort.h"
+
+void Array_Sort(const Array* array, int (*compare)(const void* a, const void* b))
+{
+    Sort_Elements(array->begin, Array_Count(array), array->elementSize, compare);
+}
 
 // 0x822ED5B8
 Array* Array_Create(uint16_t elementSize, uint32_t capacity)

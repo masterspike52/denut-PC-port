@@ -1,10 +1,10 @@
 #include "game/leaderboard.h"
 
-#include <cstdlib>
 #include <cstring>
 
 #include "core/array.h"
 #include "core/memory.h"
+#include "core/sort.h"
 #include "core/string_util.h"
 #include "game/app.h"
 #include "game/engine.h"
@@ -637,7 +637,7 @@ void Leaderboard_ProcessReadResults(StatsReadTask* task, int32_t id, bool succes
         total = static_cast<uint32_t>(board->friendsRowCount) + 1;
     }
     if (total > 1)
-        std::qsort(board->readRows, total, sizeof(LeaderboardRow), Leaderboard_CompareRows);
+        Sort_Elements(board->readRows, total, sizeof(LeaderboardRow), Leaderboard_CompareRows);
     uint32_t skip = 0;
     while (skip < total && board->readRows[skip].invertedRating == 0)
         ++skip;

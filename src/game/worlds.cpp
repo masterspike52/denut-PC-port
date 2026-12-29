@@ -5,7 +5,6 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
-#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 #include <mutex>
@@ -3413,8 +3412,7 @@ void PushRequest(WorldScriptRequests* block, uint32_t kind, const AssetId* id, i
     request->priority = static_cast<uint32_t>(priority);
     request->kind = kind;
     request->assetId = *id;
-    if (requests.count > 1 && requests.end > requests.data)
-        std::qsort(requests.data, requests.count, requests.elementSize, EntityAvatarPortal_callback);
+    InlineArray_Sort(&requests, EntityAvatarPortal_callback);
 }
 } // namespace
 

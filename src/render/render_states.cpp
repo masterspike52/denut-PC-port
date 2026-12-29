@@ -4,6 +4,7 @@
 #include <iterator>
 
 #include "render/quality.h"
+#include "render/ray_instance.h"
 
 namespace render
 {
@@ -29,9 +30,6 @@ constexpr uint8_t kBaseMipFilter = 2;
 // D3D11's numbers.
 constexpr uint8_t kWireframe = 2;
 constexpr uint8_t kSolid = 3;
-constexpr uint8_t kNoCulling = 1;
-constexpr uint8_t kCullFrontFaces = 2;
-constexpr uint8_t kCullBackFaces = 3;
 constexpr uint8_t kAlways = 8;
 constexpr uint8_t kLinearMip = 1;
 constexpr uint8_t kLinearMag = 4;
@@ -96,6 +94,36 @@ bool IsCoveredByAlpha(const RenderStates& states)
     return (states.alphaTest & kAlphaToMask) != 0;
 }
 
+bool IsBlended(const RenderStates& states)
+{
+    return (states.blendEnable & kAlphaBlend) != 0;
+}
+
+// Which faces are the front ones is part of the cull mode; the backend's are the clockwise ones.
+uint8_t CullOf(const RenderStates& states)
+{
+    const bool clockwise = (states.rasterMode & kClockwiseFront) != 0;
+    if (states.rasterMode & kCullFront)
+        return clockwise ? kCullFrontFaces : kCullBackFaces;
+    if (states.rasterMode & kCullBack)
+        return clockwise ? kCullBackFaces : kCullFrontFaces;
+    return kCullNone;
+}
+
+float SeeThroughOf(const RenderStates& states)
+{
+    constexpr uint8_t kSourceAlpha = 5;
+    constexpr uint8_t kWithoutSourceAlpha = 6;
+    const uint8_t source = FactorOf(kColorFactors, states.blendModes, 0);
+    const uint8_t dest = FactorOf(kColorFactors, states.blendModes, 8);
+    if (Bits(states.blendModes, 5, 3) || (source != kOne && source != kSourceAlpha) ||
+        (dest != kOne && dest != kWithoutSourceAlpha))
+        return 0.0f;
+    const uint32_t kind = (source == kSourceAlpha ? kSeeThroughByOpacity : 0) |
+                          (dest == kWithoutSourceAlpha ? kSeeThroughCovers : 0);
+    return -1.0f - static_cast<float>(kind);
+}
+
 void ApplyStates(const RenderStates& states, uint32_t writes, bool culls, PipelineState* pipeline)
 {
     const uint32_t factors = states.blendModes;
@@ -120,14 +148,9 @@ void ApplyStates(const RenderStates& states, uint32_t writes, bool culls, Pipeli
     }
     pipeline->alphaToCoverage = pipeline->samples > 1 && (states.alphaTest & kAlphaToMask);
 
-    // Which faces are the front ones is part of the cull mode; the backend's are the clockwise ones.
     const uint32_t mode = states.rasterMode;
     const bool clockwise = (mode & kClockwiseFront) != 0;
-    pipeline->cull = kNoCulling;
-    if (culls && (mode & kCullFront))
-        pipeline->cull = clockwise ? kCullFrontFaces : kCullBackFaces;
-    else if (culls && (mode & kCullBack))
-        pipeline->cull = clockwise ? kCullBackFaces : kCullFrontFaces;
+    pipeline->cull = culls ? CullOf(states) : kCullNone;
     pipeline->fill = Bits(mode, 3, 2) && Bits(mode, 5, 3) == 1 ? kWireframe : kSolid;
     pipeline->slopeDepthBias = mode & kDepthBiasEnable ? states.slopeDepthBias : 0.0f;
 

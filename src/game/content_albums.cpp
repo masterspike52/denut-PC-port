@@ -2,7 +2,6 @@
 
 #include <atomic>
 #include <string>
-#include <cstdlib>
 #include <cstring>
 #include <new>
 
@@ -301,10 +300,7 @@ void ReplayAlbum_FindSaved(SaveSlotAlbum* album)
                 *static_cast<int32_t*>(Array_Push(&album->usedSlots)) = i;
         }
     }
-    const AlbumCompare compare = album->vf1();
-    Array* slots = album->usedSlots;
-    if (slots->end > slots->begin)
-        std::qsort(slots->begin, Array_Count(slots), slots->elementSize, compare);
+    Array_Sort(album->usedSlots, album->vf1());
 }
 
 // 0x824A7AB8

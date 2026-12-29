@@ -2,11 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
 #include <new>
 
 #include "core/memory.h"
+#include "core/sort.h"
 #include "game/actuator.h"
 #include "game/entity_math.h"
 #include "game/vehicle_block.h"
@@ -1858,7 +1858,7 @@ void Vehicle_util_helper_82534018(VehiclePhysicsLists* lists)
     }
     if (count <= 1)
         return;
-    std::qsort(wings, count, sizeof(VehicleWingEntry), Qsort_CompareFloat24Desc);
+    Sort_Elements(wings, count, sizeof(VehicleWingEntry), Qsort_CompareFloat24Desc);
     summary.wingTopSpeed = wings[0].topSpeed;
     float weight = 0.5f;
     for (uint32_t k = 1; k < count; ++k)
@@ -1866,7 +1866,7 @@ void Vehicle_util_helper_82534018(VehiclePhysicsLists* lists)
         summary.wingTopSpeed += wings[k].topSpeed * weight;
         weight *= 0.5f;
     }
-    std::qsort(wings, count, sizeof(VehicleWingEntry), Qsort_CompareFloat28Desc);
+    Sort_Elements(wings, count, sizeof(VehicleWingEntry), Qsort_CompareFloat28Desc);
     summary.wingForceShare = wings[0].forceShares[0];
     summary.thrustShareSum = wings[0].thrustShare;
     for (uint32_t k = 1; k < count; ++k)
@@ -1893,7 +1893,7 @@ void Vehicle_util_helper_825342E0(VehiclePhysicsLists* lists)
     }
     else
     {
-        std::qsort(engines, count, sizeof(VehicleEngineEntry), Qsort_CompareFloat56Desc);
+        Sort_Elements(engines, count, sizeof(VehicleEngineEntry), Qsort_CompareFloat56Desc);
         blend = engines[0];
         float weight = 0.5f;
         for (uint32_t k = 1; k < count; ++k)

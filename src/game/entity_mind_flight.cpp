@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdlib>
 #include <cstring>
 
 #include "core/array.h"
@@ -610,8 +609,7 @@ WorldActorGroup* entityMindHuman_shared_82511360(WorldActorGroups* groups, Entit
     AddMember(added, entity, flock);
     mind->groupId = index;
     added->gatherPoint = Destination(mind);
-    if (groups->groups.count)
-        std::qsort(groups->groups.data, groups->groups.count, groups->groups.elementSize, entityMindHuman_shared_callback);
+    InlineArray_Sort(&groups->groups, entityMindHuman_shared_callback);
     return added;
 }
 

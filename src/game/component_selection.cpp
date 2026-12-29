@@ -1,7 +1,6 @@
 #include "game/component_selection.h"
 
 #include <cmath>
-#include <cstdlib>
 #include <memory>
 #include <string>
 
@@ -396,8 +395,7 @@ int32_t ComponentSelection_PopulateList(ComponentSelection_ListComponents* list,
                 ComponentSelection_AddComponentEntries(list, block->block, ride);
         }
         Array* const entries = list->entries;
-        if (entries->end > entries->begin)
-            std::qsort(entries->begin, Array_Count(entries), entries->elementSize, ComponentEntry_CompareByName);
+        Array_Sort(entries, ComponentEntry_CompareByName);
         int32_t index = 0;
         for (uint8_t* at = entries->begin; at < entries->end; at += entries->elementSize)
             reinterpret_cast<ComponentEntry*>(at)->itemIndex = index++;

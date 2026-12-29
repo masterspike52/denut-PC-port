@@ -3570,7 +3570,7 @@ bool Class820B263C_util_82B59C60(AudioWavebankManager_c* manager, uint32_t size)
     if (used + size <= limit)
         return true;
 
-    std::sort(manager->wavebanks.begin(), manager->wavebanks.end(), Class820B263C_util_82B58A00);
+    std::stable_sort(manager->wavebanks.begin(), manager->wavebanks.end(), Class820B263C_util_82B58A00);
     for (AudioWavebank_c* wavebank : manager->wavebanks)
     {
         if (wavebank->state != kWavebankReady || wavebank->idleTime <= 0.5f)

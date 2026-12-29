@@ -62,6 +62,7 @@ std::shared_ptr<CommandList> NewList(const void* commands)
     list->arena.Reset();
     list->commands.clear();
     list->runs.clear();
+    list->rays.clear();
     return list;
 }
 
@@ -249,6 +250,7 @@ void RunList(const CommandList& list, const RunContext& context)
 {
     const ConstantBlock* const constants[2] = {LiveConstants(kVertexConstants, context.changes[kVertexConstants]),
                                                LiveConstants(kPixelConstants, context.changes[kPixelConstants])};
+    NoteRays(list.rays);
     const std::vector<CommandRun>& runs = list.runs;
     const auto firstDraw = [&](size_t run) -> const DrawCommand&
     { return *std::get<const DrawCommand*>(list.commands[runs[run].first]); };
@@ -293,6 +295,7 @@ void Game_util_82640818(D3DDevice* device, RenderCommandBuffer* commands, uint32
     impl.commands = commands;
     impl.modelCommand = nullptr;
     impl.motion = nullptr;
+    impl.rayNotes = RayNotes::None;
     impl.targets.ofRunner = true;
     std::fill(std::begin(impl.tileMasks), std::end(impl.tileMasks), 0);
     for (uint32_t stage = 0; stage < 2; ++stage)

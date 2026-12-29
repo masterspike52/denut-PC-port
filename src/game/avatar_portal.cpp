@@ -1,7 +1,6 @@
 #include "game/avatar_portal.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstring>
 #include <iterator>
 
@@ -880,8 +879,7 @@ void EntityAvatarPortal_GetClass_callback_helper_8240FB50(Entity* entity)
         request->kind = 0;
         request->priority = 0;
         request->assetId = own.openingCutscene;
-        if (requests.count > 1 && requests.end > requests.data)
-            std::qsort(requests.data, requests.count, requests.elementSize, EntityAvatarPortal_callback);
+        InlineArray_Sort(&requests, EntityAvatarPortal_callback);
         EntityAvatarPortal_util(block);
         if (own.openedDialog)
             Common_util_823999D0(block, &own.openedDialog, 0);

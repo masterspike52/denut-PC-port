@@ -33,3 +33,4 @@ void InlineArray_Remove(InlineArray* array, void* element); // 0x8224D708
 void InlineArray_Remove_822ED9F0(InlineArray* array, void* element); // 0x822ED9F0
 void InlineArray_Free(InlineArray* array);                           // 0x8223D7B8
 void InlineArray_Assign(const InlineArray* source, InlineArray* target); // 0x822ED870, copies the elements
+void InlineArray_Sort(const InlineArray* array, int (*compare)(const void* a, const void* b)); // inlined on the Xbox

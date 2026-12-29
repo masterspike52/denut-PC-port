@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cstdlib>
 #include <cstring>
 
 #include "core/array.h"
@@ -351,8 +350,7 @@ int Vehicle_util_callback(const void* a, const void* b)
 void Vehicle_util_822A0878(Entity* entity)
 {
     CollisionInfo& info = entity->collisionInfo;
-    if (info.contacts.end > info.contacts.data)
-        std::qsort(info.contacts.data, info.contacts.count, info.contacts.elementSize, Vehicle_util_callback);
+    InlineArray_Sort(&info.contacts, Vehicle_util_callback);
     info.records.count = 0;
     info.records.end = info.records.data;
     for (const CollisionContact* contact = InlineArray_Begin<CollisionContact>(info.contacts);

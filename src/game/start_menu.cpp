@@ -878,7 +878,7 @@ int32_t StartMenu::vf13(void* source, int32_t, uint8_t user)
         if (source != backButton)
             return 0;
         if (currentState == kStateGameInformation && showsGraphics)
-            static_cast<GameInformation*>(gameInformation)->wantsBack = 1;
+            GameInformation_GoBackInGraphics(static_cast<GameInformation*>(gameInformation));
         else
             StartMenu_SetState(this, kStateRoot);
         return 1;

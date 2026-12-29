@@ -3183,9 +3183,10 @@ bool VulkanBackend::MakeModelDraws(Maker& maker, const DrawCall& draw)
         if (hasPixel)
         {
             changes.Want(bound, kPixelConstants + 1, ConstantsOf(maker, each.pixelDraw));
+            const bool isOwn = each.pixelConstants.buffer == BufferId::None && !draw.modelsShare;
             changes.Want(bound, kPixelConstants + 2,
-                         model->pixelConstants.buffer && !draw.modelsShare ? model->pixelConstants
-                                                                           : ConstantsOf(maker, each.pixelConstants));
+                         model->pixelConstants.buffer && isOwn ? model->pixelConstants
+                                                               : ConstantsOf(maker, each.pixelConstants));
             if (BoundSet& set = bound.sets[kPixelSet]; set.set != model->images)
                 command.images = set.set = model->images;
         }

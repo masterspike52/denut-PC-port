@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 
 #include "core/inline_array.h"
 #include "game/avatar_callouts.h"
@@ -117,12 +116,6 @@ void Clear(InlineArray* array)
     array->count = 0;
     array->end = array->data;
 }
-
-void SortRecords(InlineArray* records, int (*compare)(const void*, const void*))
-{
-    if (records->end > records->data)
-        std::qsort(records->data, records->count, records->elementSize, compare);
-}
 } // namespace
 
 // 0x823CF190
@@ -224,7 +217,7 @@ void banjoactorBody_Slot9_helper_823CF4E0(InlineArray* records, int32_t vehicles
         const float turns = WrapAngle(record->turnToIt - bestAngle) * 0.15915494f;
         record->angleFromBest = (turns - std::nearbyint(turns - 0.49999999f)) * kTwoPi;
     }
-    SortRecords(records, vehicles ? banjoactorBody_Slot9_callback_823CF1C0 : banjoactorBody_Slot9_callback);
+    InlineArray_Sort(records, vehicles ? banjoactorBody_Slot9_callback_823CF1C0 : banjoactorBody_Slot9_callback);
 }
 
 // 0x823CEEA8
@@ -278,7 +271,7 @@ void banjoactorBody_Slot9_helper_823CF6A0(Entity* entity)
     const auto* const records = InlineArray_Begin<const ActorReachRecord>(*array);
     if (!entity->pickedBody && array->end != array->data)
         entity->pickedBody = records->body;
-    SortRecords(array, banjoactorBody_Slot9_callback_823CF228);
+    InlineArray_Sort(array, banjoactorBody_Slot9_callback_823CF228);
     ActorReachRecord picked;
     if (banjoactor_util_823CEEA8(entity, &picked))
     {

@@ -7,10 +7,42 @@ namespace
 // D3D11's numbers.
 constexpr uint8_t kTriangleList = 4;
 constexpr uint8_t kFillSolid = 3;
-constexpr uint8_t kCullNone = 1;
 constexpr uint8_t kCompareAlways = 8;
 constexpr uint8_t kStencilKeep = 1;
+
+constexpr uint64_t kUnusedFrames = 60;
 } // namespace
+
+TextureId PassImages::Get(uint32_t image, Format format, uint32_t width, uint32_t height, uint32_t samples)
+{
+    Image& kept = m_images[image];
+    if (kept.texture == TextureId::None || kept.format != format || kept.width != width || kept.height != height ||
+        kept.samples != samples)
+    {
+        if (kept.texture != TextureId::None)
+            m_backend.DestroyTexture(kept.texture);
+        kept = {m_backend.CreateTexture({format, TextureKind::Flat, width, height, 1, 1, samples, true}), width, height,
+                format, samples, 0};
+    }
+    kept.frame = m_frame;
+    if (kept.texture != TextureId::None)
+        m_backend.Discard(kept.texture);
+    return kept.texture;
+}
+
+void PassImages::EndFrame(bool ages)
+{
+    if (!ages)
+        return;
+    ++m_frame;
+    for (Image& image : m_images)
+    {
+        if (image.texture == TextureId::None || m_frame - image.frame < kUnusedFrames)
+            continue;
+        m_backend.DestroyTexture(image.texture);
+        image = {};
+    }
+}
 
 DrawCall MakePass(const Rect& area)
 {

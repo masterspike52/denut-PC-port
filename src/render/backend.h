@@ -8,6 +8,8 @@
 #include <span>
 #include <string>
 
+#include "render/ray_instance.h"
+
 // The little of a graphics API that the renderer needs, with versions for Direct3D 12, Vulkan and Metal. Calls come from
 // one thread at a time and take effect in order; numbers for formats and states are Direct3D's.
 namespace render
@@ -210,6 +212,11 @@ struct StencilFace
     uint8_t func;
 };
 
+// D3D11_CULL_MODE; triangles clockwise on the screen are front faces.
+constexpr uint8_t kCullNone = 1;
+constexpr uint8_t kCullFrontFaces = 2;
+constexpr uint8_t kCullBackFaces = 3;
+
 // Everything a pipeline is made from. It's compared and hashed by its bytes, so whoever fills one in clears it first.
 struct PipelineState
 {
@@ -227,7 +234,7 @@ struct PipelineState
 
     uint8_t topology; // D3D11_PRIMITIVE_TOPOLOGY
     uint8_t fill;     // D3D11_FILL_MODE
-    uint8_t cull;     // D3D11_CULL_MODE; triangles clockwise on the screen are front faces
+    uint8_t cull;     // kCullNone or one of the others
     uint8_t alphaToCoverage;
     uint8_t depthEnable;
     uint8_t depthWrite;
@@ -277,7 +284,23 @@ struct ModelDraw
     BufferSlice place;  // the vertex shader's b3
     BufferSlice bones;  // its buffer at kModelBoneSlot; None reads as zeros
     BufferSlice pixelDraw;      // the pixel shader's b1
-    BufferSlice pixelConstants; // its b2, when the model has none or modelsShare is set
+    BufferSlice pixelConstants; // its b2; None for the model's own
+};
+
+// A model, or one of the parts it's drawn with, as rays find it at each of its places.
+struct RayInstance
+{
+    ModelId model;
+    uint32_t count;     // of indices, for one place
+    BufferSlice bones;  // or None when nothing bends it
+    uint32_t boneNumbers; // where a vertex has those, and how much of each
+    uint32_t boneWeights;
+    uint32_t firstPlace; // of those that come with it
+    uint32_t placeCount;
+    uint8_t mask;
+    uint8_t cull;  // as in PipelineState; a ray only hits the sides that are shown
+    bool isOpaque; // or the surface's opacity decides
+    RaySurface surface;
 };
 
 struct DrawCall
@@ -307,6 +330,7 @@ struct DrawCall
     uint32_t instances = 1;
     bool waits; // for its pipeline to be made, instead of being left out until then
     bool together; // left out until the pipelines of all the draws that have this set are made
+    bool tracesRays; // its pixel shader does, see shaders/ray_scene.hlsli
     ShaderId generalPixel; // draws the same as the pipeline's pixel shader, for until that pipeline is made, or None
 
     // When there are any, it's these that are drawn, in order. Of the above they use the targets, the states, b0 and b1,
@@ -407,6 +431,10 @@ public:
     virtual bool KeepsModels() const { return false; }
     virtual ModelId CreateModel(const ModelDesc& /*desc*/) { return ModelId::None; }
     virtual void DestroyModel(ModelId /*model*/) {}
+
+    virtual bool TracesRays() const { return false; } // or there's nothing to build and no draw can trace any
+    // Has the draws from here on that trace rays do so among these. What's new comes in over some frames.
+    virtual void BuildRayScene(std::span<const RayInstance> /*instances*/, std::span<const RayPlace> /*places*/) {}
 
     // Data goes in at once, so the pointers needn't outlive the call. Rows and slices are of blocks, and a volume gets all
     // its slices from the given one on. Depth is written and read as rows of R32_FLOAT.

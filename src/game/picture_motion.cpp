@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "core/frame_timer.h"
+#include "game/ray_tracing.h"
 #include "game/render_frame.h"
 #include "game/worlds.h"
 #include "libraries/d3d.h"
@@ -257,7 +258,8 @@ void EntryMotions::WorkOut(const WorldDrawList& list, const EntryMotions* then, 
 bool PicturesBetween_AreShown()
 {
     static const bool isWanted = !platform::HasArgument("-onepicture") && !platform::HasArgument("-30fps");
-    return isWanted && LeavesPicturesBetween() && render::ShowsPicturesBetween();
+    const bool tracesRays = RayTracing_Effects() != 0; // once for each frame is enough
+    return isWanted && !tracesRays && LeavesPicturesBetween() && render::ShowsPicturesBetween();
 }
 
 void PictureMotion_NoteViews(WorldRenderer* renderer)

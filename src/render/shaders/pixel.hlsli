@@ -1,6 +1,8 @@
 #ifndef DENUT_PIXEL_HLSLI
 #define DENUT_PIXEL_HLSLI
 
+#include "natural_light.hlsli"
+
 // What every pixel shader of the game gets. The numbers of the constants are the game's registers.
 cbuffer FloatConstants : register(b0)
 {
@@ -16,6 +18,8 @@ cbuffer DrawConstants : register(b1)
     uint alphaTest; // a D3DCMPFUNC
     uint shadowSoftness; // a render::ShadowSoftness
     uint smoothsCutOuts; // only with an alpha test that values above the reference pass
+    uint4 rayLight; // what FindRays in model_lighting.hlsli reads, or zeros
+    NaturalLight natural;
 };
 
 struct PixelInput

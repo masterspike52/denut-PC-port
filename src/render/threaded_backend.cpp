@@ -418,6 +418,8 @@ public:
     void WaitIdle() override;
 
     TextureId BackBuffer() override { return kWindowImage; }
+    bool TracesRays() const override { return m_backend->TracesRays(); }
+    void BuildRayScene(std::span<const RayInstance> instances, std::span<const RayPlace> places) override;
     bool ShowsPicturesBetween() const override { return m_backend->ShowsPicturesBetween(); }
     void BeginPicture(int64_t time) override;
     uint64_t PicturesShown() const override { return m_backend->PicturesShown(); }
@@ -871,6 +873,26 @@ void ThreadedBackend::DestroyModel(ModelId model)
     if (m_models.Remove(model))
         Add([model](ThreadedBackend& self, std::byte*)
             { self.m_backend->DestroyModel(self.m_madeModels.Take(model)); });
+}
+
+void ThreadedBackend::BuildRayScene(std::span<const RayInstance> instances, std::span<const RayPlace> places)
+{
+    static_assert(std::is_trivially_copyable_v<RayInstance> && std::is_trivially_copyable_v<RayPlace>);
+    std::byte* const copy = Add(
+        [count = instances.size(), placeCount = places.size()](ThreadedBackend& self, std::byte* lists)
+        {
+            const std::span real(reinterpret_cast<RayInstance*>(lists), count);
+            for (RayInstance& instance : real)
+            {
+                instance.model = self.m_madeModels.Find(instance.model);
+                instance.bones = self.RealSlice(instance.bones);
+            }
+            const auto* const with = reinterpret_cast<const RayPlace*>(lists + real.size_bytes());
+            self.m_backend->BuildRayScene(real, {with, placeCount});
+        },
+        instances.size_bytes() + places.size_bytes());
+    std::memcpy(copy, instances.data(), instances.size_bytes());
+    std::memcpy(copy + instances.size_bytes(), places.data(), places.size_bytes());
 }
 
 void ThreadedBackend::WriteTexture(TextureId texture, uint32_t slice, uint32_t level, const void* data,

@@ -1,7 +1,6 @@
 #include "game/app.h"
 
 #include <bit>
-#include <cstdlib>
 
 #include "core/array.h"
 #include "core/asset_key.h"
@@ -161,9 +160,7 @@ void XuiPackage_OnLoaded(XuiPackageSlot* package)
         XuiResources_AddCacheFiles(package, own, count);
         Asset_Release(own);
     }
-    const Array* const files = package->cacheFiles;
-    if (files->end > files->begin)
-        std::qsort(files->begin, Array_Count(files), files->elementSize, XuiResources_CompareCacheFiles);
+    Array_Sort(package->cacheFiles, XuiResources_CompareCacheFiles);
 }
 
 // 0x823B6208

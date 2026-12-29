@@ -9,6 +9,7 @@
 
 #include "libraries/d3d.h"
 #include "render/draw_state.h"
+#include "render/ray_scene.h"
 #include "render/resources.h"
 
 namespace render
@@ -30,6 +31,7 @@ struct CommandList
     Arena arena; // the commands and all they point at
     std::vector<Command> commands;
     std::vector<CommandRun> runs; // all of the commands, once it's whole
+    std::vector<RayNote> rays;
     bool tiled = false; // recorded for the whole screen, and not for whichever tile it's run in
     std::atomic<uint64_t> lastRun{0}; // the last job to run it
 };
@@ -56,6 +58,8 @@ struct DeviceImpl : D3DDevice
     float pointSizeMax;
     const float (*motion)[4]; // DrawState's, in the arena that the next command goes in
     bool drawsTogether;       // D3DDevice_SetDrawsTogether's
+    RayNotes rayNotes;        // D3DDevice_NoteForRays's
+    uint8_t rayMask;
 
     // The screen drawn a tile at a time, while it is.
     bool tiling;

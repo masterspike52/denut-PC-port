@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
 
 #include "core/array.h"
@@ -422,8 +421,7 @@ int32_t Vehicle_GetClass_callback_helper_8223F138(Entity* vehicle, const Vec4* c
         }
     }
 
-    if (found.count)
-        std::qsort(found.data, found.count, found.elementSize, Compare_FloatAt4Ascending);
+    InlineArray_Sort(&found, Compare_FloatAt4Ascending);
     const DamagedBlock* const first = InlineArray_Begin<DamagedBlock>(found);
     for (const DamagedBlock* entry = first; entry < InlineArray_End<DamagedBlock>(found); ++entry)
     {

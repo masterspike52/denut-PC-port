@@ -3,7 +3,6 @@
 #include <bit>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <string_view>
@@ -673,9 +672,8 @@ void SceneTableBucket_EndWalk(SceneTableBucket* bucket)
     }
     removed->end = removed->begin;
 
-    Array* const entries = bucket->entries;
-    if (bucket->sorted && entries->end > entries->begin)
-        std::qsort(entries->begin, Array_Count(entries), entries->elementSize, GameApp_CompareHandles);
+    if (bucket->sorted)
+        Array_Sort(bucket->entries, GameApp_CompareHandles);
 }
 
 // 0x823BADC0. Orders scene table entries by id.

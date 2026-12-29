@@ -84,6 +84,23 @@ constexpr OptionValue kFurs[] = {{0, u"GAME"}, {1, u"HIGH"}};
 
 constexpr OptionValue kReflections[] ={{4, u"GAME"}, {2, u"2X"}}; // the picture's size over theirs
 
+constexpr OptionValue kRayQualities[] = {{3, u"OFF"}, {0, u"LOW"}, {1, u"MEDIUM"}, {2, u"HIGH"}}; // a render::RayQuality
+
+constexpr OptionValue kRayViews[] = {
+    {0, u"OFF"}, // a render::RayView
+    {11, u"LIGHTING"},
+    {1, u"CORNERS"}, // short, or the note behind it would be cut off
+    {2, u"SUN SHADOWS"},
+    {3, u"LAMPS"},
+    {4, u"BOUNCE"},
+    {5, u"GLOW"},
+    {6, u"REFLECTIONS"},
+    {7, u"WATER"},
+    {8, u"GLASS"},
+    {9, u"SURFACES"},
+    {10, u"RAY SCENE"},
+};
+
 constexpr auto kBackends = []
 {
     constexpr const char16_t* kNames[] = {u"D3D12", u"VULKAN", u"METAL"}; // by BackendKind
@@ -104,6 +121,11 @@ const char16_t* TimeNote(uint32_t value)
 const char16_t* CutOutsNote(uint32_t value)
 {
     return value && !g_graphicsQuality.multiSample ? u" (NEEDS MSAA)" : u"";
+}
+
+const char16_t* RaysAreOffNote(uint32_t value)
+{
+    return value && g_graphicsQuality.rayQuality.load() == render::RayQuality::Off ? u" (RTX OFF)" : u"";
 }
 
 // In full screen the picture has the display's own shape.
@@ -169,6 +191,41 @@ GraphicsOption s_options[] = {
      [](uint32_t value) { render::SetWantedBackend(static_cast<render::BackendKind>(value)); }, BackendNote},
 };
 
+template <render::RayEffect Effect>
+void SetRayEffect(uint32_t value)
+{
+    if (value)
+        g_graphicsQuality.rayEffects |= Effect;
+    else
+        g_graphicsQuality.rayEffects &= ~static_cast<uint32_t>(Effect);
+}
+
+constexpr int32_t kOffOnCount = static_cast<int32_t>(std::size(kOffOn));
+
+GraphicsOption s_rayOptions[] = {
+    {"rtxQuality", u"QUALITY", kRayQualities, static_cast<int32_t>(std::size(kRayQualities)), 0,
+     [](uint32_t value) { g_graphicsQuality.rayQuality = static_cast<render::RayQuality>(value); }},
+    {"rtxLightingOverhaul", u"LIGHTING OVERHAUL", kOffOn, kOffOnCount, 0, SetRayEffect<render::kRaysForOverhaul>,
+     RaysAreOffNote},
+    {"rtxCornerShading", u"CORNER SHADING", kOffOn, kOffOnCount, 1, SetRayEffect<render::kRaysForCorners>},
+    {"rtxSunShadows", u"SUN SHADOWS", kOffOn, kOffOnCount, 1, SetRayEffect<render::kRaysForSun>},
+    {"rtxLightShadows", u"LAMP AND HEADLIGHT SHADOWS", kOffOn, kOffOnCount, 1, SetRayEffect<render::kRaysForLights>},
+    {"rtxBouncedLight", u"BOUNCED LIGHT", kOffOn, kOffOnCount, 1, SetRayEffect<render::kRaysForBounce>},
+    {"rtxGlow", u"LIGHT FROM GLOWING THINGS", kOffOn, kOffOnCount, 1, SetRayEffect<render::kRaysForGlow>},
+    {"rtxReflections", u"REFLECTIONS", kOffOn, kOffOnCount, 1, SetRayEffect<render::kRaysForReflections>},
+    {"rtxWater", u"WATER", kOffOn, kOffOnCount, 1, SetRayEffect<render::kRaysForWater>},
+    {"rtxGlass", u"GLASS", kOffOn, kOffOnCount, 1, SetRayEffect<render::kRaysForGlass>},
+    {"rtxDebugView", u"DEBUG VIEW", kRayViews, static_cast<int32_t>(std::size(kRayViews)), 0,
+     [](uint32_t value) { g_graphicsQuality.rayView = static_cast<render::RayView>(value); }, RaysAreOffNote},
+};
+
+constexpr int32_t kRtxRow = static_cast<int32_t>(std::size(s_options));
+
+GraphicsOption& OptionOf(GraphicsPage page, int32_t index)
+{
+    return page == GraphicsPage::Rtx ? s_rayOptions[index] : s_options[index];
+}
+
 std::string OptionsPath()
 {
     return platform::UserFolder() + "\\graphics.json";
@@ -179,8 +236,10 @@ void Save()
     static std::mutex s_mutex; // so that the file ends up with the last change, whichever thread makes it
     const std::lock_guard lock(s_mutex);
     Json file = Json::Object();
-    for (const GraphicsOption& option : s_options)
-        file.Set(option.key, Json::Unsigned(option.values[option.current].value));
+    const auto keep = [&](const GraphicsOption& option)
+    { file.Set(option.key, Json::Unsigned(option.values[option.current].value)); };
+    std::for_each(std::begin(s_options), std::end(s_options), keep);
+    std::for_each(std::begin(s_rayOptions), std::end(s_rayOptions), keep);
     platform::DoOnDiskThread([text = file.Dump()]
                              { platform::WriteWholeFile(OptionsPath(), text.data(), text.size()); });
 }
@@ -200,7 +259,7 @@ void GraphicsOptions_Load()
     std::string why;
     if (platform::ReadWholeFile(OptionsPath(), &text))
         Json::Parse({reinterpret_cast<const char*>(text.data()), text.size()}, &file, &why);
-    for (GraphicsOption& option : s_options)
+    const auto take = [&](GraphicsOption& option)
     {
         uint64_t kept = 0;
         const Json* const value = file.GetKind() == Json::Kind::Object ? file.Find(option.key) : nullptr;
@@ -213,7 +272,9 @@ void GraphicsOptions_Load()
                 option.current = static_cast<int32_t>(found - option.values);
         }
         option.apply(option.values[option.current].value);
-    }
+    };
+    std::for_each(std::begin(s_options), std::end(s_options), take);
+    std::for_each(std::begin(s_rayOptions), std::end(s_rayOptions), take);
     uint32_t width = 0;
     uint32_t height = 0;
     Display_GetWindowSize(&width, &height);
@@ -221,22 +282,35 @@ void GraphicsOptions_Load()
     platform::SetFullScreenKeyHandler(KeepFullScreen);
 }
 
-int32_t GraphicsOptions_Count()
+int32_t GraphicsOptions_Count(GraphicsPage page)
 {
-    return static_cast<int32_t>(std::size(s_options));
+    return page == GraphicsPage::Rtx ? static_cast<int32_t>(std::size(s_rayOptions)) : kRtxRow + 1;
 }
 
-void GraphicsOptions_GetText(int32_t index, char16_t* text, int32_t size)
+bool GraphicsOptions_OpensRtx(GraphicsPage page, int32_t index)
 {
-    const GraphicsOption& option = s_options[index];
+    return page == GraphicsPage::Options && index == kRtxRow;
+}
+
+void GraphicsOptions_GetText(GraphicsPage page, int32_t index, char16_t* text, int32_t size)
+{
+    if (GraphicsOptions_OpensRtx(page, index))
+    {
+        const char16_t* const note = render::TracesRays() ? u"" : u" (NEEDS D3D12 AND A CARD WITH RAY TRACING)";
+        WString_Printf(text, size, u"RTX%s", note);
+        return;
+    }
+    const GraphicsOption& option = OptionOf(page, index);
     const OptionValue& current = option.values[option.current];
     WString_Printf(text, size, u"%s: %s%s", option.name, current.text,
                    option.note ? option.note(current.value) : u"");
 }
 
-void GraphicsOptions_Step(int32_t index, int32_t direction)
+void GraphicsOptions_Step(GraphicsPage page, int32_t index, int32_t direction)
 {
-    GraphicsOption& option = s_options[index];
+    if (GraphicsOptions_OpensRtx(page, index))
+        return;
+    GraphicsOption& option = OptionOf(page, index);
     option.current = (option.current + (direction < 0 ? option.valueCount - 1 : 1)) % option.valueCount;
     option.apply(option.values[option.current].value);
     if (option.sizesWindow)

@@ -29,6 +29,7 @@ struct Program : ShaderBindings
     // that have one always write a depth, it's the first texture's.
     const Program* ofSamples = nullptr;
     bool isBlank = false; // for vertex shaders that write memory and put nothing on the screen
+    bool isForRays = false; // it can only be drawn with together with others that are
 
     std::span<const uint8_t> Code(ShaderCode kind, bool isTested) const
     {

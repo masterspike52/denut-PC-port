@@ -1,7 +1,7 @@
-#include <cstdlib>
 #include <cstring>
 
 #include "core/memory.h"
+#include "core/sort.h"
 #include "game/actor.h"
 #include "game/actor_body.h"
 #include "game/actor_body_banjo.h"
@@ -1131,5 +1131,5 @@ void ObjectTypes_BuildIndex()
         out->type = i + 36;
     }
     g_objectTypeIndexCount = count;
-    std::qsort(index, count, sizeof(ObjectTypeIndexEntry), ObjectTypes_CompareNames);
+    Sort_Elements(index, count, sizeof(ObjectTypeIndexEntry), ObjectTypes_CompareNames);
 }

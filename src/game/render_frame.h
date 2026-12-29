@@ -215,7 +215,8 @@ struct RendererDrawItem
     int32_t isInView;          // 0x0C, in the view
     int32_t isInShadowTile;    // 0x10, in the shadow tile
     uint16_t sortKey; // 0x14, the sort key
-    uint8_t unk16[2];
+    bool isForRays; // port only: RayTracing_MarkItems's
+    uint8_t unk17;
     int32_t gridCell; // 0x18, its grid cell
 };
 
@@ -245,6 +246,7 @@ struct RendererDrawItems
     int32_t itemCounts[2];                         // 0x08, per viewport: the item count
     RendererDrawItem* items[2];       // 0x10, per viewport: the items
     RendererDrawItem* sortBuffers[2]; // 0x18, per viewport: as many again, for the sort
+    bool hasRays; // port only: RayTracing_IsOn's
 };
 
 struct D3DSurface;

@@ -10,6 +10,8 @@ extern "C"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <deque>
+#include <utility>
 
 #include "platform/paths.h"
 
@@ -99,17 +101,17 @@ public:
         if (avformat_open_input(&format, path.c_str(), av_find_input_format("asf"), nullptr) < 0)
             return false; // which has freed it
         m_format.reset(format);
-        m_packet.reset(av_packet_alloc());
         m_frame.reset(av_frame_alloc());
-        if (!m_packet || !m_frame || !OpenStream(AVMEDIA_TYPE_VIDEO, &m_video) || !ReadVideoInfo())
+        if (!m_frame ||!OpenStream(AVMEDIA_TYPE_VIDEO, &m_video) || !ReadVideoInfo())
             return false;
         if (OpenStream(AVMEDIA_TYPE_AUDIO, &m_sound))
         {
             m_info.channels = static_cast<uint32_t>(m_sound.codec->ch_layout.nb_channels);
             m_info.sampleRate = static_cast<uint32_t>(m_sound.codec->sample_rate);
         }
-        if (m_format->duration != AV_NOPTS_VALUE)
-            m_info.duration = static_cast<uint32_t>(m_format->duration / (AV_TIME_BASE / 1000));
+        const AVStream* const video = m_format->streams[m_video.index]; // the format itself doesn't know its length
+        if (video->duration != AV_NOPTS_VALUE)
+            m_info.duration = static_cast<uint32_t>(av_rescale_q(video->duration, video->time_base, {1, 1000}));
         return true;
     }
 
@@ -122,13 +124,15 @@ public:
     {
         for (;;)
         {
-            if (Receive(m_sound) && CopySound(sound))
-                return MovieData::Sound;
-            if (Receive(m_video) && CopyFrame(frame))
-                return MovieData::Video;
-            if (m_isAtEnd)
+            const bool hasSound = m_sound.codec && !m_sound.isAtEnd;
+            if (!hasSound && m_video.isAtEnd)
                 return MovieData::End;
-            ReadPacket();
+            const bool isSound = hasSound && (m_video.isAtEnd || m_sound.next <= m_video.next);
+            Stream* const stream = isSound ? &m_sound : &m_video;
+            if (avcodec_receive_frame(stream->codec.get(), m_frame.get()) < 0)
+                Feed(stream);
+            else if (isSound ? CopySound(sound) : CopyFrame(frame))
+                return isSound ? MovieData::Sound : MovieData::Video;
         }
     }
 
@@ -140,18 +144,24 @@ public:
         {
             if (stream->codec)
                 avcodec_flush_buffers(stream->codec.get());
+            stream->packets.clear();
             stream->next = 0;
+            stream->isDraining = false;
+            stream->isAtEnd = false;
         }
-        m_isAtEnd = false;
         return true;
     }
 
 private:
+    using Packet = std::unique_ptr<AVPacket, FreePacket>;
     struct Stream
     {
         int index = -1;
         std::unique_ptr<AVCodecContext, FreeCodec> codec;
-        int64_t next = 0; // when the next frame starts if it doesn't say so
+        std::deque<Packet> packets; // read while looking for the other stream's
+        int64_t next = 0;           // when the next frame starts if it doesn't say so
+        bool isDraining = false;    // the decoder was told that there's no more
+        bool isAtEnd = false;       // and has given all it had
     };
 
     bool OpenStream(AVMediaType type, Stream* stream)
@@ -185,30 +195,35 @@ private:
         return true;
     }
 
-    // At the end the decoders are told to give what they still have.
-    void ReadPacket()
+    // Gives the stream's decoder its next packet, keeping the other stream's that come before it in the file.
+    // At the end the decoder is told to give what it still has.
+    void Feed(Stream* stream)
     {
-        if (av_read_frame(m_format.get(), m_packet.get()) < 0)
+        if (stream->isDraining)
         {
-            m_isAtEnd = true;
-            for (const Stream* const stream : {&m_video, &m_sound})
-            {
-                if (stream->codec)
-                    avcodec_send_packet(stream->codec.get(), nullptr);
-            }
+            stream->isAtEnd = true;
             return;
         }
-        for (const Stream* const stream : {&m_video, &m_sound})
+        while (stream->packets.empty())
         {
-            if (stream->codec && stream->index == m_packet->stream_index)
-                avcodec_send_packet(stream->codec.get(), m_packet.get());
+            Packet packet(av_packet_alloc());
+            if (!packet || av_read_frame(m_format.get(), packet.get()) < 0)
+            {
+                avcodec_send_packet(stream->codec.get(), nullptr);
+                stream->isDraining = true;
+                return;
+            }
+            for (Stream* const each : {&m_video, &m_sound})
+            {
+                if (each->codec && each->index == packet->stream_index)
+                {
+                    each->packets.push_back(std::move(packet));
+                    break;
+                }
+            }
         }
-        av_packet_unref(m_packet.get());
-    }
-
-    bool Receive(const Stream& stream)
-    {
-        return stream.codec && avcodec_receive_frame(stream.codec.get(), m_frame.get()) == 0;
+        avcodec_send_packet(stream->codec.get(), stream->packets.front().get());
+        stream->packets.pop_front();
     }
 
     int64_t TimeOf(const Stream& stream) const
@@ -262,10 +277,8 @@ private:
     std::unique_ptr<AVFormatContext, CloseFormat> m_format;
     Stream m_video;
     Stream m_sound;
-    std::unique_ptr<AVPacket, FreePacket> m_packet;
     std::unique_ptr<AVFrame, FreeFrame> m_frame;
     MovieInfo m_info = {};
-    bool m_isAtEnd = false;
 };
 } // namespace
 

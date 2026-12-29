@@ -1,5 +1,6 @@
 #include "game/render_frame.h"
 
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -32,6 +33,7 @@
 #include "game/picture_motion.h"
 #include "game/post_process.h"
 #include "game/profiles.h"
+#include "game/ray_tracing.h"
 #include "game/render_passes.h"
 #include "game/session.h"
 #include "game/tone_mapping.h"
@@ -701,8 +703,12 @@ void Game_RenderFrame_helper_82283918()
     if (g_secondToneSwitch || g_adaptsExposure)
         ToneMapping_Render();
     // Port only: the scene is whole here, and what's drawn from now on is mostly text and signs.
+    if (world && (RayTracing_Effects() & render::kRaysForOverhaul))
+        D3DDevice_AddSunbeams(g_device);
     if (const EdgeSmoothing smoothing = g_graphicsQuality.edgeSmoothing; world && smoothing != EdgeSmoothing::Off)
         D3DDevice_SmoothEdges(g_device, smoothing == EdgeSmoothing::Smaa);
+    if (world && RayTracing_Effects() && g_graphicsQuality.rayView.load() != render::RayView::Off)
+        D3DDevice_ShowRays(g_device);
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
     {
         if (Game_shared_8223B520(world, viewport))
@@ -1218,10 +1224,13 @@ void ReleaseShadowTargets()
     ReleaseSurface(g_shadowTileCopyTarget);
 }
 
-// The same for the water's reflections, 320 by 180 at the Xbox's size of the picture.
+// The same for the water's reflections, 320 by 180 at the Xbox's size of the picture. Rays have at least as many texels
+// for them as for the light.
 void GetReflectionSize(uint32_t* width, uint32_t* height)
 {
-    const uint32_t share = g_graphicsQuality.reflectionShare;
+    uint32_t share = g_graphicsQuality.reflectionShare;
+    if (RayTracing_Effects() & render::kRaysForWater)
+        share = std::min(share, g_graphicsQuality.rayQuality.load() == render::RayQuality::High ? 1u : 2u);
     *width = g_displaySettings.width / share;
     *height = g_displaySettings.height / share;
 }
@@ -1633,27 +1642,83 @@ void Game_RenderFrame_helper_821EEE28(WorldRenderer* renderer, int32_t viewport)
 
 namespace
 {
-// Port only: the graphics options' shade in corners and reflections, over all that's solid and under what's drawn after
-// that. The reflections are of those draws whose start D3DDevice_BeginReflections was told of.
-void DrawSolidEffects(const WorldRenderer* renderer, int32_t viewport, EffectLevel reflections)
+// Port only: how the graphics options' effects are told what the scene is looked at with.
+struct SceneView
 {
-    const EffectLevel occlusion = g_graphicsQuality.occlusion;
-    if ((occlusion == EffectLevel::Off && reflections == EffectLevel::Off) || renderer->drawnBuffer == kNoBuffer)
-        return;
+    float port[4];
+    float projection[4];
+};
+
+bool SceneViewOf(const WorldRenderer* renderer, int32_t viewport, SceneView* view)
+{
+    if (renderer->drawnBuffer == kNoBuffer)
+        return false;
     const RendererViewFrame& frame = renderer->buffers[renderer->drawnBuffer]->views[viewport];
     const Matrix44& m = frame.projection;
-    const float port[4] = {static_cast<float>(frame.viewport.x), static_cast<float>(frame.viewport.y),
-                           static_cast<float>(frame.viewport.width), static_cast<float>(frame.viewport.height)};
-    if (!frame.isStarted || port[2] <= 0.0f || port[3] <= 0.0f || m.r[0].x == 0.0f || m.r[1].y == 0.0f)
-        return;
+    *view = {{static_cast<float>(frame.viewport.x), static_cast<float>(frame.viewport.y),
+              static_cast<float>(frame.viewport.width), static_cast<float>(frame.viewport.height)},
+             {}};
+    if (!frame.isStarted || view->port[2] <= 0.0f || view->port[3] <= 0.0f || m.r[0].x == 0.0f || m.r[1].y == 0.0f)
+        return false;
     const float projection[4] = {m.r[2].z, m.r[3].z, 1.0f / m.r[0].x, 1.0f / m.r[1].y};
+    std::copy(std::begin(projection), std::end(projection), view->projection);
+    return true;
+}
+
+bool HasRays(const WorldRenderer* renderer, uint32_t effects)
+{
+    return renderer->drawnBuffer != kNoBuffer && RayTracing_IsOn(renderer->buffers[renderer->drawnBuffer], effects);
+}
+
+// The rays' depths are of this size too, which what they mirror has to have.
+bool RaysAreHalfSize()
+{
+    return g_graphicsQuality.rayQuality.load() != render::RayQuality::High;
+}
+
+// Port only: the graphics options' shade in corners and reflections, over all that's solid and under what's drawn after
+// that. The reflections are of those draws whose start D3DDevice_BeginReflections was told of.
+void DrawSolidEffects(const WorldRenderer* renderer, int32_t viewport, EffectLevel reflections, bool tracesRays)
+{
+    constexpr uint32_t kShadeCorners = render::kRaysForCorners | render::kRaysForBounce;
+    const EffectLevel occlusion = HasRays(renderer, kShadeCorners) ? EffectLevel::Off : g_graphicsQuality.occlusion.load();
+    SceneView view;
+    if ((occlusion == EffectLevel::Off && reflections == EffectLevel::Off) || !SceneViewOf(renderer, viewport, &view))
+        return;
     const auto pick = [](EffectLevel level, uint32_t low, uint32_t medium, uint32_t high)
     { return level == EffectLevel::Low ? low : level == EffectLevel::Medium ? medium : high; };
     if (occlusion != EffectLevel::Off)
-        D3DDevice_DrawOcclusion(g_device, port, projection, pick(occlusion, 8, 12, 16), occlusion != EffectLevel::High);
+        D3DDevice_DrawOcclusion(g_device, view.port, view.projection, pick(occlusion, 8, 12, 16),
+                                occlusion != EffectLevel::High);
     if (reflections != EffectLevel::Off)
-        D3DDevice_DrawReflections(g_device, port, projection, pick(reflections, 24, 48, 64),
-                                  reflections != EffectLevel::High);
+        D3DDevice_DrawReflections(g_device, view.port, view.projection, pick(reflections, 24, 48, 64),
+                                  tracesRays ? RaysAreHalfSize() : reflections != EffectLevel::High, tracesRays);
+}
+
+// Port only: has rays draw what the water mirrors, of the scene as it's so far.
+void MirrorSceneInWater(const WorldRenderer* renderer, int32_t viewport)
+{
+    if (HasRays(renderer, render::kRaysForWater))
+        D3DDevice_MirrorInWater(g_device, g_reflectionColourTarget, *g_reflectionTexture,
+                                renderer->buffers[renderer->drawnBuffer]->mirrorPoints[viewport].y);
+}
+
+// Port only: runs the scene's tasks once for the RTX options, whose rays need all of its depths before it's drawn.
+void TraceSceneRays(WorldRenderer* renderer, int32_t viewport)
+{
+    SceneView view;
+    if (!HasRays(renderer, UINT32_MAX) || !SceneViewOf(renderer, viewport, &view))
+        return;
+    constexpr int32_t kNight = 3; // of "timeofdaysettings"
+    const WorldLevel* const level = renderer->world->level;
+    D3DDevice_BeginRayDepths(g_device, view.port, view.projection,
+                             {RayTracing_Effects(), g_graphicsQuality.rayQuality, g_graphicsQuality.rayView,
+                              level && level->timeOfDayIndex == kNight});
+    Game_RenderFrame_helper_821EEE28(renderer, viewport);
+    RunCommands(WaitTask(renderer, renderer->scenePasses[2][viewport], viewport));
+    RunCommands(WaitTask(renderer, renderer->worldPasses[2][viewport], viewport));
+    RunCommands(WaitTask(renderer, renderer->scenePasses[1][viewport], viewport)); // for what's see-through
+    D3DDevice_TraceRays(g_device);
 }
 } // namespace
 
@@ -1663,9 +1728,12 @@ void Game_RenderFrame_helper_823946F8(GameWorld* world, int32_t viewport)
 {
     const RenderFrameMessage frame = ViewportMessage(world, viewport);
     const ScenePassMessage message{0, static_cast<uint32_t>(viewport), &frame};
-    const EffectLevel reflections = g_graphicsQuality.screenReflections;
+    const bool reflectsRays = HasRays(world->renderer, render::kRaysForReflections);
+    const EffectLevel chosen = g_graphicsQuality.screenReflections;
+    const EffectLevel reflections = reflectsRays && chosen == EffectLevel::Off ? EffectLevel::Medium : chosen;
+    TraceSceneRays(world->renderer, viewport);
     if (reflections != EffectLevel::Off)
-        D3DDevice_BeginReflections(g_device);
+        D3DDevice_BeginReflections(g_device, false);
     Game_RenderFrame_helper_821EEE28(world->renderer, viewport);
     WorldRenderer* renderer = world->renderer;
     Game_util_821EFD38(g_device, 0, 64, 64);
@@ -1673,7 +1741,7 @@ void Game_RenderFrame_helper_823946F8(GameWorld* world, int32_t viewport)
     renderer = world->renderer;
     Game_util_821EFD38(g_device, 0, 40, 88);
     RunCommands(WaitTask(renderer, renderer->worldPasses[2][viewport], viewport));
-    DrawSolidEffects(renderer, viewport, reflections);
+    DrawSolidEffects(renderer, viewport, reflections, reflectsRays);
     for (int i = 0; i < 3; ++i)
         Game_shared_82248010(world->particles.tables[i], world->particles.world, viewport);
     if (world->effectManager)
@@ -1681,6 +1749,7 @@ void Game_RenderFrame_helper_823946F8(GameWorld* world, int32_t viewport)
     if (world->water->bodyCount > 0)
     {
         renderer = world->renderer;
+        MirrorSceneInWater(renderer, viewport);
         RendererFrameBuffer* const buffer = renderer->drawnBuffer < 0 ? nullptr : renderer->buffers[renderer->drawnBuffer];
         Game_RenderFrame_helper_8223B818(world->water, viewport, buffer ? &buffer->views[viewport].projection : nullptr);
     }
@@ -1715,7 +1784,13 @@ void Game_RenderFrame_helper_82394AD8(GameWorld* world, int32_t viewport)
     const ScenePassMessage message{0, static_cast<uint32_t>(viewport), &frame};
     WorldRenderer* renderer = world->renderer;
     Game_util_821EFD38(g_device, 0, 32, 96);
+    SceneView view;
+    const bool hasGlass = HasRays(renderer, render::kRaysForGlass) && SceneViewOf(renderer, viewport, &view);
+    if (hasGlass)
+        D3DDevice_BeginReflections(g_device, true);
     RunCommands(WaitTask(renderer, renderer->scenePasses[1][viewport], viewport));
+    if (hasGlass)
+        D3DDevice_DrawReflections(g_device, view.port, view.projection, 0, RaysAreHalfSize(), true);
     PassToObjects(world, message);
     for (int i = 3; i < 6; ++i)
         Game_shared_82248010(world->particles.tables[i], world->particles.world, viewport);
@@ -1725,7 +1800,9 @@ void Game_RenderFrame_helper_82394AD8(GameWorld* world, int32_t viewport)
     Game_util_821EFD38(g_device, 0, 32, 96);
     if (RendererPass* const task = WaitTask(renderer, renderer->scenePasses[3][viewport], viewport))
     {
-        if (renderer->buffers[renderer->drawnBuffer]->cameraCount == 1)
+        // Port only: rays already find the shade that these shadow balls stand in for.
+        const bool isShaded = HasRays(renderer, render::kRaysForCorners | render::kRaysForBounce);
+        if (renderer->buffers[renderer->drawnBuffer]->cameraCount == 1 && !isShaded)
             RunCommands(task);
     }
 }

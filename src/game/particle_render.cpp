@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <cstdlib>
 #include <iterator>
 
+#include "core/sort.h"
 #include "core/vector_constants.h"
 #include "game/asset_handlers.h"
 #include "game/billboards.h"
@@ -271,8 +271,8 @@ int32_t Game_shared_82248010(ParticleEmitterTable* table, GameWorld* world, int3
         entry.distance = DistanceSq(eye, emitter->position);
     }
     if (count > 1)
-        std::qsort(table->distances, static_cast<size_t>(count), sizeof(ParticleEmitterDistance),
-                   Sort_CompareFloatKeyDescending);
+        Sort_Elements(table->distances, static_cast<size_t>(count), sizeof(ParticleEmitterDistance),
+                      Sort_CompareFloatKeyDescending);
     for (int32_t i = 0; i < count; ++i)
         drawn += ParticleEmitter_Render(table->distances[i].emitter, world, viewport);
     Game_util_82248170(1, g_device);
@@ -415,7 +415,7 @@ int32_t ParticleEmitter_SortParticlesByDistance(ParticleEmitter* emitter, int32_
         ++count;
     }
     if (count > 2)
-        std::qsort(g_sortedParticles, static_cast<size_t>(count), sizeof(ParticleDistance), ParticleEmitter_CompareDistance);
+        Sort_Elements(g_sortedParticles, static_cast<size_t>(count), sizeof(ParticleDistance), ParticleEmitter_CompareDistance);
     return count;
 }
 

@@ -16,6 +16,7 @@
 #include "game/entity_math.h"
 #include "game/level_shapes.h"
 #include "game/model_instance.h"
+#include "game/ray_tracing.h"
 #include "game/render_frame.h"
 #include "game/render_passes.h"
 #include "game/worlds.h"
@@ -1164,12 +1165,13 @@ void DataRef_helper_823788C0(RendererDrawItems* items, const RenderSpatial* spat
     const int32_t id = source.cellId;
     const int32_t cell = RenderSpatial_FindGridCell(spatial, &extent, &centre);
     const int32_t* const states = CellStates(spatial, cell);
-    if (!AnyState(states))
+    const float radius = std::sqrt(extent.x * extent.x + extent.y * extent.y + extent.z * extent.z) * 0.5f;
+    if (!AnyState(states) && !RayTracing_Reaches(items, viewport, spatial->cameraPosition, centre, radius))
         return;
     WorldDrawEntry* const entry = Common_util_8221A110(items->drawList);
     entry->model = model;
     *entry->frames = g_identityMatrix;
-    entry->radius = std::sqrt(extent.x * extent.x + extent.y * extent.y + extent.z * extent.z) * 0.5f;
+    entry->radius = radius;
     entry->center = centre;
     SetUnitScales(entry);
     entry->flags[0] |= 0x14000;
@@ -1229,6 +1231,7 @@ void DataRef_helper_82378BC0(RendererDrawItems* items, const RenderSpatial* spat
             seen = radius / (dx * dx + dy * dy + dz * dz) * radius * 100.0f >= g_tiniestSeenSize;
         }
     }
+    seen = seen || RayTracing_Reaches(items, viewport, spatial->cameraPosition, centre, radius);
 
     if (seen)
     {

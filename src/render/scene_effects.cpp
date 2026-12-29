@@ -4,7 +4,6 @@
 #include <cmath>
 #include <utility>
 
-#include "render/passes.h"
 #include "thirdparty/smaa/AreaTex.h"
 #include "thirdparty/smaa/SearchTex.h"
 
@@ -12,15 +11,13 @@ namespace render
 {
 namespace
 {
-constexpr uint64_t kUnusedFrames = 60;
-
 // D3D11's and DXGI's numbers.
 constexpr Format kDistanceFormat = 41; // R32_FLOAT
 constexpr Format kDistanceRangeFormat = 34; // R16G16_FLOAT, which the card reads twice as fast as R32G32_FLOAT
 constexpr Format kShadeFormat = 61;    // R8_UNORM
 constexpr Format kEdgeFormat = 49;     // R8G8_UNORM
 constexpr Format kWeightFormat = 28;   // R8G8B8A8_UNORM
-constexpr Format kMirroredFormat = 10; // R16G16B16A16_FLOAT
+constexpr Format kMirroredFormat = kRayLightFormat; // R16G16B16A16_FLOAT
 constexpr uint8_t kBlendZero = 1;
 constexpr uint8_t kBlendOne = 2;
 constexpr uint8_t kBlendSourceColour = 3;
@@ -106,23 +103,6 @@ SceneEffects::KnownDistances SceneEffects::KnownFor(const ScenePassCommand& comm
     return known;
 }
 
-TextureId SceneEffects::Get(Image image, Format format, uint32_t width, uint32_t height, uint32_t samples)
-{
-    ImageTexture& kept = m_images[image];
-    if (kept.texture == TextureId::None || kept.format != format || kept.width != width || kept.height != height ||
-        kept.samples != samples)
-    {
-        if (kept.texture != TextureId::None)
-            m_backend.DestroyTexture(kept.texture);
-        kept = {m_backend.CreateTexture({format, TextureKind::Flat, width, height, 1, 1, samples, true}), width, height,
-                format, samples, 0};
-    }
-    kept.frame = m_frame;
-    if (kept.texture != TextureId::None)
-        m_backend.Discard(kept.texture); // each pass starts by drawing all of it that's read
-    return kept.texture;
-}
-
 DrawCall SceneEffects::Make(std::string_view pixelShader, TextureId target, Format format, const Rect& area)
 {
     DrawCall draw = MakePass(area);
@@ -141,10 +121,10 @@ void SceneEffects::Occlude(const ScenePassCommand& command)
         bound.depth == TextureId::None)
         return;
     auto [width, height, whole, area, constants] = SizesOf(command, bound);
-    const TextureId distances = Get(kDistances, kDistanceFormat, width, height);
-    const TextureId shade = Get(kShade, kShadeFormat, width, height);
-    const TextureId blurred = Get(kBlurredShade, kShadeFormat, width, height);
-    const TextureId few = Get(kFewDistances, kDistanceFormat, BlocksIn(width), BlocksIn(height));
+    const TextureId distances = m_images.Get(kDistances, kDistanceFormat, width, height);
+    const TextureId shade = m_images.Get(kShade, kShadeFormat, width, height);
+    const TextureId blurred = m_images.Get(kBlurredShade, kShadeFormat, width, height);
+    const TextureId few = m_images.Get(kFewDistances, kDistanceFormat, BlocksIn(width), BlocksIn(height));
     if (distances == TextureId::None || shade == TextureId::None || blurred == TextureId::None || few == TextureId::None)
         return;
     const bool isSampled = bound.samples > 1;
@@ -184,37 +164,54 @@ void SceneEffects::Occlude(const ScenePassCommand& command)
     pass(last, shade, TextureId::None);
 }
 
-void SceneEffects::BeginReflections(const TargetStates& targets, ShineNotes* notes)
+void SceneEffects::BeginReflections(const TargetStates& targets, bool isOfGlass, ShineNotes* notes)
 {
     m_known = {};
     BoundTargets bound;
     if (!m_surfaces.Bind(targets, 0, &bound) || bound.colors[0] == TextureId::None || bound.depth == TextureId::None)
         return;
-    const TextureId shine = Get(kSceneShine, kShineFormat, bound.width, bound.height, bound.samples);
-    if (shine == TextureId::None)
+    const TextureId shine = m_images.Get(kSceneShine, kShineFormat, bound.width, bound.height, bound.samples);
+    const TextureId tint = m_images.Get(kSceneTints, kShineTintFormat, bound.width, bound.height, bound.samples);
+    if (shine == TextureId::None || tint == TextureId::None)
         return;
     const float none[4] = {};
+    if (isOfGlass)
+    {
+        notes->glassDepth = m_images.Get(kGlassDepths, kGlassDepthFormat, bound.width, bound.height, bound.samples);
+        if (notes->glassDepth == TextureId::None)
+            return;
+        m_backend.ClearColor(notes->glassDepth, none);
+    }
     m_backend.ClearColor(shine, none);
+    m_backend.ClearColor(tint, none);
     notes->isOn = true;
+    notes->tint = tint;
+    notes->isOfGlass = isOfGlass;
     notes->colour = bound.colors[0];
     notes->depth = bound.depth;
     notes->shine = shine;
 }
 
-void SceneEffects::Reflect(const ScenePassCommand& command, const ShineNotes& notes)
+void SceneEffects::Reflect(const ScenePassCommand& command, const ShineNotes& notes, RayPasses& rays)
 {
     BoundTargets bound;
     if (!m_surfaces.Bind(command.targets, 1, &bound) || bound.colors[0] != notes.colour || bound.depth != notes.depth)
         return;
     auto [width, height, whole, area, constants] = SizesOf(command, bound);
-    const TextureId shines = Get(kShines, kShineFormat, width, height);
-    const bool isKnown = std::exchange(m_known, {}) == KnownFor(command, bound);
+    const TextureId shines = m_images.Get(kShines, kShineFormat, width, height);
+    const bool tracesRays = command.tracesRays && rays.CanMirror(width, height);
+    if (notes.isOfGlass && !tracesRays)
+        return;
+    if (tracesRays)
+        constants.sampleCount = 0;
+    const TextureId depth = notes.isOfGlass ? notes.glassDepth : bound.depth;
+    const bool isKnown = std::exchange(m_known, {}) == KnownFor(command, bound) && !notes.isOfGlass;
     const TextureId distances =
-        isKnown ? m_images[kDistances].texture : Get(kMirrorDistances, kDistanceFormat, width, height);
-    const TextureId blocks = Get(kBlockDistances, kDistanceRangeFormat, BlocksIn(width), BlocksIn(height));
-    const TextureId mirrored = Get(kMirrored, kMirroredFormat, width, height);
-    const TextureId blurred = Get(kBlurredMirrored, kMirroredFormat, width, height);
-    const TextureId picture = Get(kPicture, bound.formats[0], bound.width, bound.height);
+        isKnown ? m_images.Last(kDistances) : m_images.Get(kMirrorDistances, kDistanceFormat, width, height);
+    const TextureId blocks = m_images.Get(kBlockDistances, kDistanceRangeFormat, BlocksIn(width), BlocksIn(height));
+    const TextureId mirrored = m_images.Get(kMirrored, kMirroredFormat, width, height);
+    const TextureId blurred = m_images.Get(kBlurredMirrored, kMirroredFormat, width, height);
+    const TextureId picture = m_images.Get(kPicture, bound.formats[0], bound.width, bound.height);
     for (const TextureId each : {shines, distances, blocks, mirrored, blurred, picture})
     {
         if (each == TextureId::None)
@@ -236,7 +233,7 @@ void SceneEffects::Reflect(const ScenePassCommand& command, const ShineNotes& no
         SetPassConstants(m_backend, &constants, sizeof(constants), &draw);
         m_backend.Draw(draw);
     };
-    const TextureBinding ofScene[] = {{Stage::Pixel, sceneView, 0, 0, bound.depth},
+    const TextureBinding ofScene[] = {{Stage::Pixel, sceneView, 0, 0, depth},
                                       {Stage::Pixel, sceneView, 2, 0, notes.shine}};
     if (!isKnown)
         pass(Make(isSampled ? "occlusion.DistancesOfSamples" : "occlusion.Distances", distances, kDistanceFormat, area),
@@ -246,10 +243,17 @@ void SceneEffects::Reflect(const ScenePassCommand& command, const ShineNotes& no
 
     const TextureBinding distancesRead{Stage::Pixel, ViewKind::Flat, 1, 0, distances};
     const TextureBinding shinesRead{Stage::Pixel, ViewKind::Flat, 3, 0, shines};
-    pass(Make("reflections.Blocks", blocks, kDistanceRangeFormat, BlocksOf(area)), {&distancesRead, 1});
-    const TextureBinding traced[] = {distancesRead, shinesRead, {Stage::Pixel, ViewKind::Flat, 4, 0, picture},
-                                     {Stage::Pixel, ViewKind::Flat, 6, 0, blocks}};
-    pass(Make("reflections.Trace", mirrored, kMirroredFormat, area), traced);
+    if (tracesRays)
+    {
+        rays.Mirror({mirrored, distances, shines, picture, notes.isOfGlass});
+    }
+    else
+    {
+        pass(Make("reflections.Blocks", blocks, kDistanceRangeFormat, BlocksOf(area)), {&distancesRead, 1});
+        const TextureBinding traced[] = {distancesRead, shinesRead, {Stage::Pixel, ViewKind::Flat, 4, 0, picture},
+                                         {Stage::Pixel, ViewKind::Flat, 6, 0, blocks}};
+        pass(Make("reflections.Trace", mirrored, kMirroredFormat, area), traced);
+    }
     const auto blur = [&](TextureId from, TextureId to, int32_t across)
     {
         constants.direction[0] = across;
@@ -266,7 +270,8 @@ void SceneEffects::Reflect(const ScenePassCommand& command, const ShineNotes& no
     last.pipeline.blend[0] = {1,          kBlendOne, kBlendWithoutSourceAlpha, kBlendAdd,
                               kBlendZero, kBlendOne, kBlendAdd,                kWriteColour};
     const TextureBinding mixed[] = {ofScene[0], ofScene[1], distancesRead, shinesRead,
-                                    {Stage::Pixel, ViewKind::Flat, 5, 0, mirrored}};
+                                    {Stage::Pixel, ViewKind::Flat, 5, 0, mirrored},
+                                    {Stage::Pixel, sceneView, 7, 0, notes.tint}};
     pass(last, mixed);
 }
 
@@ -297,7 +302,7 @@ void SceneEffects::SmoothEdges(const SmoothEdgesCommand& command)
     const uint32_t width = bound.width;
     const uint32_t height = bound.height;
     const Rect area{0, 0, static_cast<int32_t>(width), static_cast<int32_t>(height)};
-    const TextureId picture = Get(kPicture, bound.formats[0], width, height);
+    const TextureId picture = m_images.Get(kPicture, bound.formats[0], width, height);
     if (picture == TextureId::None)
         return;
 
@@ -305,8 +310,8 @@ void SceneEffects::SmoothEdges(const SmoothEdgesCommand& command)
     TextureId weights = TextureId::None;
     if (command.isThorough)
     {
-        edges = Get(kEdges, kEdgeFormat, width, height);
-        weights = Get(kEdgeWeights, kWeightFormat, width, height);
+        edges = m_images.Get(kEdges, kEdgeFormat, width, height);
+        weights = m_images.Get(kEdgeWeights, kWeightFormat, width, height);
         if (edges == TextureId::None || weights == TextureId::None || !LoadTables())
             return;
     }
@@ -344,15 +349,6 @@ void SceneEffects::SmoothEdges(const SmoothEdgesCommand& command)
 void SceneEffects::EndFrame(bool ages)
 {
     m_known = {};
-    if (!ages)
-        return;
-    ++m_frame;
-    for (ImageTexture& image : m_images)
-    {
-        if (image.texture == TextureId::None || m_frame - image.frame < kUnusedFrames)
-            continue;
-        m_backend.DestroyTexture(image.texture);
-        image = {};
-    }
+    m_images.EndFrame(ages);
 }
 } // namespace render

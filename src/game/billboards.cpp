@@ -1,8 +1,8 @@
 #include "game/billboards.h"
 
 #include <cmath>
-#include <cstdlib>
 
+#include "core/sort.h"
 #include "game/camera.h"
 #include "game/display.h"
 #include "game/engine.h"
@@ -197,7 +197,7 @@ void Game_RenderFrame_helper_821D66F8(int32_t viewport)
         entry.distanceSquared = dx * dx + dy * dy + dz * dz;
         g_sortedBillboards[i] = &entry;
     }
-    std::qsort(g_sortedBillboards, static_cast<size_t>(g_billboardCount), sizeof(g_sortedBillboards[0]), Game_RenderFrame_callback);
+    Sort_Elements(g_sortedBillboards, static_cast<size_t>(g_billboardCount), sizeof(g_sortedBillboards[0]), Game_RenderFrame_callback);
     Game_shared_82248370(0, 0, 0, viewport);
     Game_util_82248170(2, g_device);
 

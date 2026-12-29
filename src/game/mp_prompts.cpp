@@ -3719,10 +3719,10 @@ void UsesStr_INTERNAL_Failed_MM_as_QOS_state_invalid(UIManager_168* ui, bool fir
             if (ref.search)
             {
                 std::vector<std::shared_ptr<FoundMatch>>& matches = ref.search->matches;
-                std::sort(matches.begin(), matches.end(),
-                          [](const std::shared_ptr<FoundMatch>& a, const std::shared_ptr<FoundMatch>& b) {
-                              return MatchScore(*a) > MatchScore(*b);
-                          });
+                std::stable_sort(matches.begin(), matches.end(),
+                                 [](const std::shared_ptr<FoundMatch>& a, const std::shared_ptr<FoundMatch>& b) {
+                                     return MatchScore(*a) > MatchScore(*b);
+                                 });
             }
         }
         MultiplayerPrompts_util_824D1A78(ui, first ? 4 : 8);

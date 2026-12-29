@@ -14,6 +14,7 @@ struct RenderCommandBuffer;
 namespace render
 {
 struct Program;
+struct RayNote;
 
 void SetWantedWindowSize(uint32_t width, uint32_t height); // of the inside of the window that Start opens
 
@@ -48,9 +49,18 @@ void Start();
 void Clear(const ClearCommand& command);
 void Resolve(const ResolveCommand& command);
 void Occlude(const ScenePassCommand& command);
-void BeginReflections(const TargetStates& targets); // the draws from here up to Reflect are what can mirror the scene
+// The draws from here up to Reflect are what can mirror the scene, or those of glass alone.
+void BeginReflections(const TargetStates& targets, bool isOfGlass);
 void Reflect(const ScenePassCommand& command);
 void SmoothEdges(const SmoothEdgesCommand& command);
+// The scene's draws between these two only give the rays their depths and what they can hit, and have to come again.
+// Then the light that the rays found is there for the rest of the frame.
+void BeginRayDepths(const RayPassCommand& command);
+void NoteRays(std::span<const RayNote> notes); // is only heard between them
+void TraceRays();
+void MirrorInWater(const RayWaterCommand& command); // after that; nothing is drawn when there's no scene for the rays
+void AddSunbeams(const TargetStates& targets); // the same, and nothing without RTX's lighting overhaul
+void ShowRays(const TargetStates& targets); // the same, for the debug view
 void Draw(const DrawCommand& command, const RunState& run);
 
 // A draw whose pipeline other threads are still making is left out instead of waited for.
@@ -78,6 +88,7 @@ void Finish(); // waits for the GPU
 // in the frame before to where they were at that time, by platform::QueryCounter.
 void BeginPicture(int64_t time);
 bool ShowsPicturesBetween(); // whether the GPU's side does that at all
+bool TracesRays();           // the same for what the RTX options need
 
 // Shows the texture for that many sixtieths of a second at least, or for as long as it takes with 0. Returns once the
 // swap before this one is done.

@@ -4,7 +4,6 @@
 #include <bit>
 #include <cfloat>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
 #include <new>
 
@@ -17,6 +16,7 @@
 #include "core/io/file_streamer.h"
 #include "core/jobs.h"
 #include "core/memory.h"
+#include "core/sort.h"
 #include "core/string_util.h"
 #include "core/system_clock.h"
 #include "core/thread_context.h"
@@ -2202,7 +2202,7 @@ void Common_util_helper_8250FD28(WorldLevel* level, const VehicleBlueprint* blue
     Pair pairs[0x7F0 / sizeof(Pair)]; // the Xbox's stack array
     for (int32_t i = 0; i < count; ++i)
         pairs[i] = Pair{i, BlockValue(&blocks[i])};
-    std::qsort(pairs, count, sizeof(Pair), Sort_CompareFloatAt4Descending);
+    Sort_Elements(pairs, count, sizeof(Pair), Sort_CompareFloatAt4Descending);
     for (int32_t i = 0; i < count && !(removedValue >= target); ++i)
     {
         if (removed[pairs[i].index])

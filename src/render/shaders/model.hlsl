@@ -237,9 +237,39 @@ bool SunShows(MaterialHeader material)
     return showsSun || sunShare > kLeastSeen;
 }
 
+static float height = 0.0; // how bright the surface's own colours are
+
+void FindHeight(uint index)
+{
+    const MaterialPart part = PartAt(index);
+    if (part.light == kLightDiffuse)
+        height += dot(RunLayers(part.layers), float3(0.3, 0.6, 0.1));
+}
+
+// With the RTX options' overhaul, what's painted onto a surface stands out from it as much as its brightness suggests.
+void AddRelief(MaterialHeader material, float3 position)
+{
+#ifndef __spirv__
+    const float kSteepest = 0.8;
+    EACH_PART(material.partCount, FindHeight)
+    const float3 right = ddx(position);
+    const float3 down = ddy(position);
+    const float2 change = float2(ddx(saturate(height)), ddy(saturate(height))) * natural.relief;
+    const float3 first = cross(down, normal);
+    const float3 second = cross(normal, right);
+    const float area = dot(right, first);
+    float3 slope = (change.x * first + change.y * second) * (area < 0.0 ? -1.0 : 1.0) / max(abs(area), 1e-12);
+    slope *= min(kSteepest / max(length(slope), 1e-6), 1.0);
+    normal = SafeNormalize(normal - slope);
+#endif
+}
+
 void FindLight(MaterialHeader material, float2 pixel)
 {
     const float3 position = inputs[material.position].xyz;
+    [branch]
+    if (IsNatural())
+        AddRelief(material, position);
     const MaterialLayer values = LayerAt(material.gloss);
     float gloss = values.maskOffset.x;
     if (material.roughnessPower != 0.0)
@@ -248,6 +278,7 @@ void FindLight(MaterialHeader material, float2 pixel)
         const float roughness = max(LayerTerm(values.term, values.termScale, values.termOffset).x, 1e-6);
         gloss *= exp2(material.roughnessPower * log2(roughness));
     }
+    FindRays(position, pixel);
     AddSun(lighting, normal, toEye, gloss, 1.0);
     [branch]
     if (material.shadowed && SunShows(material))

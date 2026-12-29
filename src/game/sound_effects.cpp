@@ -1,8 +1,7 @@
 #include "game/sound_effects.h"
 
-#include <cstdlib>
-
 #include "core/io/file_requests.h"
+#include "core/sort.h"
 #include "game/named_assets.h"
 #include "game/ui.h"
 #include "game/worlds.h"
@@ -27,9 +26,10 @@ int32_t SoundEffects_CompareByPriority(const void* a, const void* b)
 }
 
 // 0x823913B8. Sorts the priority table, loads the in-game sound cues and, for demo builds, resets g_demoBuildSettings.
+// The order of types with the same priority matters: a level's elements are made in it.
 void SoundEffects_Init()
 {
-    std::qsort(g_soundEffectPriorities, kSoundEffectCount, sizeof(SoundEffectPriority), SoundEffects_CompareByPriority);
+    Sort_Elements(g_soundEffectPriorities, kSoundEffectCount, sizeof(SoundEffectPriority), SoundEffects_CompareByPriority);
     g_environmentConstants.lightBoxes = 0;
     g_environmentConstants.otherWaterFogColor = Vec4{1.0f, 0.0f, 0.0f, 1.0f};
     FrontendUi_Init();

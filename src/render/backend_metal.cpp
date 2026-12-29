@@ -2275,10 +2275,11 @@ void MetalBackend::DrawModels(const DrawCall& draw)
             SetBuffer(Stage::Pixel, 0, shared[2]);
         if (pipeline->buffers & 2)
             SetBuffer(Stage::Pixel, 1, ConstantsOf(each.pixelDraw, Stage::Pixel));
+        const bool isOwn = each.pixelConstants.buffer == BufferId::None && !draw.modelsShare;
         if (pipeline->buffers & 4)
             SetBuffer(Stage::Pixel, 2,
-                      model->pixelConstants.buffer && !draw.modelsShare ? model->pixelConstants
-                                                                        : ConstantsOf(each.pixelConstants, Stage::Pixel));
+                      model->pixelConstants.buffer && isOwn ? model->pixelConstants
+                                                            : ConstantsOf(each.pixelConstants, Stage::Pixel));
         for (uint64_t left = pipeline->textures; left; left &= left - 1)
         {
             const auto slot = static_cast<uint32_t>(std::countr_zero(left));

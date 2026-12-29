@@ -56,7 +56,9 @@ float4 Lit(PixelInput input) : SV_Target0
     const float facing = dot(normal, toEye);
     const float3 mirrored = normal - 2.0 * facing * toEye;
     const float2 sphere = float2(dot(mirrored, ViewRow(0).xyz), dot(mirrored, ViewRow(1).xyz)) * 0.5 + 0.5;
-    const float3 surroundings = Arranged(secondImage.Sample(secondSampler, sphere), 1).xyz * c[5].xyz;
+    const uint kGlass = 128; // render::RayEffect: rays bring the surroundings then
+    const float3 surroundings =
+        rayLight.x & kGlass ? 0.0 : Arranged(secondImage.Sample(secondSampler, sphere), 1).xyz * c[5].xyz;
     const float3 rim = Arranged(firstImage.Sample(firstSampler, saturate(facing)), 0).xyz;
 
     float4 colour = Tinted(c[6]);

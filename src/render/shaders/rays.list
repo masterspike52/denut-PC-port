@@ -1,0 +1,15 @@
+# What the RTX options need: <compute, rays or ray_vertex> <file> <entry point>
+compute ray_vertices.hlsl Bend
+compute ray_vertices.hlsl Divide
+ray_vertex rays.hlsl FullVertex
+rays rays.hlsl Trace
+rays rays.hlsl Gather
+rays rays.hlsl Smooth
+rays rays.hlsl Meter
+rays rays.hlsl Join
+rays rays.hlsl Mirror
+rays rays.hlsl MirrorInWater
+rays rays.hlsl Air
+rays rays.hlsl SoftenAir
+rays rays.hlsl MixAir
+rays rays.hlsl Show

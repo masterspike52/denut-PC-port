@@ -26,6 +26,21 @@ struct VertexDrawConstants
 };
 static_assert(sizeof(VertexDrawConstants) == 544);
 
+// How the RTX options' overhaul adds light up; shaders/natural_light.hlsli says what each of these is.
+struct NaturalLight
+{
+    float sun[3];
+    float lamps;
+    float exposure;
+    float whiter;
+    float most;
+    float rest;
+    float bumps;
+    float gleam;
+    float relief;
+    float contrast;
+};
+
 struct PixelDrawConstants
 {
     uint32_t boolConstants[8];
@@ -34,6 +49,8 @@ struct PixelDrawConstants
     uint32_t alphaTest; // a D3DCMPFUNC
     uint32_t shadowSoftness; // a ShadowSoftness
     uint32_t smoothsCutOuts;
+    uint32_t rayLight[4]; // the RayEffects in RayPasses' picture or 0, the scene's pixels per texel, a third's width, its height
+    NaturalLight natural;
 };
 static_assert(sizeof(PixelDrawConstants) % 16 == 0);
 } // namespace render
