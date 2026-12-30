@@ -57,7 +57,6 @@ constexpr int32_t kVehicleMsgGetContactedSurface = 328;       // objMsgId_Banjo_
 constexpr int32_t kVehicleMsgGotContact = 331;               // objMsgId_Banjo_VehicleBlock_GotContact
 constexpr int32_t kVehicleMsgGetConnectedVehicle = 333;       // objMsgId_Banjo_VehicleBlock_GetConnectedVehicle
 
-// WorldMessage_Init only clears the Xbox size, so make them with {}.
 struct VehicleMessageInt : WorldMessage // the ones with one word, 8 bytes on the Xbox
 {
     int32_t unk04;

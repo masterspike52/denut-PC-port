@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include "core/asset_id.h"
@@ -1831,11 +1832,27 @@ constexpr int32_t kObjMsgBanjoVehicleSampleRegisterWheel = 337; // objMsgId_Banj
 constexpr int32_t kObjMsgBanjoCollectableReset = 338; // objMsgId_Banjo_Collectable_Reset
 constexpr int32_t kObjMsgTypeCount = 340;
 
-// Messages start with their type; WorldMessage_Init clears the rest by the type's Xbox size.
+// Messages start with their type; WorldMessage_Init clears the rest.
 struct WorldMessage
 {
     int32_t type;
 };
+
+// 0x822107C8. The Xbox clears each type's size there, which is too little here: pointers are twice as big.
+template <typename T>
+    requires(sizeof(T) >= sizeof(WorldMessage))
+void WorldMessage_Init(T* message, int32_t type)
+{
+    std::memset(static_cast<void*>(message), 0, sizeof(T));
+    reinterpret_cast<WorldMessage*>(message)->type = type;
+}
+template <size_t Size>
+void WorldMessage_Init(uint8_t (&message)[Size], int32_t type)
+{
+    std::memset(message, 0, Size);
+    reinterpret_cast<WorldMessage*>(message)->type = type;
+}
+
 struct WorldMessageRange : WorldMessage // objMsgId_Avatar_DeleteShapeReferences
 {
     const void* begin;
@@ -3669,7 +3686,6 @@ int32_t avatar_util_823533A0(SortedBoxes* block, const Vec4& center, int32_t kin
 void Vehicle_util_823534C0(SortedBoxes* block, int32_t slot, const Vec4& center, float radius); // 0x823534C0
 extern float g_environmentColorScales[6]; // [4] and [5] scale the ambient hemisphere's top and bottom
 void WorldEnvironment_Apply_helper(float intensity);                            // 0x8226A9D8
-void WorldMessage_Init(void* message, int32_t type);                            // 0x822107C8
 void ScriptCommand_shared_82393940(GameWorld* world, const AssetId* id); // 0x82393940
 void World_PlayMovie(GameWorld* world, const AssetId* id, int32_t flag, bool loop); // 0x823937A8
 bool Group82393A10(GameWorld* world, int32_t flag, bool loop);                      // 0x82393A10

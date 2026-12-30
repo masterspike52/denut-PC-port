@@ -395,9 +395,10 @@ void StreamedTexture_OnLoaded(StreamedTextureLoad* load, uint32_t status)
         texture = load->texture;
         if (!texture->userCount)
         {
-            // The Xbox leaves g_textureLoadsInFlight counting this load.
+            // The Xbox leaves g_textureLoadsInFlight counting this load, and the next world's wait for it never ends.
             StreamedTexture_Free(texture);
             Mem_Free(load);
+            --g_textureLoadsInFlight;
             return;
         }
         if (texture->topAsset && !status)
@@ -713,7 +714,9 @@ void avatar_HandleMessage_helper_822D9400(Entity* entity)
         const auto apart = [](float low, float high) { return low < high - kFlat || low > high + kFlat; };
         if (apart(min.x, max.x) && apart(min.y, max.y) && apart(min.z, max.z))
         {
-            // The Xbox gives it a 0x4000-byte stack.
+            // The thread reads the mips of every texture, so those still loading are waited for first, unlike on the
+            // Xbox. The Xbox gives it a 0x4000-byte stack.
+            World_PrepareForLoad();
             if (void* const thread = platform::CreateGameThread(avatar_HandleMessage_callback, world, nullptr))
             {
                 platform::SetThreadPriority(thread, platform::kGamePriority);

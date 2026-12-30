@@ -37,7 +37,7 @@ constexpr int32_t kObjMsgBanjoAvatarGrabFindModelToCarry = 227; // objMsgId_Banj
 constexpr int32_t kObjMsgBanjoAvatarGrabRopeGrabbed = 228;      // objMsgId_Banjo_Avatar_Grab_RopeGrabbed
 constexpr int32_t kObjMsgBanjoAvatarDetachRopeAvatar = 229;     // objMsgId_Banjo_Avatar_DetachRopeAvatar
 
-// The messages the ends and the rope trade; WorldMessage_Init only clears the Xbox size, so make them with {}.
+// The messages the ends and the rope trade.
 struct WorldMessageFindParentFromChildOffset : WorldMessage // 64 bytes on the Xbox
 {
     alignas(16) Vec4 offset; // 0x10, the offset asked about

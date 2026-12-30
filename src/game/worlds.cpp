@@ -2595,15 +2595,6 @@ void WorldEnvironment_Apply_helper(float intensity)
     }
 }
 
-// 0x822107C8
-void WorldMessage_Init(void* message, int32_t type)
-{
-    const uint32_t size = kObjMsgSizes[type];
-    if (size != 4)
-        std::memset(static_cast<uint8_t*>(message) + 4, 0, size - 4);
-    static_cast<WorldMessage*>(message)->type = type;
-}
-
 // 0x82394020. Unless g_scriptEventFilter turns it down, appends a copy of the message to the list with the position
 // (zero when null) and the two values. The Xbox doesn't check the allocation.
 void World_util_82394020(ScriptEventList* list, const void* message, const Vec4* position, float lifetime, float radius)
