@@ -70,6 +70,9 @@ constexpr uint32_t kAnyUser = 255; // XUSER_INDEX_ANY
 // XInputGetKeystroke: 0 when a keystroke was read, else the error.
 uint32_t GetKeystroke(uint32_t index, uint32_t flags, Keystroke* keystroke);
 
+// While held, pads and keystrokes read to the game as untouched, and after that until every button is let go.
+void HoldInput(bool hold);
+
 struct Event;
 Event* CreateAutoResetEvent(bool signaled = false);
 Event* CreateManualResetEvent(bool signaled = false);

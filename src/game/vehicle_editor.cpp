@@ -501,7 +501,7 @@ void UsesStr_Container_EditorDisplay_helper_8262E230(VehicleEditor* editor)
 
     Entity* const vehicle = editor->vehicle;
     Entity* const held = editor->held;
-    if (vehicle && !editor->isInGarage)
+    if (vehicle && held && !editor->isInGarage)
     {
         Vec4 position;
         Vehicle_GridPosToWorld(vehicle, &editor->cursor, &position);

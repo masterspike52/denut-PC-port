@@ -215,9 +215,12 @@ std::string NetObj_FormatDebugString(MultiplayerObject* object, bool html)
 NetObjKey Group8267B940_82680600(PartyNetObjects* objects, uint16_t machine, uint16_t classId)
 {
     std::deque<uint16_t>& ids = objects->freeIds.at(classId);
-    const uint16_t id = ids.front(); // read before the empty check, as on the Xbox
+    uint16_t id = 0;
     if (!ids.empty())
+    {
+        id = ids.front();
         ids.pop_front();
+    }
     return {machine, classId, id, 0xDE, 1};
 }
 
@@ -244,7 +247,8 @@ void Group8267B940_82680C60(PartyNetObjects* objects, MultiplayerObject* object)
 // 0x82680BA0
 void Group8267B940_82680BA0(PartyNetObjects* objects, MultiplayerObject* object)
 {
-    if (reinterpret_cast<NetFieldBlock*>(object->vf2())->descs->clearsPeerStates)
+    // The Xbox asks vf2 for them, but the object is still being made here and has none on the PC yet.
+    if (object->fields->descs->clearsPeerStates)
         objects->stateSenders.insert({object->key.classId, object});
 }
 
@@ -391,8 +395,8 @@ void SharedVf0_util_helper_821CFCA0(NetPriorityTable* table, MultiplayerSession*
     NetLinkStatsTable* const links = WorldHook4_util();
     for (const auto& [key, link] : party->activeLinks)
     {
-        const auto peer = static_cast<uint32_t>(Common_util_8268C608(link));
-        if (!links->links.at(peer).sendsAllowed)
+        const auto stats = links->links.find(static_cast<uint32_t>(Common_util_8268C608(link)));
+        if (stats == links->links.end() || !stats->second.sendsAllowed)
             continue;
         const auto found = table->links.find(link);
         NetPriorityTable::Entry& entry =
@@ -418,7 +422,7 @@ void SharedVf0_util_helper_821CFCA0(NetPriorityTable* table, MultiplayerSession*
                   { return static_cast<uint32_t>(a) < static_cast<uint32_t>(b); });
 
         const auto limit =
-            static_cast<uint32_t>(static_cast<int64_t>(links->links.at(peer).sendRate * kObjectsPerSendRate));
+            static_cast<uint32_t>(static_cast<int64_t>(stats->second.sendRate * kObjectsPerSendRate));
         if (count <= limit)
         {
             entry.thresholdCount = count;

@@ -24,6 +24,9 @@ constexpr uint16_t kBroadcastPort = 1001;
 constexpr int32_t kStatPeer = 2;
 constexpr int32_t kWsaeHostUnreach = 10065; // WSAEHOSTUNREACH
 constexpr int32_t kWsaeMsgSize = 10040;     // WSAEMSGSIZE
+// The Xbox's 1024 are too few for a big vehicle in many colours, which then blocks everything behind it.
+// net/transport.cpp carries 1368.
+constexpr uint32_t kPacketBytes = 1344;
 
 // 1, then the primes below 10000: the table at 0x820F6DE8.
 constexpr auto kPrimes = [] {
@@ -163,7 +166,8 @@ void DeleteMessages(IntrusiveList* list, bool flagged)
         IntrusiveList_Remove(list, message);
         if (flagged)
             g_deletingPeerMessages = 1;
-        delete message;
+        if (!message->GiveToCarrier())
+            delete message;
         if (flagged)
             g_deletingPeerMessages = 0;
     }
@@ -984,8 +988,8 @@ void MultiplayerPrompts_util_helper_8266CE80(uint32_t id)
         due = peer->sendQueue.first && static_cast<uint32_t>(now) >= static_cast<uint32_t>(peer->sendQueue.first->queueTime);
         if (!due)
             break;
-        uint8_t buffer[1152];
-        BitStream stream{0, 0, buffer, 1024, buffer, 1024};
+        uint8_t buffer[kPacketBytes + 128];
+        BitStream stream{0, 0, buffer, kPacketBytes, buffer, kPacketBytes};
         g_headerStream.bitOffset = 0;
         g_headerStream.byteOffset = 0;
         g_restStream.bitOffset = 0;
@@ -1223,8 +1227,8 @@ void MultiplayerPrompts_util_helper_8266DCA8(NetPeer* peer, int32_t from, int32_
 bool MultiplayerPrompts_util_helper_8266E470(int32_t socket, int32_t id)
 {
     const uint64_t now = SystemClock_GetInstance()->GetMilliseconds();
-    uint8_t buffer[1152];
-    BitStream stream{0, 0, buffer, 1024, buffer, 1024};
+    uint8_t buffer[kPacketBytes + 128];
+    BitStream stream{0, 0, buffer, kPacketBytes + 128, buffer, kPacketBytes + 128};
     uint32_t received = 0;
     SockAddrIn from{};
     bool failed;

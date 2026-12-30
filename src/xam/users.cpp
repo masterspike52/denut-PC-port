@@ -26,6 +26,7 @@ namespace
 using assets::Json;
 
 constexpr uint32_t kSignedInLocally = 1;
+constexpr uint32_t kSignedInToLive = 2;
 constexpr size_t kNameLength = 15;
 constexpr const char* kDefaultName = "Player";
 constexpr uint64_t kOfflineXuid = 0xE000000000000000; // the top half byte of every offline XUID
@@ -50,6 +51,16 @@ struct LocalPlayer
 
     std::map<uint32_t, uint32_t> contexts; // these two last as long as the game runs
     std::map<uint32_t, std::vector<uint8_t>> properties;
+};
+
+// Of the online service. It stands in for the profile's name and XUID, but is never saved with them.
+struct OnlinePlayer
+{
+    std::string name;
+    uint64_t xuid = 0; // 0 for none
+    bool isOnline = false;
+
+    bool operator==(const OnlinePlayer&) const = default;
 };
 
 std::mutex s_mutex;
@@ -216,6 +227,21 @@ LocalPlayer& ThePlayer()
     static LocalPlayer player = LoadPlayer();
     return player;
 }
+
+// With s_mutex held too.
+OnlinePlayer& TheOnlinePlayer()
+{
+    static OnlinePlayer player;
+    return player;
+}
+
+// As the game is to know them.
+OnlinePlayer KnownPlayer()
+{
+    std::lock_guard lock(s_mutex);
+    const OnlinePlayer& online = TheOnlinePlayer();
+    return online.xuid ? online : OnlinePlayer{ThePlayer().name, ThePlayer().xuid, false};
+}
 } // namespace
 
 namespace xam
@@ -227,18 +253,24 @@ bool IsSignedIn(uint32_t user)
 
 uint64_t UserXuid(uint32_t user)
 {
-    if (!IsSignedIn(user))
-        return 0;
-    std::lock_guard lock(s_mutex);
-    return ThePlayer().xuid;
+    return IsSignedIn(user) ? KnownPlayer().xuid : 0;
 }
 
 std::string UserName(uint32_t user)
 {
-    if (!IsSignedIn(user))
-        return {};
-    std::lock_guard lock(s_mutex);
-    return ThePlayer().name;
+    return IsSignedIn(user) ? KnownPlayer().name : std::string();
+}
+
+void SetOnlinePlayer(const std::string& name, uint64_t xuid, bool isOnline)
+{
+    const OnlinePlayer player = xuid ? OnlinePlayer{CleanName(name), xuid, isOnline} : OnlinePlayer{};
+    {
+        std::lock_guard lock(s_mutex);
+        if (std::exchange(TheOnlinePlayer(), player) == player)
+            return;
+    }
+    PostNotification(kNotifySignInChanged, 1);
+    PostNotification(kNotifyOnlineChanged, player.isOnline ? kOnlineEstablished : kOnlineDisconnected);
 }
 
 bool IsMuted(uint64_t xuid)
@@ -270,12 +302,16 @@ std::vector<UserProperty> UserProperties(uint32_t user)
     return out;
 }
 
-bool HasAchievement(uint32_t user, uint32_t id)
+bool HasAchievement(uint32_t user, uint32_t id, uint64_t* earnedAt)
 {
     if (!IsSignedIn(user))
         return false;
     std::lock_guard lock(s_mutex);
-    return ThePlayer().achievements.contains(id);
+    const auto& achievements = ThePlayer().achievements;
+    const auto found = achievements.find(id);
+    if (earnedAt)
+        *earnedAt = found == achievements.end() ? 0 : found->second;
+    return found != achievements.end();
 }
 
 bool EarnAchievement(uint32_t user, uint32_t id)
@@ -298,9 +334,10 @@ uint32_t GetSigninInfo(uint32_t index, uint32_t, SigninInfo* info)
     *info = {};
     if (!xam::IsSignedIn(index))
         return kNoSuchUser;
-    info->xuid = xam::UserXuid(index);
-    info->state = kSignedInLocally;
-    std::snprintf(info->name, sizeof(info->name), "%s", xam::UserName(index).c_str());
+    const OnlinePlayer player = KnownPlayer();
+    info->xuid = player.xuid;
+    info->state = player.isOnline ? kSignedInToLive : kSignedInLocally;
+    std::snprintf(info->name, sizeof(info->name), "%s", player.name.c_str());
     return 0;
 }
 } // namespace platform

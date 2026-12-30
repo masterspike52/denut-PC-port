@@ -1600,10 +1600,11 @@ void Class82003060_vf8_helper(FxFuelInstance* instance, uint32_t viewport)
     device->dirtyPixelConstants |= 0x8000;
 
     const float alpha = (viewport ? effect->secondViewportAlpha : effect->firstViewportAlpha) * kAlphaScale;
-    const float r = static_cast<float>(effect->red) * kByte;
-    const float g = static_cast<float>(effect->green) * kByte;
-    const float b = static_cast<float>(effect->blue) * kByte;
-    Set2E5C(g_device, effect->blue == 255 ? 15 : 7);
+    const uint32_t blue = effect->colour & 0xFF;
+    const float r = static_cast<float>((effect->colour >> 16) & 0xFF) * kByte;
+    const float g = static_cast<float>((effect->colour >> 8) & 0xFF) * kByte;
+    const float b = static_cast<float>(blue) * kByte;
+    Set2E5C(g_device, blue == 255 ? 15 : 7);
     D3DDevice_SetStreamSource(g_device, 0, instance->vertexBuffer, 0, 12, 1);
 
     device = g_device;

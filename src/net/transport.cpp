@@ -19,7 +19,7 @@ namespace net
 namespace
 {
 constexpr uint32_t kMagic = 0x54554E44; // "DNUT"
-constexpr uint8_t kVersion = 1;
+constexpr uint8_t kVersion = 2;
 // Several copies of the game on one PC take a port each.
 constexpr uint16_t kFirstPort = 31074;
 constexpr uint16_t kPorts = 8;
@@ -28,24 +28,52 @@ constexpr uint64_t kConnectTimeout = 10000;
 constexpr uint64_t kConnectRetry = 250;
 constexpr uint64_t kKeepAlive = 1000;
 constexpr uint64_t kSilenceTimeout = 10000;
-constexpr size_t kMaxQueued = 64;    // packets waiting for one association to connect
-constexpr size_t kMaxReceived = 512; // packets the game hasn't read yet
+constexpr size_t kMaxQueued = 64;     // packets waiting for one association to connect
+constexpr size_t kMaxReceived = 4096; // packets the game hasn't read yet, enough for a slow PC's loading
 constexpr uint32_t kIdleWait = 200;
 constexpr uint32_t kBusyWait = 50;
 constexpr uint32_t kMaxQosData = 256; // XNetStartup's default
+
+constexpr uint64_t kPathKept = 3000;      // how long a straight way counts after a packet proved it
+constexpr uint64_t kRegisterEvery = 5000; // with the relay, which also keeps the way back from it open
 
 // Where XNADDR keeps things: ina, inaOnline, wPortOnline, abEnet and abOnline.
 constexpr size_t kAddressOffset = 0;
 constexpr size_t kPortOffset = 8;
 constexpr size_t kEnetOffset = 10;
 constexpr size_t kMachineOffset = 16;
+constexpr size_t kPlayerOffset = 24;
 
+// Where the sender's packets may be answered straight, as the internet sees it.
+struct Whereabouts
+{
+    uint32_t address; // 0 when it isn't known
+    uint16_t port;
+    uint16_t unused;
+};
+static_assert(sizeof(Whereabouts) == 8);
 struct ConnectBody
 {
+    Whereabouts where;
     XnAddr from;
     uint8_t proof[8];
 };
-static_assert(sizeof(ConnectBody) == 44);
+static_assert(sizeof(ConnectBody) == 52);
+
+// The relay's datagrams: "RXRG", the XUID, the key and the port to register, and "RXRL", the receiver's XUID and port
+// and the sender's port and XUID before a packet.
+constexpr size_t kRegistrationSize = 30;
+constexpr size_t kRelayHeader = 16;
+constexpr size_t kRelayExtra = kRelayHeader + sizeof(uint64_t);
+
+// What's known of the ways to a machine without the relay.
+struct Route
+{
+    udp::Endpoint endpoint;  // where a packet last came straight from
+    udp::Endpoint offered;   // its Whereabouts
+    uint64_t heard = 0;      // when that packet came
+    uint64_t reached = 0;    // when it last said that this end's come straight too
+};
 
 struct Key
 {
@@ -66,7 +94,7 @@ struct Association
     bool started = false;
     bool connected = false;
     uint64_t startTime = 0;
-    uint64_t lastSent = 0;
+    uint64_t lastKept = 0; // when the last Connect or KeepAlive went out
     uint64_t lastHeard = 0;
     std::vector<std::vector<uint8_t>> queued;
 };
@@ -85,7 +113,11 @@ struct State
     uint16_t port = 0;
     udp::Socket* reservation = nullptr; // holds the port on this PC until the socket opens
 
-    std::map<uint64_t, udp::Endpoint> routes;
+    uint64_t player = 0; // of SetOnlinePlayer, which the address takes over between sessions
+    Relay relay{};
+    uint64_t registered = 0; // when, with the relay
+
+    std::map<uint64_t, Route> routes;
     std::vector<Key> keys;
     std::vector<std::unique_ptr<Association>> associations;
     uint32_t nextAddress = 0x00010001;
@@ -114,8 +146,32 @@ void ProofOf(const XnKid& session, const XnKey& key, uint8_t* proof)
     std::memcpy(proof, &hash, sizeof(hash));
 }
 
+void PutNumber(uint8_t* out, uint64_t number, size_t size) // in network order
+{
+    for (size_t i = 0; i < size; ++i)
+        out[i] = static_cast<uint8_t>(number >> (8 * (size - 1 - i)));
+}
+
+uint64_t GetNumber(const uint8_t* bytes, size_t size)
+{
+    uint64_t number = 0;
+    for (size_t i = 0; i < size; ++i)
+        number = number << 8 | bytes[i];
+    return number;
+}
+
+uint64_t PlayerOf(const XnAddr& address)
+{
+    uint64_t player;
+    std::memcpy(&player, address.bytes + kPlayerOffset, sizeof(player));
+    return player;
+}
+
 void MakeIdentity(State& s)
 {
+    // The machines in a session know each other by their whole address, so it stays as it is while there's one.
+    if (s.keys.empty())
+        std::memcpy(s.address.bytes + kPlayerOffset, &s.player, sizeof(s.player));
     if (s.hasIdentity)
         return;
     s.hasIdentity = true;
@@ -139,10 +195,8 @@ void MakeIdentity(State& s)
     const std::vector<udp::Adapter> adapters = udp::Adapters();
     const uint32_t ip = adapters.empty() ? 0 : adapters.front().address;
     uint8_t* const bytes = s.address.bytes;
-    for (size_t i = 0; i < 4; ++i)
-        bytes[kAddressOffset + i] = static_cast<uint8_t>(ip >> (24 - 8 * i));
-    bytes[kPortOffset] = static_cast<uint8_t>(s.port >> 8);
-    bytes[kPortOffset + 1] = static_cast<uint8_t>(s.port);
+    PutNumber(bytes + kAddressOffset, ip, 4);
+    PutNumber(bytes + kPortOffset, s.port, 2);
     // A made-up, locally administered Ethernet address: the PC's own is nobody else's business.
     FillRandom(bytes + kEnetOffset, 6);
     bytes[kEnetOffset] = static_cast<uint8_t>((bytes[kEnetOffset] & 0xFC) | 2);
@@ -154,46 +208,165 @@ void MakeIdentity(State& s)
     FillRandom(&s.nextId, sizeof(s.nextId));
 }
 
-udp::Endpoint EndpointOf(State& s, const XnAddr& address)
+udp::Endpoint EndpointOf(const XnAddr& address)
 {
-    const auto route = s.routes.find(MachineIdOf(address));
-    if (route != s.routes.end())
-        return route->second;
-    const uint8_t* const bytes = address.bytes;
-    udp::Endpoint endpoint;
-    for (size_t i = 0; i < 4; ++i)
-        endpoint.address = endpoint.address << 8 | bytes[kAddressOffset + i];
-    endpoint.port = static_cast<uint16_t>(bytes[kPortOffset] << 8 | bytes[kPortOffset + 1]);
-    return endpoint;
+    return {static_cast<uint32_t>(GetNumber(address.bytes + kAddressOffset, 4)),
+            static_cast<uint16_t>(GetNumber(address.bytes + kPortOffset, 2))};
+}
+
+const Route* FindRoute(const State& s, uint64_t machine)
+{
+    const auto found = s.routes.find(machine);
+    return found == s.routes.end() ? nullptr : &found->second;
+}
+
+bool IsFresh(uint64_t time)
+{
+    return time && NowMilliseconds() - time < kPathKept;
+}
+
+// The way through the relay, whose player is 0 when there's none.
+Path RelayPath(const State& s, const XnAddr& machine)
+{
+    const uint64_t player = PlayerOf(machine);
+    if (!s.relay.server.address || !s.player || !player || player == s.player)
+        return {};
+    return {{0, EndpointOf(machine).port}, player};
+}
+
+// The one way for what mustn't come twice.
+Path BestPath(const State& s, const XnAddr& machine)
+{
+    const Route* const route = FindRoute(s, MachineIdOf(machine));
+    const Path relayed = RelayPath(s, machine);
+    if (relayed.player && (s.relay.isOnlyWay || !route || !IsFresh(route->reached)))
+        return relayed;
+    return {route && route->heard ? route->endpoint : EndpointOf(machine)};
+}
+
+std::vector<Path> PathsTo(const State& s, const XnAddr& machine)
+{
+    const Path best = BestPath(s, machine);
+    std::vector<Path> paths{best};
+    if (!best.player || s.relay.isOnlyWay)
+        return paths;
+    // Trying the others also opens the routers on both ends for the packets that come the other way.
+    const Route* const route = FindRoute(s, MachineIdOf(machine));
+    for (const udp::Endpoint& endpoint :
+         {EndpointOf(machine), route ? route->endpoint : udp::Endpoint{}, route ? route->offered : udp::Endpoint{}})
+    {
+        const bool isKnown = std::any_of(paths.begin(), paths.end(), [&](const Path& path) {
+            return !path.player && path.endpoint.address == endpoint.address && path.endpoint.port == endpoint.port;
+        });
+        if (endpoint.address && endpoint.port && !isKnown)
+            paths.push_back({endpoint});
+    }
+    return paths;
+}
+
+bool SendBytes(State& s, const Path& to, const uint8_t* packet, uint32_t size)
+{
+    if (!s.socket)
+        return false;
+    if (!to.player)
+        return udp::Send(s.socket, to.endpoint, packet, size);
+    if (!s.relay.server.address)
+        return false;
+    uint8_t buffer[kRelayExtra + kMaxPacket];
+    std::memcpy(buffer, "RXRL", 4);
+    PutNumber(buffer + 4, to.player, 8);
+    PutNumber(buffer + 12, to.endpoint.port, 2);
+    PutNumber(buffer + 14, s.port, 2);
+    PutNumber(buffer + kRelayHeader, s.player, 8);
+    std::memcpy(buffer + kRelayExtra, packet, size);
+    return udp::Send(s.socket, s.relay.server, buffer, static_cast<uint32_t>(kRelayExtra) + size);
+}
+
+// Has the relay know where this end is, before anything goes through it.
+void Register(State& s)
+{
+    const uint64_t now = NowMilliseconds();
+    if (!s.socket || !s.relay.server.address || !s.player || (s.registered && now - s.registered < kRegisterEvery))
+        return;
+    s.registered = now;
+    uint8_t buffer[kRegistrationSize];
+    std::memcpy(buffer, "RXRG", 4);
+    PutNumber(buffer + 4, s.player, 8);
+    std::memcpy(buffer + 12, s.relay.key, sizeof(s.relay.key));
+    PutNumber(buffer + 28, s.port, 2);
+    udp::Send(s.socket, s.relay.server, buffer, sizeof(buffer));
 }
 
 // The packet in buffer, which holds kMaxPacket bytes; its length, or 0 when it's too long.
 uint32_t BuildPacket(State& s, uint8_t* buffer, PacketType type, const XnKid& session, uint32_t association,
-                     uint32_t echo, const void* payload, uint32_t size)
+                     uint32_t echo, const void* payload, uint32_t size, uint16_t flags = 0)
 {
     if (size > kMaxPacket - sizeof(PacketHeader))
         return 0;
     MakeIdentity(s);
-    const PacketHeader header{kMagic, kVersion, type, 0, session, s.machineId, association, echo};
+    const PacketHeader header{kMagic, kVersion, type, flags, session, s.machineId, association, echo};
     std::memcpy(buffer, &header, sizeof(header));
     if (size)
         std::memcpy(buffer + sizeof(header), payload, size);
     return static_cast<uint32_t>(sizeof(header)) + size;
 }
 
-bool Send(State& s, const udp::Endpoint& to, PacketType type, const XnKid& session, uint32_t association,
-          uint32_t echo, const void* payload, uint32_t size)
+bool Send(State& s, const Path& to, PacketType type, const XnKid& session, uint32_t association, uint32_t echo,
+          const void* payload, uint32_t size)
 {
     uint8_t buffer[kMaxPacket];
     const uint32_t length = BuildPacket(s, buffer, type, session, association, echo, payload, size);
-    return length && s.socket && udp::Send(s.socket, to, buffer, length);
+    return length && SendBytes(s, to, buffer, length);
 }
 
-bool Send(State& s, Association& association, PacketType type, const void* payload, uint32_t size)
+// Data goes one way, and what may come twice every way there is.
+void Send(State& s, const Association& association, PacketType type, const void* payload, uint32_t size)
 {
-    association.lastSent = NowMilliseconds();
-    return Send(s, EndpointOf(s, association.machine), type, association.session, association.id, association.peerId,
-                payload, size);
+    const Route* const route = FindRoute(s, association.machineId);
+    const uint16_t flags = route && IsFresh(route->heard) ? kHearsYou : 0;
+    uint8_t buffer[kMaxPacket];
+    const uint32_t length = BuildPacket(s, buffer, type, association.session, association.id, association.peerId,
+                                        payload, size, flags);
+    if (!length)
+        return;
+    if (type == PacketType::Data)
+    {
+        SendBytes(s, BestPath(s, association.machine), buffer, length);
+        return;
+    }
+    for (const Path& path : PathsTo(s, association.machine))
+        SendBytes(s, path, buffer, length);
+}
+
+Whereabouts OwnWhereabouts(const State& s)
+{
+    return {s.relay.ownAddress, s.port, 0};
+}
+
+void TakeWhereabouts(State& s, uint64_t machine, const uint8_t* payload, uint32_t size)
+{
+    Whereabouts where;
+    if (size < sizeof(where))
+        return;
+    std::memcpy(&where, payload, sizeof(where));
+    if (where.address)
+        s.routes[machine].offered = {where.address, where.port};
+}
+
+// Notes what a packet of a machine that's connected, or proved itself, says about the straight way to it.
+void NoteArrival(State& s, const Path& from, const PacketHeader& header)
+{
+    if (!from.player)
+    {
+        Route& route = s.routes[header.sender];
+        route.endpoint = from.endpoint;
+        route.heard = NowMilliseconds();
+    }
+    if (!(header.flags & kHearsYou))
+        return;
+    const auto route = s.routes.find(header.sender);
+    if (route != s.routes.end() && route->second.heard)
+        route->second.reached = NowMilliseconds();
 }
 
 Key* FindKey(State& s, const XnKid& session)
@@ -248,7 +421,9 @@ void SendConnect(State& s, Association& association)
     const Key* const key = FindKey(s, association.session);
     if (!key)
         return;
+    association.lastKept = NowMilliseconds();
     ConnectBody body;
+    body.where = OwnWhereabouts(s);
     body.from = s.address;
     ProofOf(key->session, key->key, body.proof);
     Send(s, association, PacketType::Connect, &body, sizeof(body));
@@ -275,8 +450,7 @@ void MarkConnected(State& s, Association& association, uint32_t peerId)
         Send(s, association, PacketType::Data, data.data(), static_cast<uint32_t>(data.size()));
 }
 
-void HandleConnect(State& s, const udp::Endpoint& from, const PacketHeader& header, const uint8_t* payload,
-                   uint32_t size)
+void HandleConnect(State& s, const Path& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
 {
     ConnectBody body;
     if (size < sizeof(body) || !header.association)
@@ -290,7 +464,8 @@ void HandleConnect(State& s, const udp::Endpoint& from, const PacketHeader& head
     if (std::memcmp(proof, body.proof, sizeof(proof)) != 0)
         return;
 
-    s.routes[header.sender] = from;
+    NoteArrival(s, from, header);
+    TakeWhereabouts(s, header.sender, payload, size);
     Association* association = FindAssociation(s, header.sender, header.session);
     if (association && association->peerId && association->peerId != header.association)
     {
@@ -302,13 +477,15 @@ void HandleConnect(State& s, const udp::Endpoint& from, const PacketHeader& head
         association = AddAssociation(s, body.from, header.session);
     association->peerId = header.association;
     association->lastHeard = NowMilliseconds();
-    // The answer goes out before anything that was waiting, which the other side couldn't take yet.
-    Send(s, *association, PacketType::Accept, nullptr, 0);
+    // The answer goes out before anything that was waiting, which the other side couldn't take yet, and the way the
+    // question came.
+    const Whereabouts where = OwnWhereabouts(s);
+    Send(s, from, PacketType::Accept, association->session, association->id, association->peerId, &where, sizeof(where));
     if (!association->connected)
         MarkConnected(s, *association, header.association);
 }
 
-void HandleData(State& s, const udp::Endpoint& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
+void HandleData(State& s, const Path& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
 {
     Association* const association = FindAssociation(s, header.sender, header.session);
     if (!association || (association->peerId && association->peerId != header.association))
@@ -317,16 +494,33 @@ void HandleData(State& s, const udp::Endpoint& from, const PacketHeader& header,
         return;
     }
     if (!association->connected)
-        return;
+    {
+        // The Accept got lost or took a slower way; that this names the association is as good.
+        if (!header.association || association->id != header.echo)
+            return;
+        MarkConnected(s, *association, header.association);
+    }
     association->lastHeard = NowMilliseconds();
-    s.routes[header.sender] = from;
+    NoteArrival(s, from, header);
+    if (header.type == PacketType::KeepAlive)
+        TakeWhereabouts(s, header.sender, payload, size);
     if (header.type != PacketType::Data || !s.inboxOpen || s.inbox.size() >= kMaxReceived)
         return;
     s.inbox.push_back({association->address, std::vector<uint8_t>(payload, payload + size)});
 }
 
-void HandlePacket(State& s, const udp::Endpoint& from, const PacketHeader& header, const uint8_t* payload,
-                  uint32_t size)
+// An answer that came straight went to where this end's packets come from, so they reach the machine as well.
+void NoteAnswer(State& s, const Path& from, uint64_t machine)
+{
+    if (from.player)
+        return;
+    Route& route = s.routes[machine];
+    route.endpoint = from.endpoint;
+    route.heard = NowMilliseconds();
+    route.reached = route.heard;
+}
+
+void HandlePacket(State& s, const Path& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
 {
     std::lock_guard lock(s.mutex);
     switch (header.type)
@@ -339,7 +533,8 @@ void HandlePacket(State& s, const udp::Endpoint& from, const PacketHeader& heade
         Association* const association = FindAssociation(s, header.sender, header.session);
         if (!association || !header.association || association->id != header.echo)
             break;
-        s.routes[header.sender] = from;
+        NoteAnswer(s, from, header.sender);
+        TakeWhereabouts(s, header.sender, payload, size);
         if (!association->connected)
             MarkConnected(s, *association, header.association);
         break;
@@ -364,6 +559,7 @@ void HandlePacket(State& s, const udp::Endpoint& from, const PacketHeader& heade
 uint32_t StepAssociations(State& s)
 {
     std::lock_guard lock(s.mutex);
+    Register(s);
     const uint64_t now = NowMilliseconds();
     uint32_t wait = kIdleWait;
     for (size_t i = 0; i < s.associations.size();)
@@ -377,7 +573,7 @@ uint32_t StepAssociations(State& s)
                 Remove(s, &association);
                 continue;
             }
-            if (now - association.lastSent >= kConnectRetry)
+            if (now - association.lastKept >= kConnectRetry)
                 SendConnect(s, association);
         }
         else if (association.connected)
@@ -388,12 +584,29 @@ uint32_t StepAssociations(State& s)
                 Remove(s, &association);
                 continue;
             }
-            if (now - association.lastSent >= kKeepAlive)
-                Send(s, association, PacketType::KeepAlive, nullptr, 0);
+            if (now - association.lastKept >= kKeepAlive)
+            {
+                association.lastKept = now;
+                const Whereabouts where = OwnWhereabouts(s);
+                Send(s, association, PacketType::KeepAlive, &where, sizeof(where));
+            }
         }
         ++i;
     }
     return wait;
+}
+
+bool IsRelay(State& s, const udp::Endpoint& sender)
+{
+    std::lock_guard lock(s.mutex);
+    const udp::Endpoint& server = s.relay.server;
+    return server.address && server.address == sender.address && server.port == sender.port;
+}
+
+bool IsRelayOnly(State& s)
+{
+    std::lock_guard lock(s.mutex);
+    return s.relay.isOnlyWay;
 }
 
 uint32_t ServiceThread(void* param)
@@ -410,19 +623,32 @@ uint32_t ServiceThread(void* param)
         }
         const uint32_t wait = std::min({StepAssociations(s), StepLookups(), StepSearches()});
         udp::Wait(socket, wait);
-        udp::Endpoint from;
+        udp::Endpoint sender;
         int32_t received;
-        while ((received = udp::Receive(socket, &from, buffer.data(), static_cast<uint32_t>(buffer.size()))) >= 0)
+        while ((received = udp::Receive(socket, &sender, buffer.data(), static_cast<uint32_t>(buffer.size()))) >= 0)
         {
+            Path from{sender};
+            const uint8_t* packet = buffer.data();
+            auto length = static_cast<uint32_t>(received);
+            if (length > kRelayExtra && std::memcmp(packet, "RXRL", 4) == 0)
+            {
+                if (!IsRelay(s, sender))
+                    continue;
+                from = {{0, static_cast<uint16_t>(GetNumber(packet + 14, 2))}, GetNumber(packet + kRelayHeader, 8)};
+                packet += kRelayExtra;
+                length -= static_cast<uint32_t>(kRelayExtra);
+            }
             PacketHeader header;
-            if (received < static_cast<int32_t>(sizeof(header)))
+            if (length < sizeof(header))
                 continue;
-            std::memcpy(&header, buffer.data(), sizeof(header));
+            std::memcpy(&header, packet, sizeof(header));
             // A broadcast comes back to its sender too.
             if (header.magic != kMagic || header.version != kVersion || header.sender == MachineId())
                 continue;
-            const uint8_t* const payload = buffer.data() + sizeof(header);
-            const uint32_t size = static_cast<uint32_t>(received) - static_cast<uint32_t>(sizeof(header));
+            if (!from.player && header.type < PacketType::Search && IsRelayOnly(s))
+                continue;
+            const uint8_t* const payload = packet + sizeof(header);
+            const uint32_t size = length - static_cast<uint32_t>(sizeof(header));
             if (header.type == PacketType::QosProbe || header.type == PacketType::QosReply)
                 HandleQosPacket(from, header, payload, size);
             else if (header.type == PacketType::Search || header.type == PacketType::SearchReply)
@@ -565,26 +791,53 @@ uint64_t MachineIdOf(const XnAddr& address)
     return machine;
 }
 
-udp::Endpoint EndpointOf(const XnAddr& address)
+void LearnRoute(uint64_t machine, const Path& path)
 {
     State& s = TheState();
     std::lock_guard lock(s.mutex);
-    return EndpointOf(s, address);
+    NoteAnswer(s, path, machine);
 }
 
-void LearnRoute(uint64_t machine, const udp::Endpoint& endpoint)
+void SetOnlinePlayer(uint64_t xuid)
 {
     State& s = TheState();
     std::lock_guard lock(s.mutex);
-    s.routes[machine] = endpoint;
+    s.player = xuid;
+    s.registered = 0;
 }
 
-bool SendPacket(const udp::Endpoint& to, PacketType type, const XnKid& session, uint32_t association, uint32_t echo,
+void SetRelay(const Relay& relay)
+{
+    State& s = TheState();
+    std::lock_guard lock(s.mutex);
+    if (std::memcmp(s.relay.key, relay.key, sizeof(relay.key)) != 0 || s.relay.server.address != relay.server.address)
+        s.registered = 0;
+    s.relay = relay;
+}
+
+bool SendPacket(const Path& to, PacketType type, const XnKid& session, uint32_t association, uint32_t echo,
                 const void* payload, uint32_t size)
 {
     State& s = TheState();
     std::lock_guard lock(s.mutex);
     return Send(s, to, type, session, association, echo, payload, size);
+}
+
+bool SendToMachine(const XnAddr& to, PacketType type, const XnKid& session, uint32_t association, uint32_t echo,
+                   const void* payload, uint32_t size)
+{
+    State& s = TheState();
+    std::lock_guard lock(s.mutex);
+    Register(s);
+    uint8_t buffer[kMaxPacket];
+    const uint32_t length = BuildPacket(s, buffer, type, session, association, echo, payload, size);
+    bool isSent = false;
+    if (length)
+    {
+        for (const Path& path : PathsTo(s, to))
+            isSent = SendBytes(s, path, buffer, length) || isSent;
+    }
+    return isSent;
 }
 
 bool BroadcastPacket(PacketType type, const XnKid& session, uint32_t association, const void* payload, uint32_t size)

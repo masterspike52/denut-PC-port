@@ -173,6 +173,7 @@ void Restart_Finish();         // 0x822BC0E0
 int32_t Viewport_ProjectToScreen(const float* point, float* out, int32_t* visible, int32_t useView, int32_t viewport,
                                  float boundX, float boundY, float offsetY, int32_t noOffset); // 0x823A8438
 void Camera_FovFromFocalLength(int32_t mode, float* fov, float focalLength); // 0x821E4540, in degrees
+float Camera_FocalLengthFromFov(int32_t mode, float fov); // port only: the other way, without the graphics options' share
 void Restart_Finish_helper(float fov, float aspect, float nearZ, float farZ, const Matrix44* matrix,
                            Frustum* out); // 0x8221DE68
 int32_t ParticleEmitterObject_util_82A03D50(const Frustum* view, const Vec4* a, const Vec4* b); // 0x82A03D50

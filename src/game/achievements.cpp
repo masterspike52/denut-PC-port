@@ -13,6 +13,7 @@
 #include "game/profiles.h"
 #include "game/world_info.h"
 #include "libraries/xam.h"
+#include "scripting/scripts.h"
 
 namespace
 {
@@ -340,6 +341,8 @@ void Player_SetFlag(Profile* profile, int32_t set, uint32_t flag, bool notify)
         bits = old | bit;
         if (!(old & bit) && notify)
             Player_NoteProgressTime(profile);
+        if (!(old & bit))
+            scripting::FlagChanged(profile, set, flag, true);
 
         if (g_loadedDlcCount <= 0)
             return;
@@ -366,8 +369,10 @@ void Player_ClearProgressBit(Profile* profile, int32_t set, uint32_t flag)
     const uint8_t bit = static_cast<uint8_t>(1 << (flag & 7));
     const uint8_t old = bits;
     bits = old & ~bit;
-    if (old & bit)
-        Player_NoteProgressTime(profile);
+    if (!(old & bit))
+        return;
+    Player_NoteProgressTime(profile);
+    scripting::FlagChanged(profile, set, flag, false);
 }
 
 // 0x824E8FA0

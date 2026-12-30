@@ -21,11 +21,16 @@ struct BuiltAsset
     uint32_t gpuSize = 0; // and in .gpu
 };
 
-// An installed asset's files.
+class ModTable;
+
+// An installed asset's files, each a mod's own when one has it.
 class InstalledFile
 {
 public:
-    InstalledFile(const std::filesystem::path& folder_, const ContentRow& row_) : folder(folder_), row(row_) {}
+    InstalledFile(const std::filesystem::path& folder_, const ContentRow& row_, const ModTable* mods_ = nullptr)
+        : folder(folder_), row(row_), mods(mods_)
+    {
+    }
 
     const ContentRow& Row() const { return row; }
     bool Read(std::vector<uint8_t>* out) const;                                    // the one the index names
@@ -33,8 +38,11 @@ public:
     bool ReadJson(Json* out) const;
 
 private:
+    std::filesystem::path PathOf(std::string_view file) const;
+
     const std::filesystem::path& folder;
     const ContentRow& row;
+    const ModTable* mods;
 };
 
 // The installer builds every asset for the pack, and the game those that aren't in it. When what one makes changes, so

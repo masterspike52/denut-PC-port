@@ -4,6 +4,7 @@
 #include <charconv>
 #include <fstream>
 
+#include "assets/mods.h"
 #include "assets/record_types.h"
 
 namespace assets
@@ -41,14 +42,20 @@ constexpr Loader kLoaders[] = {
 constexpr Loader kRecordLoader = {"", BuildRecord};
 } // namespace
 
+std::filesystem::path InstalledFile::PathOf(std::string_view file) const
+{
+    const std::filesystem::path* const changed = mods ? mods->Find(file) : nullptr;
+    return changed ? *changed : folder / file;
+}
+
 bool InstalledFile::Read(std::vector<uint8_t>* out) const
 {
-    return ReadWhole(folder / row.file, out);
+    return ReadWhole(PathOf(row.file), out);
 }
 
 bool InstalledFile::ReadCompanion(std::string_view extension, std::vector<uint8_t>* out) const
 {
-    return ReadWhole(folder / CompanionFile(row, extension), out);
+    return ReadWhole(PathOf(CompanionFile(row, extension)), out);
 }
 
 bool InstalledFile::ReadJson(Json* out) const

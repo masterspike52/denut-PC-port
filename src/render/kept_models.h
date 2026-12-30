@@ -66,7 +66,7 @@ struct KeptModel
     std::unique_ptr<SamplerFetch[]> samplers;
 
     std::atomic<uint64_t> made{0}; // the backend's model, and above its 32 bits when what it's made from was looked at
-    uint64_t lookedAt = 0;         // the same as an age
+    std::atomic<uint64_t> usedAt{0}; // the age it was last asked for in
     uint32_t turn = 0;
     bool isListed = false;
     BufferSlice madeBuffers[2] = {};
@@ -124,7 +124,7 @@ public:
     ModelId Get(KeptModel& model); // None when it can't be made
     void Drop(std::span<KeptModel* const> models);
     void EndFrame(bool ages); // what isn't used gets older only when ages is set
-    void DropUnused();        // all that weren't drawn for some seconds, such as those of the world before
+    void DropUnused();        // all that aren't in use, such as those of the world before
 
 private:
     uint32_t StampFor(const KeptModel& model) const;
@@ -132,6 +132,9 @@ private:
     ModelId Make(const KeptModel& model, std::span<const TextureBinding> textures,
                  std::span<const SamplerBinding> samplers, const ShaderId (&pixel)[2]);
     void Destroy(KeptModel& model);
+    bool DestroyUnused(KeptModel& model, uint64_t ages); // false when it was used in the last so many
+    bool SweepNext(uint64_t ages); // the same with the next in m_all, which goes out of it, or goes on to the one after
+    bool MakeRoom();               // for one more; false when all there can be are in use
 
     Backend& m_backend;
     Sharing& m_sharing;
@@ -140,7 +143,8 @@ private:
     TextureCache& m_textures;
     GeometryCache& m_geometry;
     std::vector<KeptModel*> m_all; // that have one of the backend's
-    size_t m_swept = 0;            // where in them EndFrame goes on
+    size_t m_swept = 0;            // where in them SweepNext goes on
+    uint64_t m_fullAge = 0;        // the last in which MakeRoom found none to destroy
     uint32_t m_turns = 0;
     uint32_t m_anisotropy = 0;     // g_leastAnisotropy as of this frame, and how often it has changed
     uint32_t m_samplerChanges = 0;

@@ -142,7 +142,6 @@ void Complete(Lookup& lookup, size_t index)
 void SendProbe(const Lookup& lookup, size_t index)
 {
     const Target& target = lookup.targets[index];
-    const udp::Endpoint to = EndpointOf(target.host);
     uint8_t payload[kProbePayload] = {};
     ProbeBody body{};
     body.target = static_cast<uint32_t>(index);
@@ -152,11 +151,11 @@ void SendProbe(const Lookup& lookup, size_t index)
         body.half = half;
         body.sent = NowMicroseconds();
         std::memcpy(payload, &body, sizeof(body));
-        SendPacket(to, PacketType::QosProbe, target.session, lookup.id, 0, payload, sizeof(payload));
+        SendToMachine(target.host, PacketType::QosProbe, target.session, lookup.id, 0, payload, sizeof(payload));
     }
 }
 
-void AnswerProbe(const udp::Endpoint& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
+void AnswerProbe(const Path& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
 {
     ReplyBody reply{};
     if (size < sizeof(reply.probe))
@@ -183,7 +182,7 @@ uint32_t BitsPerSecond(uint32_t bytes, uint64_t gap)
     return static_cast<uint32_t>(std::min<uint64_t>(bits / std::max<uint64_t>(gap, 1), 1'000'000'000));
 }
 
-void TakeReply(const udp::Endpoint& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
+void TakeReply(const Path& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
 {
     const uint64_t now = NowMicroseconds();
     ReplyBody reply;
@@ -207,6 +206,7 @@ void TakeReply(const udp::Endpoint& from, const PacketHeader& header, const uint
         return;
     Probe& probe = target.probes[reply.probe.probe];
     const uint32_t half = reply.probe.half;
+    LearnRoute(header.sender, from); // also with a copy that took another way than the first
     if (probe.answered[half])
         return;
     probe.answered[half] = true;
@@ -224,7 +224,6 @@ void TakeReply(const udp::Endpoint& from, const PacketHeader& header, const uint
     const bool first = !(target.flags & kInfoContacted);
     if (first)
     {
-        LearnRoute(header.sender, from);
         target.flags |= kInfoContacted;
         if (reply.disabled)
             target.flags |= kInfoDisabled;
@@ -253,7 +252,7 @@ void TakeReply(const udp::Endpoint& from, const PacketHeader& header, const uint
 }
 } // namespace
 
-void HandleQosPacket(const udp::Endpoint& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
+void HandleQosPacket(const Path& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
 {
     if (header.type == PacketType::QosProbe)
         AnswerProbe(from, header, payload, size);

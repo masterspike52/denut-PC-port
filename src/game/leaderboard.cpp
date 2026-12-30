@@ -725,9 +725,11 @@ void Leaderboard_UpdatePrompts(Leaderboard* board)
 }
 
 // 0x825653D0. Shows the current row's gamercard to the user when both may; it says when the pad's player isn't
-// online.
+// online. The Xbox doesn't check for a current row.
 void Leaderboard_ShowSelectedGamerCard(Leaderboard* board, uint32_t user)
 {
+    if (!board->rowCount)
+        return;
     const int32_t current = XuiSend_XM_2007(board->object);
     Profile* const profile = Profile_FindLocal(static_cast<int32_t>(user));
     int32_t sound = kSound5;

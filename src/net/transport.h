@@ -29,14 +29,23 @@ struct PacketHeader // both ends are PCs, so numbers go out as they are
     uint32_t magic;
     uint8_t version;
     PacketType type;
-    uint16_t unused;
+    uint16_t flags;
     XnKid session;
     uint64_t sender;      // its MachineId
     uint32_t association; // the sender's number for the association, or for the look-up a packet belongs to
     uint32_t echo;        // the receiver's
 };
 static_assert(sizeof(PacketHeader) == 32);
-constexpr uint32_t kMaxPacket = 1400; // with the header; it fits one Ethernet frame
+constexpr uint32_t kMaxPacket = 1400; // with the header; it fits one Ethernet frame, also with the relay's own
+constexpr uint16_t kHearsYou = 1;     // a flag: the receiver's packets reach the sender without the relay
+
+// How a packet came or goes: straight, or through the online service's relay to the player whose XUID is set. The
+// endpoint's port is that player's own then.
+struct Path
+{
+    udp::Endpoint endpoint;
+    uint64_t player = 0;
+};
 
 // What XNetGetConnectStatus answers.
 constexpr int32_t kStatusIdle = 0;
@@ -61,11 +70,26 @@ void WakeService(); // has that thread step the look-ups and searches now
 const XnAddr& LocalXnAddr();
 uint64_t MachineId();
 uint64_t MachineIdOf(const XnAddr& address);
-udp::Endpoint EndpointOf(const XnAddr& address); // where the machine last sent from, else as its XnAddr says
-void LearnRoute(uint64_t machine, const udp::Endpoint& endpoint);
+// An answer came from the machine that way, so packets reach both ends by it.
+void LearnRoute(uint64_t machine, const Path& path);
 
-bool SendPacket(const udp::Endpoint& to, PacketType type, const XnKid& session, uint32_t association, uint32_t echo,
+// The player signed in to the online service, 0 for none. The machine's XnAddr has it from the next session on, and
+// that's how others find them through the relay.
+void SetOnlinePlayer(uint64_t xuid);
+struct Relay
+{
+    udp::Endpoint server; // no address when there's none
+    uint8_t key[16];      // which shows it who registers
+    uint32_t ownAddress;  // this PC's, as the internet sees it
+    bool isOnlyWay;       // nothing goes straight, for tests
+};
+void SetRelay(const Relay& relay);
+
+bool SendPacket(const Path& to, PacketType type, const XnKid& session, uint32_t association, uint32_t echo,
                 const void* payload, uint32_t size);
+// Every way the machine may be reached, unless it's known which one works.
+bool SendToMachine(const XnAddr& to, PacketType type, const XnKid& session, uint32_t association, uint32_t echo,
+                   const void* payload, uint32_t size);
 bool BroadcastPacket(PacketType type, const XnKid& session, uint32_t association, const void* payload, uint32_t size);
 
 // Machines may only connect to a session whose key is registered. Counted; the last unregister ends its associations.

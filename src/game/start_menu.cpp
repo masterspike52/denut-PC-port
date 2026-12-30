@@ -17,12 +17,14 @@
 #include "game/cutscene.h"
 #include "game/engine.h"
 #include "game/entity.h"
+#include "game/exit_game.h"
 #include "game/game_information.h"
 #include "game/hud_indicators.h"
 #include "game/ingame_view.h"
 #include "game/input.h"
 #include "game/level_load.h"
 #include "game/loading_screen.h"
+#include "game/mods_menu.h"
 #include "game/multiplayer.h"
 #include "game/named_assets.h"
 #include "game/network.h"
@@ -65,6 +67,8 @@ constexpr int32_t kStatePhotos = 3;
 constexpr int32_t kStateControls = 4;
 constexpr int32_t kStateDisplay = 5;
 constexpr int32_t kStateAudio = 6;
+constexpr int32_t kStateMods = 7; // not the Xbox's, and the house has nothing for it
+constexpr int32_t kToolbarExit = 8; // nor this, which only asks
 constexpr uint32_t kSceneIdLimit = 0x6B0000; // ids from the scene table's last bucket on aren't closed as children
 constexpr int32_t kAllButtonMenus = 4094;
 constexpr int32_t kButtonBarButtons = 4;
@@ -193,6 +197,18 @@ static_assert(sizeof(PartyFriends) == 0xF08);
 const PartyFriends& Friends(const MultiplayerSession* party)
 {
     return *reinterpret_cast<const PartyFriends*>(party->listedFriends);
+}
+
+void SetPageTitle(StartMenu* menu, int32_t page)
+{
+    char16_t text[kTextSize] = {};
+    if (page == kStateMods)
+        WString_CopyS(text, kTextSize, kModsTitle);
+    else if (page == kToolbarExit)
+        WString_CopyS(text, kTextSize, kExitGameTitle);
+    else
+        GameText_GetFrontEnd(kToolbar[page].text, text, kTextSize, 1);
+    Common_util_82A25780(menu->titleText, text);
 }
 
 bool InGameSession(const PartyFriend& entry)
@@ -423,6 +439,7 @@ void StartMenu_SetState(StartMenu* menu, int32_t state)
         g_isOnlineAwaitingSignIn = 0;
         break;
     case kStateGameInformation:
+    case kStateMods:
         if (leavesGraphics)
         {
             GameInformation_LeaveGraphics(static_cast<GameInformation*>(menu->gameInformation));
@@ -470,6 +487,7 @@ void StartMenu_SetState(StartMenu* menu, int32_t state)
         g_isOnlineAwaitingSignIn = 0;
         break;
     case kStateGameInformation:
+    case kStateMods:
         menu->gameInformation = nullptr;
         break;
     case kStatePhotos:
@@ -513,7 +531,8 @@ void StartMenu_SetState(StartMenu* menu, int32_t state)
     CutscenePlayer* const player = camera->world->cutscenePlayer;
     if (state >= 0)
     {
-        CutscenePlayer_Play(player, &camera->pageCutscenes[state], 1, 0, 0);
+        const int32_t view = state == kStateMods ? kStateGameInformation : state;
+        CutscenePlayer_Play(player, &camera->pageCutscenes[view], 1, 0, 0);
     }
     else
     {
@@ -619,14 +638,10 @@ int32_t StartMenu::OnInit(const void* data)
     auto* const toolbar = static_cast<StartMenu_ToolBarList*>(
         ListFromHandle(toolBarListControl, g_startMenuToolBarListClass, g_startMenuToolBarListBaseClass, u"StartMenu_ToolBarList"));
     toolBarList = toolbar;
-    toolbar->itemCount = kToolbarCount;
-    Common_util_823B2130(toolbar, kToolbarCount);
+    toolbar->itemCount = kToolbarCount + 2; // and the mods and the exit
+    Common_util_823B2130(toolbar, toolbar->itemCount);
     controlSettings = ControlSettings_FromHandle(controlSettingsControl);
-
-    const int32_t index = XuiSend_XM_2007(toolBarList->object);
-    char16_t text[kTextSize] = {};
-    GameText_GetFrontEnd(kToolbar[index].text, text, kTextSize, 1);
-    Common_util_82A25780(titleText, text);
+    SetPageTitle(this, XuiSend_XM_2007(toolBarList->object));
 
     houseInterior = static_cast<StartMenu_1A8*>(const_cast<void*>(data));
     for (Profile*& player : g_session.releasedPlayers)
@@ -811,6 +826,12 @@ void StartMenu::vf6(float frameTime)
             StartMenu_OpenDisplaySettings(this);
         }
         break;
+    case kStateMods:
+        if (isPagePending)
+            StartMenu_OpenGameInformation(this);
+        else if (gameInformation && static_cast<GameInformation*>(gameInformation)->wantsBack)
+            StartMenu_SetState(this, kStateRoot);
+        break;
     case kStatePhotos:
         if (isPagePending)
             StartMenu_ShowPhotosAndVideosMenu(this);
@@ -875,6 +896,7 @@ int32_t StartMenu::vf13(void* source, int32_t, uint8_t user)
         }
         [[fallthrough]];
     case kStateGameInformation:
+    case kStateMods:
         if (source != backButton)
             return 0;
         if (currentState == kStateGameInformation && showsGraphics)
@@ -895,17 +917,16 @@ int32_t StartMenu_OnSelectionChanged(StartMenu* menu, void* source, const int32_
     {
         Common_util_823B2178(menu->toolBarList, data);
         const int32_t index = XuiSend_XM_2007(menu->toolBarList->object);
-        char16_t text[kTextSize] = {};
-        GameText_GetFrontEnd(kToolbar[index].text, text, kTextSize, 1);
-        Common_util_82A25780(menu->titleText, text);
+        SetPageTitle(menu, index);
         PlaySound(kMoveSound);
         g_hasStartMenuPageMoved = 1;
         StartMenu_1A8* const house = menu->houseInterior;
         if (house->pickedPage != -1)
             EntitySceneControlBanjoXHouseInterior_PlayAttachmentAnim(house, house->pickedPage, 0, 1);
-        if (index != -1)
-            EntitySceneControlBanjoXHouseInterior_PlayAttachmentAnim(house, index, 1, 1);
-        house->pickedPage = index;
+        const int32_t picked = index < kToolbarCount ? index : -1;
+        if (picked != -1)
+            EntitySceneControlBanjoXHouseInterior_PlayAttachmentAnim(house, picked, 1, 1);
+        house->pickedPage = picked;
     }
     switch (menu->currentState)
     {
@@ -927,7 +948,14 @@ int32_t StartMenu_HandleToolbarPress(StartMenu* menu, void* source, uint8_t user
 {
     if (source == menu->aButton)
     {
-        StartMenu_SetState(menu, XuiSend_XM_2007(menu->toolBarListControl));
+        const int32_t index = XuiSend_XM_2007(menu->toolBarListControl);
+        if (index == kToolbarExit)
+        {
+            PlaySound(kSelectSound);
+            ExitGame_Ask(Owner(menu), World(), nullptr, nullptr);
+            return 1;
+        }
+        StartMenu_SetState(menu, index);
         return 1;
     }
     if (source == menu->yButton)
@@ -1024,8 +1052,13 @@ int32_t StartMenu_ToolBarList::HandleMessage(XuiMessage* message)
 // 0x825A0A70. The page's icon.
 int32_t StartMenu_ToolBarList::vf10(int32_t index, GameListItem* item)
 {
+    if (index == kStateMods)
+    {
+        ModsMenu_SetIcon(item, 0);
+        return 1;
+    }
     AssetId icon = 0;
-    NamedAssets_Find(kToolbar[index].icon, &icon);
+    NamedAssets_Find(index == kToolbarExit ? kExitGameIcon : kToolbar[index].icon, &icon);
     ListItem_SetImageAsset(item, 0, &icon);
     return 1;
 }
@@ -1185,8 +1218,9 @@ void StartMenu_OpenGameInformation(StartMenu* menu)
 {
     if (!Class82158240_util(menu->houseInterior))
         return;
+    const bool isMods = menu->currentState == kStateMods;
     const GameInformationParams params{menu->buttonBarScene, "back", menu->toolBarListControl, menu->toolBarBackdrop, menu->titleText, 1,
-                                       menu->showsGraphics};
+                                       menu->showsGraphics || isMods, isMods ? GraphicsPage::Mods : GraphicsPage::Options};
     UIScene_LoadChildScene(menu, u"gameInformation", kGameInformationScene, &menu->gameInformationScene, menu->userIndex, menu->ownerWorld,
                            0, 0, &params, 0);
     menu->gameInformation = static_cast<GameInformation*>(

@@ -1898,8 +1898,7 @@ void Common_util_helper_8252EF98(LevelScript* script, int32_t index, int32_t lay
 // 0x8252DD70. Records the water's sheets entries (event 47) and each entry's body's two layers (event 48).
 void WorldHook4_util_helper_8252DD70(LevelScript* script)
 {
-    constexpr size_t kEntrySize = 0x11C;
-    constexpr size_t kEntryOffset = 0x150;
+    constexpr size_t kEntrySize = 0x11C; // the settings, from swellScale on
     LevelWater* const water = script->world->water;
     if (water->bodyCount <= 0)
         return;
@@ -1914,8 +1913,8 @@ void WorldHook4_util_helper_8252DD70(LevelScript* script)
     } event{};
     for (int32_t i = 0; i < static_cast<int32_t>(Array_Count(water->sheets)); ++i)
     {
-        std::memcpy(event.entry, static_cast<const uint8_t*>(Array_At(water->sheets, static_cast<uint32_t>(i))) + kEntryOffset,
-                    kEntrySize);
+        const auto* const sheet = static_cast<const LevelWaterBody54*>(Array_At(water->sheets, static_cast<uint32_t>(i)));
+        std::memcpy(event.entry, &sheet->swellScale, kEntrySize);
         script->recorder->vf4(script, 47, &event);
         for (int32_t layer = 0; layer < 2; ++layer)
         {

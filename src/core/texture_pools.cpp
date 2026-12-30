@@ -88,6 +88,13 @@ TexturePool* TexturePool_ctor(TexturePool* pool, uint32_t levelCount, uint32_t b
     pool->size = BlockSize(levelCount - 1) * blockCount;
     pool->allocCalls = 0;
     pool->base = static_cast<uint8_t*>(XMem_AllocPhysical(pool->size, kMinBlockSize, protect));
+    // Port only: with too little room left, a smaller pool with blurrier textures beats none.
+    while (!pool->base && blockCount > 1)
+    {
+        blockCount /= 2;
+        pool->size = BlockSize(levelCount - 1) * blockCount;
+        pool->base = static_cast<uint8_t*>(XMem_AllocPhysical(pool->size, kMinBlockSize, protect));
+    }
     pool->levels = static_cast<TexturePoolLevel*>(Mem_AllocZeroed(sizeof(TexturePoolLevel) * levelCount));
 
     // One bit per block of each size; the Xbox rounds blocks / 8 up through floats.

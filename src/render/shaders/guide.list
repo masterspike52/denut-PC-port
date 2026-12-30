@@ -1,0 +1,6 @@
+# The guide's, over the game's pictures: <stage> <file> <entry point> -
+vertex guide.hlsl Shape -
+vertex guide.hlsl Whole -
+pixel guide.hlsl Picture -
+pixel guide.hlsl Shrink -
+pixel guide.hlsl Blur -

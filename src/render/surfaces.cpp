@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "render/formats.h"
+#include "render/overlay.h"
 #include "render/passes.h"
 
 namespace render
@@ -42,7 +43,6 @@ constexpr uint8_t kCompareAlways = 8;
 constexpr uint8_t kStencilReplace = 3;
 constexpr uint8_t kFilterLinearNoMips = 0x14;
 constexpr uint8_t kAddressClamp = 3;
-constexpr BlendTarget kBlendOver = {1, 2, 6, 1, 2, 6, 1, 0xF}; // colours that are multiplied by their alpha already
 
 // b0 of shaders/surfaces.hlsl, for both stages.
 struct PassConstants
@@ -614,17 +614,6 @@ void Surfaces::Resolve(const ResolveCommand& resolve)
 void Surfaces::Show(TextureId texture, uint32_t width, uint32_t height, const uint16_t (&ramp)[256][4],
                     uint32_t rampVersion, const FrameTimes* times)
 {
-    const TextureId window = m_backend.BackBuffer();
-    if (window == TextureId::None)
-        return;
-    const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-    m_backend.ClearColor(window, black);
-    uint32_t windowWidth = 0;
-    uint32_t windowHeight = 0;
-    m_backend.BackBufferSize(&windowWidth, &windowHeight);
-    if (texture == TextureId::None || !windowWidth || !windowHeight)
-        return;
-
     if (m_ramp == TextureId::None)
         m_ramp = m_backend.CreateTexture({kRampFormat, TextureKind::Flat, kRampEntries, 1, 1, 1, 1, false});
     if (m_rampVersion != rampVersion)
@@ -632,7 +621,21 @@ void Surfaces::Show(TextureId texture, uint32_t width, uint32_t height, const ui
         m_backend.WriteTexture(m_ramp, 0, 0, ramp, sizeof(ramp), sizeof(ramp));
         m_rampVersion = rampVersion;
     }
+    OverlayTarget overlay{m_backend, m_shaders, m_backend.BackBuffer(), 0, 0, texture, m_ramp, {}};
+    m_backend.BackBufferSize(&overlay.width, &overlay.height);
+    if (overlay.window != TextureId::None)
+    {
+        const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        m_backend.ClearColor(overlay.window, black);
+        if (texture != TextureId::None && overlay.width && overlay.height)
+            overlay.shown = ShowPicture(overlay.window, overlay.width, overlay.height, texture, width, height, times);
+    }
+    DrawOverlay(overlay);
+}
 
+Rect Surfaces::ShowPicture(TextureId window, uint32_t windowWidth, uint32_t windowHeight, TextureId texture,
+                           uint32_t width, uint32_t height, const FrameTimes* times)
+{
     // The picture's shape is the window's but for a rounding, which mustn't leave lines at the edges.
     constexpr float kSameShape = 1.01f;
     const float across = static_cast<float>(windowWidth) / static_cast<float>(width);
@@ -664,47 +667,7 @@ void Surfaces::Show(TextureId texture, uint32_t width, uint32_t height, const ui
     draw.textures = textures;
     draw.samplers = samplers;
     m_backend.Draw(draw);
-    for (uint32_t i = 0; i < static_cast<uint32_t>(PanelPlace::Count); ++i)
-        ShowPanel(static_cast<PanelPlace>(i), window, windowWidth, windowHeight);
-}
-
-void Surfaces::ShowPanel(PanelPlace place, TextureId window, uint32_t windowWidth, uint32_t windowHeight)
-{
-    PanelTexture& shown = m_panels[static_cast<size_t>(place)];
-    std::shared_ptr<const Panel> panel = ShownPanel(place);
-    if (!panel && !shown.panel)
-        return;
-    const bool isSameSize =
-        panel && shown.panel && panel->width == shown.panel->width && panel->height == shown.panel->height;
-    if (!isSameSize && shown.texture != TextureId::None)
-        m_backend.DestroyTexture(std::exchange(shown.texture, TextureId::None));
-    const bool isNew = panel != shown.panel;
-    shown.panel = panel;
-    if (!panel)
-        return;
-    if (shown.texture == TextureId::None)
-        shown.texture = m_backend.CreateTexture(
-            {kBackBufferFormat, TextureKind::Flat, panel->width, panel->height, 1, 1, 1, false});
-    const auto pitch = static_cast<uint32_t>(panel->width * sizeof(uint32_t));
-    if (isNew)
-        m_backend.WriteTexture(shown.texture, 0, 0, panel->pixels.data(), pitch, pitch * panel->height);
-
-    const Rect area = Clip({panel->left, panel->top, panel->left + static_cast<int32_t>(panel->width),
-                            panel->top + static_cast<int32_t>(panel->height)},
-                           windowWidth, windowHeight);
-    if (IsEmpty(area))
-        return;
-    DrawCall draw = MakePass(area);
-    draw.pipeline.vertex = m_shaders.Get("surfaces.FullVertex");
-    draw.pipeline.pixel = m_shaders.Get("surfaces.Copy");
-    draw.pipeline.targets[0] = kBackBufferFormat;
-    draw.pipeline.blend[0] = kBlendOver;
-    draw.targets[0] = window;
-    draw.waits = false; // it's there for long enough
-    SetConstants(m_backend, {.offset = {-panel->left, -panel->top}}, &draw);
-    const TextureBinding textures[] = {{Stage::Pixel, ViewKind::Flat, 0, 0, shown.texture}};
-    draw.textures = textures;
-    m_backend.Draw(draw);
+    return {left, top, left + shownWidth, top + shownHeight};
 }
 
 void Surfaces::EndFrame(bool ages)

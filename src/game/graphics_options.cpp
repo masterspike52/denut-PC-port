@@ -15,6 +15,7 @@
 #include "game/display.h"
 #include "game/fur.h"
 #include "game/graphics_quality.h"
+#include "game/mods_menu.h"
 #include "platform/platform.h"
 #include "platform/storage.h"
 #include "platform/window.h"
@@ -284,6 +285,8 @@ void GraphicsOptions_Load()
 
 int32_t GraphicsOptions_Count(GraphicsPage page)
 {
+    if (page == GraphicsPage::Mods)
+        return ModsMenu_Count();
     return page == GraphicsPage::Rtx ? static_cast<int32_t>(std::size(s_rayOptions)) : kRtxRow + 1;
 }
 
@@ -294,6 +297,11 @@ bool GraphicsOptions_OpensRtx(GraphicsPage page, int32_t index)
 
 void GraphicsOptions_GetText(GraphicsPage page, int32_t index, char16_t* text, int32_t size)
 {
+    if (page == GraphicsPage::Mods)
+    {
+        ModsMenu_GetText(index, text, size);
+        return;
+    }
     if (GraphicsOptions_OpensRtx(page, index))
     {
         const char16_t* const note = render::TracesRays() ? u"" : u" (NEEDS D3D12 AND A CARD WITH RAY TRACING)";
@@ -308,6 +316,11 @@ void GraphicsOptions_GetText(GraphicsPage page, int32_t index, char16_t* text, i
 
 void GraphicsOptions_Step(GraphicsPage page, int32_t index, int32_t direction)
 {
+    if (page == GraphicsPage::Mods)
+    {
+        ModsMenu_Step(index);
+        return;
+    }
     if (GraphicsOptions_OpensRtx(page, index))
         return;
     GraphicsOption& option = OptionOf(page, index);

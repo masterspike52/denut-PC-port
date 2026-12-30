@@ -15,6 +15,7 @@ namespace render
 namespace
 {
 constexpr uint64_t kLookAges = 32; // a model in use has what it's made from looked at this often, so that none of it goes
+constexpr uint64_t kIdleAges = 2; // one that wasn't used for so long isn't in the frame that's being put together
 constexpr size_t kSweptAtOnce = 256; // of the models with each age, as what they had is only free again a while later
 constexpr uint64_t kUnusedAges = 600;
 constexpr uint64_t kCrowdedAges = 90; // the same while there are many
@@ -117,7 +118,10 @@ uint32_t ModelObjects::StampFor(const KeptModel& model) const
 ModelId ModelObjects::Get(KeptModel& model)
 {
     const uint32_t stamp = StampFor(model);
-    const uint64_t made = model.made.load(std::memory_order_acquire);
+    // Before made is read, so that DestroyUnused either sees it or has taken that away already.
+    if (model.usedAt.load(std::memory_order_relaxed) != m_age)
+        model.usedAt.store(m_age);
+    const uint64_t made = model.made.load();
     if (made >> 32 != stamp)
         return Look(model, stamp);
     for (uint32_t i = 0; model.hasLive && i < model.readCount; ++i) // which brings them up to date
@@ -162,7 +166,7 @@ ModelId ModelObjects::Look(KeptModel& model, uint32_t stamp)
     {
         if (id != ModelId::None)
             m_backend.DestroyModel(id);
-        else if (m_all.size() >= kMostModels)
+        else if (!MakeRoom())
             return ModelId::None;
         std::copy(std::begin(buffers), std::end(buffers), model.madeBuffers);
         model.madeAnisotropy = anisotropy;
@@ -179,7 +183,6 @@ ModelId ModelObjects::Look(KeptModel& model, uint32_t stamp)
         stamp = StampFor(model);
         m_all.push_back(&model);
     }
-    model.lookedAt = m_age;
     // What's left out now to save time is looked for again with the next draw.
     const uint64_t valid = m_allowance.IsLimited() || id == ModelId::None ? 0 : stamp;
     model.made.store(valid << 32 | static_cast<uint32_t>(id), std::memory_order_release);
@@ -224,6 +227,52 @@ void ModelObjects::Drop(std::span<KeptModel* const> models)
         delete model;
 }
 
+bool ModelObjects::DestroyUnused(KeptModel& model, uint64_t ages)
+{
+    if (m_age - model.usedAt.load() < ages)
+        return false;
+    const uint64_t made = model.made.exchange(0);
+    if (m_age - model.usedAt.load() < ages) // another thread has just asked for it
+    {
+        model.made.store(made);
+        return false;
+    }
+    m_backend.DestroyModel(static_cast<ModelId>(static_cast<uint32_t>(made)));
+    model.isListed = false;
+    return true;
+}
+
+bool ModelObjects::SweepNext(uint64_t ages)
+{
+    if (m_swept >= m_all.size())
+        m_swept = 0;
+    KeptModel*& model = m_all[m_swept];
+    if (!DestroyUnused(*model, ages))
+    {
+        ++m_swept;
+        return false;
+    }
+    model = m_all.back();
+    m_all.pop_back();
+    return true;
+}
+
+// A world that fades in makes new models with each picture, so there can be thousands that are over with already.
+bool ModelObjects::MakeRoom()
+{
+    if (m_all.size() < kMostModels)
+        return true;
+    if (m_fullAge == m_age)
+        return false;
+    for (size_t left = m_all.size(); left; --left)
+    {
+        if (SweepNext(kIdleAges))
+            return true;
+    }
+    m_fullAge = m_age;
+    return false;
+}
+
 void ModelObjects::EndFrame(bool ages)
 {
     const uint32_t anisotropy = g_leastAnisotropy;
@@ -234,30 +283,11 @@ void ModelObjects::EndFrame(bool ages)
     ++m_age;
     const uint64_t most = m_all.size() > kCrowd ? kCrowdedAges : kUnusedAges;
     for (size_t left = std::min(kSweptAtOnce, m_all.size()); left; --left)
-    {
-        if (m_swept >= m_all.size())
-            m_swept = 0;
-        KeptModel*& model = m_all[m_swept];
-        if (m_age - model->lookedAt < most)
-        {
-            ++m_swept;
-            continue;
-        }
-        Destroy(*model);
-        model = m_all.back();
-        m_all.pop_back();
-    }
+        SweepNext(most);
 }
 
 void ModelObjects::DropUnused()
 {
-    std::erase_if(m_all,
-                  [&](KeptModel* model)
-                  {
-                      if (m_age - model->lookedAt < kCrowdedAges)
-                          return false;
-                      Destroy(*model);
-                      return true;
-                  });
+    std::erase_if(m_all, [&](KeptModel* model) { return DestroyUnused(*model, kIdleAges); });
 }
 } // namespace render

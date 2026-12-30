@@ -24,6 +24,12 @@ bool Allowed(int32_t type, uint32_t bit)
 {
     return type < 26 && (kNetMessageTypes[type].partyStates & bit);
 }
+
+// The same for receiving: the type's last mask holds the party states it's taken in.
+bool IsTaken(int32_t type, uint32_t bit)
+{
+    return type < 26 && (kNetMessageTypes[type].unk18 & bit);
+}
 } // namespace
 
 void* NetMessage::operator new(size_t size) noexcept
@@ -232,16 +238,16 @@ int32_t DataRef_helper_8269B570(MultiplayerSession* party, PartyMessage* message
     const int32_t type = message->vf1();
     const int32_t state = party->state;
     if (!state)
-        return Allowed(type, 1) ? 1 : 2;
+        return IsTaken(type, 1) ? 1 : 2;
     if (state == 7 || state == 6)
-        return Allowed(type, 4) ? 1 : 2;
+        return IsTaken(type, 4) ? 1 : 2;
     NetMachine* const member = Common_util_8268C338(party, peer);
     const NetMachine* const info = member ? member->vf3() : nullptr;
     if (info && info->linkState == 2)
-        return Allowed(type, 0x10) ? 1 : 2;
+        return IsTaken(type, 0x10) ? 1 : 2;
     if (state == 2 || state == 3 || state == 1 || state == 4)
-        return Allowed(type, 2) ? 1 : 0;
-    if (info && !info->linkState && !Allowed(type, 8))
+        return IsTaken(type, 2) ? 1 : 0;
+    if (info && !info->linkState && !IsTaken(type, 8))
         return 0;
     return 1;
 }
@@ -290,7 +296,8 @@ int32_t Common_util_helper_8269B9B0(MultiplayerSession* party, PartyMessage* mes
         return Allowed(type, 4) ? 1 : 2;
     if (target)
     {
-        const NetMachine* const info = Common_util_8268C338(party, target)->vf3();
+        NetMachine* const member = Common_util_8268C338(party, target);
+        const NetMachine* const info = member ? member->vf3() : nullptr;
         if (info && info->linkState == 2)
             return Allowed(type, 0x10) ? 1 : 2;
     }
@@ -299,10 +306,12 @@ int32_t Common_util_helper_8269B9B0(MultiplayerSession* party, PartyMessage* mes
     return 1;
 }
 
-// 0x8269BB80
+// 0x8269BB80. The Xbox doesn't check that the sender is still in the party.
 bool DataRef_helper_8269BB80(MultiplayerSession* party, PartyMessage* message)
 {
     NetMachine* const member = Common_util_8268C338(party, message->peer);
+    if (!member)
+        return true;
     if (!message->vf28())
         return message->vf25(member->key);
     MultiplayerObject* const object = Class821638AC_FindNetObj(party->netObjects, &message->objectKey);
@@ -509,16 +518,30 @@ ForwardNetObjMsg_c::ForwardNetObjMsg_c(PartyMessage* message, MultiplayerObject*
     : forwardedKey(object->key), message(message), fromPeer(peer), messageIsBorrowed(1)
 {
     message->wasForwarded = 1;
+    message->carrier = this;
 }
 
 // 0x826C0E50
 // 0x826BE5E0, the deleting destructor
 ForwardNetObjMsg_c::~ForwardNetObjMsg_c()
 {
-    message->forwardDone = 1;
-    if (!messageIsBorrowed)
-        delete message;
+    if (message)
+    {
+        message->forwardDone = 1;
+        message->carrier = nullptr;
+        if (!messageIsBorrowed)
+            delete message;
+    }
     forwardedKey.unk06 = 0x21;
+}
+
+// The peer it came from can go while it still waits to go on.
+bool PartyMessage::GiveToCarrier()
+{
+    if (!carrier)
+        return false;
+    carrier->messageIsBorrowed = 0;
+    return true;
 }
 
 // 0x826C0D90
@@ -556,15 +579,18 @@ std::string ForwardNetObjMsg_c::vf24(int32_t)
     return text.str();
 }
 
-// 0x826C0CD8. Hands the message to the object when it's local, else forwards it on to the object's owner.
+// 0x826C0CD8. Hands the message to the object when it's local, else forwards it on to the object's owner. The Xbox
+// keeps the message here even then, and the new one is left with a freed one.
 bool ForwardNetObjMsg_c::vf27()
 {
     MultiplayerObject* const object = Class821638AC_FindNetObj(party->netObjects, &forwardedKey);
-    if (!object)
+    if (!object || !message)
         return true;
     if (NetObj_IsLocal(object))
         return message->vf26(fromPeer, object);
     auto* const forward = new ForwardNetObjMsg_c(message, object, fromPeer);
+    forward->messageIsBorrowed = messageIsBorrowed;
+    message = nullptr;
     Common_util_823DF0A0(forward, -1);
     SlaveNetParty_util_8269B7F0(party, forward, object);
     return true;

@@ -257,7 +257,39 @@ void* audioMainPlayHashAvatar(const uint32_t* cue, Entity* entity, int32_t index
 // 0x8226C170. A function-local static; the Xbox registers its destructor with atexit.
 VoiceChat* Common_util_8226C170()
 {
-    static VoiceChat instance;
+    // Stands in for the Xbox's voice engine: it takes no talkers, and nobody has a headset or speaks.
+    class SilentVoiceEngine : public XhvVoiceEngine
+    {
+        void vf0() override {}
+        void vf1() override {}
+        void vf2() override {}
+        int32_t vf3(uint32_t, const void* const*, uint32_t) override { return kNone; }
+        void vf4() override {}
+        int32_t vf5(uint64_t, const void* const*, uint32_t) override { return kNone; }
+        void vf6() override {}
+        void vf7() override {}
+        int32_t vf8(uint32_t) override { return kNone; }
+        int32_t vf9(uint32_t) override { return kNone; }
+        int32_t vf10(uint64_t, void*, void*, void*) override { return kNone; }
+        int32_t vf11(uint64_t) override { return kNone; }
+        void vf12() override {}
+        int32_t vf13(uint32_t) override { return 0; }
+        int32_t vf14(uint32_t) override { return 0; }
+        void vf15() override {}
+        void vf16() override {}
+        void vf17() override {}
+        void vf18() override {}
+        int32_t vf19(uint32_t, uint8_t*, uint32_t*, uint32_t*) override { return kNone; }
+        int32_t vf20(uint64_t, uint32_t, int32_t) override { return kNone; }
+        int32_t vf21(uint64_t, const uint8_t*, uint32_t*) override { return kNone; }
+
+        enum : int32_t
+        {
+            kNone = -1 // any result but 0 is a failure
+        };
+    };
+    static SilentVoiceEngine silent;
+    static VoiceChat instance{.engine = &silent};
     return &instance;
 }
 

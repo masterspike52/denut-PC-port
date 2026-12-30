@@ -78,12 +78,55 @@ else()
     target_link_libraries(sound_libraries PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
 endif()
 
+# Lua, for the mods' scripts, as C++ so that its errors are exceptions and clean up after themselves. Left out is what
+# reaches files, other programs and Lua's own insides, as mods come from anyone.
+file(GLOB LUA_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/thirdparty/lua-5.4.7/src/*.c)
+list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|luac|linit|liolib|loslib|loadlib|ldblib)\\.c$")
+set_source_files_properties(${LUA_SOURCES} PROPERTIES LANGUAGE CXX)
+add_library(lua STATIC ${LUA_SOURCES})
+target_include_directories(lua SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/lua-5.4.7/src)
+if(MSVC)
+    target_compile_options(lua PRIVATE /W0 /utf-8)
+else()
+    target_compile_options(lua PRIVATE -w)
+endif()
+
+# RexLiveless: the guide, its accounts and the online service, with Dear ImGui to draw it. The guide has its pictures and
+# fonts in it, as lists of bytes that are made here.
+set(REXLIVELESS ${CMAKE_SOURCE_DIR}/thirdparty/rexliveless)
+set(REXLIVELESS_BYTES ${CMAKE_BINARY_DIR}/rexliveless)
+file(GLOB_RECURSE REXLIVELESS_ASSETS CONFIGURE_DEPENDS ${REXLIVELESS}/assets/*.png ${REXLIVELESS}/assets/*.ttf)
+foreach(asset ${REXLIVELESS_ASSETS})
+    file(RELATIVE_PATH name ${REXLIVELESS}/assets ${asset})
+    set(bytes ${REXLIVELESS_BYTES}/${name}.inc)
+    if(NOT EXISTS ${bytes} OR ${asset} IS_NEWER_THAN ${bytes})
+        file(READ ${asset} hex HEX)
+        string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," hex "${hex}")
+        file(WRITE ${bytes} "${hex}\n")
+    endif()
+endforeach()
+file(GLOB REXLIVELESS_SOURCES CONFIGURE_DEPENDS
+    ${REXLIVELESS}/src/*.cpp ${REXLIVELESS}/src/*.h ${CMAKE_SOURCE_DIR}/thirdparty/imgui/*.cpp)
+add_library(rexliveless STATIC ${REXLIVELESS_SOURCES})
+target_include_directories(rexliveless SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/imgui ${REXLIVELESS}/src)
+target_include_directories(rexliveless SYSTEM PRIVATE
+    ${REXLIVELESS} ${CMAKE_SOURCE_DIR}/thirdparty ${REXLIVELESS_BYTES})
+if(MSVC)
+    target_compile_options(rexliveless PRIVATE /W0 /utf-8 /bigobj)
+    target_compile_definitions(rexliveless PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(rexliveless PUBLIC comdlg32 ole32 winhttp)
+else()
+    target_compile_options(rexliveless PRIVATE -w)
+    target_link_libraries(rexliveless PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+
 include(cmake/shaders.cmake)
 
 file(GLOB_RECURSE DENUT_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_SOURCE_DIR}/src/*.cpp
     ${CMAKE_SOURCE_DIR}/src/*.h)
 list(FILTER DENUT_SOURCES EXCLUDE REGEX "${OTHERS_FILES}")
+list(FILTER DENUT_SOURCES EXCLUDE REGEX "/platform/letters") # the installer's
 if(NOT DENUT_VULKAN) # Metal's shaders are still described by the SPIR-V that they're made of, so what reads that stays
     list(FILTER DENUT_SOURCES EXCLUDE REGEX "/render/([a-z_]+_vulkan|vulkan_(api|objects|recording|states|window)[a-z0-9_]*)\\.(cpp|h)$")
 endif()
@@ -96,7 +139,7 @@ add_executable(denut ${DENUT_SOURCES}
 denut_set_options(denut)
 target_include_directories(denut PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
 target_include_directories(denut SYSTEM PRIVATE ${VULKAN_HEADERS})
-target_link_libraries(denut PRIVATE jolt sound_libraries)
+target_link_libraries(denut PRIVATE jolt sound_libraries lua rexliveless)
 if(DENUT_METAL)
     set(DENUT_METAL_CPP ${CMAKE_SOURCE_DIR}/thirdparty/metal-cpp CACHE PATH "Apple's C++ headers for Metal")
     target_compile_definitions(denut PRIVATE DENUT_METAL)
@@ -112,7 +155,7 @@ if(WIN32)
         xinput d3d12 dxgi dxguid d3dcompiler windowscodecs mfplat mfreadwrite mfuuid shlwapi
         ws2_32 iphlpapi ole32 user32 gdi32 shell32 winmm hid cfgmgr32)
 else()
-    denut_embed(denut ${SHADER_EMBEDDED} ${FONTS})
+    denut_embed(denut ${SHADER_EMBEDDED})
     target_link_libraries(denut PRIVATE SDL3::SDL3-static ffmpeg stb)
 endif()
 # The game looks for the content folder next to its exe, and denut_install fills the one in this folder.
@@ -156,6 +199,7 @@ add_executable(denut_install ${INSTALL_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/assets/json.cpp
     ${CMAKE_SOURCE_DIR}/src/assets/loader.cpp
     ${CMAKE_SOURCE_DIR}/src/assets/model_codec.cpp
+    ${CMAKE_SOURCE_DIR}/src/assets/mods.cpp
     ${CMAKE_SOURCE_DIR}/src/assets/pack.cpp
     ${CMAKE_SOURCE_DIR}/src/assets/record_types.cpp
     ${CMAKE_SOURCE_DIR}/src/assets/textures.cpp

@@ -26,6 +26,7 @@
 #include "game/transitions.h"
 #include "game/world_challenges.h"
 #include "game/worlds.h"
+#include "guide/leaderboards.h"
 
 FontPair g_uiFontPairs[4];             // 0x82E2DB90
 FontPair* g_uiFontSets[4];             // 0x82DEFCF8
@@ -104,6 +105,7 @@ void Frontend_Init()
     ObjectTypes_BuildIndex();
     for (int32_t i = 0; i < 9; ++i)
         g_worldChallenges[i] = WorldChallenges_Create(i);
+    guide::ListLeaderboards();
 
     AssetId id;
     NamedAssets_Find("settings_audio", &id);

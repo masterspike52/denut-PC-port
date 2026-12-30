@@ -1341,6 +1341,7 @@ struct PartyClock
     int64_t pendingCorrection = 0; // 0x28
     uint64_t lastFoldTime = 0;     // 0x30, the local time it last folded at
     uint64_t lastTime = 0;         // 0x38, the last time it gave
+    int32_t slowAnswers = 0;       // not the Xbox's: the host's answers in a row that came too late to go by
 };
 
 // What the local machine's 0x74 points at: the host migration, its state in field 0 of machine's migrationState.

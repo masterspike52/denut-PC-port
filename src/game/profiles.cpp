@@ -7,6 +7,7 @@
 #include "core/system_clock.h"
 #include "game/game_globals.h"
 #include "game/game_state.h"
+#include "game/multiplayer.h"
 #include "game/session.h"
 #include "libraries/xam.h"
 #include "platform/platform.h"
@@ -303,6 +304,15 @@ void Profiles_PollSignIns()
 
         if (profile)
         {
+            // The Xbox makes the player anew for this, without their save. Here an online account came or went, and the
+            // next session's address has it.
+            if (!guest && !profile->isSignedOut && profile->xuid != info.xuid)
+            {
+                profile->userName = info.name;
+                profile->xuid = info.xuid;
+                if (g_currentNetworkSettings)
+                    g_currentNetworkSettings->hasAddress = 0;
+            }
             const bool renamed = !profile->isSignedOut && std::strcmp(profile->userName.c_str(), info.name) != 0;
             const bool sponsorChanged = guest && profile->isGuest && profile->sponsorPad != sponsor;
             if (!renamed && !sponsorChanged)

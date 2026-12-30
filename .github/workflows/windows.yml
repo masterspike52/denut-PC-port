@@ -120,7 +120,8 @@ jobs:
         run: |
           mkdir -p denut-windows/licenses
           cp denut.exe out/build/denut_install.exe "packaging/windows/READ ME.txt" denut-windows/
-          for library in jolt/LICENSE miniaudio/LICENSE smaa/LICENSE.txt wmapro/LICENSE.txt; do
+          cp -r modding denut-windows/
+          for library in jolt/LICENSE lua-5.4.7/LICENSE miniaudio/LICENSE smaa/LICENSE.txt wmapro/LICENSE.txt; do
             cp "thirdparty/$library" "denut-windows/licenses/$(dirname "$library").txt"
           done
 

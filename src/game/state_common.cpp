@@ -50,6 +50,7 @@
 #include "game/vehicle_status.h"
 #include "game/world_part_fe8.h"
 #include "game/world_query.h"
+#include "scripting/scripts.h"
 
 using namespace actor_state;
 
@@ -1526,6 +1527,12 @@ float entityStateDriveVehicle_util_82279988(EntityAC8* body, float amount)
 {
     if (body->health <= 0.0f)
         return body->health;
+    if (amount > 0.0f)
+    {
+        amount = scripting::Damaged(body->entity, amount);
+        if (amount <= 0.0f)
+            return body->health;
+    }
     if (body->physicsKind == 1)
     {
         Entity* const entity = body->entity;
@@ -1534,6 +1541,8 @@ float entityStateDriveVehicle_util_82279988(EntityAC8* body, float amount)
         entity->pulseStrength = 4.0f;
     }
     body->health = std::max(body->health - amount, 0.0f);
+    if (body->health == 0.0f)
+        scripting::Defeated(body->entity);
     if (!body->regeneratesHealth)
         return body->health;
     if (body->health > 0.0f)

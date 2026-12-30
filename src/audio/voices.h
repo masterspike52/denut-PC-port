@@ -119,7 +119,7 @@ protected:
     uint32_t activations = 0; // the active voices that output to this one
     uint32_t tail = 0;        // the frames left once stopping
     uint32_t channelCount;
-    uint32_t bufferChannels; // what the buffer has now, which the maps into it can raise
+    uint32_t bufferChannels; // what the buffer has now, which only the effects change
     std::unique_ptr<audio::EffectChain> effects;
     std::vector<Output> outputs;
     float buffer[audio::kMaxChannels * audio::kFrameSamples] = {}; // channel after channel

@@ -23,8 +23,3 @@ namespace platform::pads
 {
 void TakeEvent(const SDL_Event& event);
 }
-
-namespace platform::system_ui
-{
-bool TakeEvent(const SDL_Event& event); // true when one of the system UI's panels has it, so the game doesn't
-}

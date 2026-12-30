@@ -399,7 +399,8 @@ void entityAvatarBuggy_HandleMessage(Object* object, void* message)
 // 0x823FD100
 MultiplayerObject* entityAvatarBuggy_Slot4(MultiplayerSession* party)
 {
-    return new EntityAvatarBuggyNetObj(party);
+    void* const block = Mem_Alloc(sizeof(EntityAvatarBuggyNetObj));
+    return block ? new (block) EntityAvatarBuggyNetObj(party) : nullptr;
 }
 
 // 0x821F4410

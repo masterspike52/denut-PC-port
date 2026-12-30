@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -296,5 +297,17 @@ std::vector<Adapter> Adapters()
         s_adaptersRead = now;
     }
     return s_adapters;
+}
+
+uint32_t Resolve(const char* host)
+{
+    addrinfo wanted{};
+    wanted.ai_family = AF_INET;
+    addrinfo* found = nullptr;
+    if (::getaddrinfo(host, nullptr, &wanted, &found) != 0 || !found)
+        return 0;
+    const uint32_t address = AddressOf(found->ai_addr);
+    ::freeaddrinfo(found);
+    return address;
 }
 } // namespace net::udp

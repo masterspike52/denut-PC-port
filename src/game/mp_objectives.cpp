@@ -5555,6 +5555,8 @@ void FnTable82122488_util(WorldLevel* level, uint32_t value)
     }
     const bool last = !next || next->nextGroupOnPass == -1;
     MultiplayerObject* const player = NetPlayer_FindBySlot(static_cast<int32_t>(value));
+    if (!player)
+        return;
     NetField_SetBool(&SlavePlayerFields(player)->canGroupExpire, true);
     if (last)
     {
@@ -6291,7 +6293,7 @@ void Unreferenced_helper_823DAA48(Objective4* objective, Objective4Entry* entry,
     if (entry->isCounted[value] && objective->sideOnly)
     {
         const MultiplayerObject* const net = NetPlayer_FindBySlot(static_cast<int32_t>(value));
-        const int32_t side = Multiplayer_IsTeamGame() ? static_cast<uint8_t>(net->side) : net->playerValue;
+        const int32_t side = !net ? -1 : Multiplayer_IsTeamGame() ? static_cast<uint8_t>(net->side) : net->playerValue;
         if (objective->side != side)
             Unreferenced_shared_823DA900(objective, entry, false, player);
     }

@@ -207,8 +207,7 @@ void SharedVf0_util_helper_826BDB08(SessionArbitration* arbitration)
         bool all = true;
         for (MultiplayerObject* const player : machine->players)
         {
-            uint64_t xuid = 0;
-            PlayerFields(player)->xuid()->vf15(&xuid);
+            const uint64_t xuid = Common_util_826933A0(player);
             bool found = false;
             for (uint32_t r = 0; r < results->registrantCount; ++r)
             {

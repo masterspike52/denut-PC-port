@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -12,12 +14,16 @@
 #include <thread>
 
 #include "assets/asset_data.h"
+#include "assets/json.h"
+#include "assets/mods.h"
 #include "assets/pack.h"
 #include "assets/read_ahead.h"
+#include "core/asset_id.h"
 #include "core/io/async_file_system.h"
 #include "core/packed_bytes.h"
 #include "platform/low_heap.h"
 #include "platform/platform.h"
+#include "platform/storage.h"
 
 namespace assets
 {
@@ -35,6 +41,7 @@ struct Content
     std::filesystem::path folder;
     ContentIndex index; // only read once it's open
     PackTable packs;    // so is this
+    ModTable mods;      // and this
 
     std::mutex lock;
     std::condition_variable wake;
@@ -127,7 +134,7 @@ private:
             if (load.packed && LoadPacked(*load.packed, &load.asset))
                 return kIoSuccess;
             BuiltAsset built;
-            if (!loader->build(InstalledFile(TheContent().folder, *load.row), &built))
+            if (!loader->build(InstalledFile(TheContent().folder, *load.row, &TheContent().mods), &built))
                 return kErrorBadFormat;
             return Place(built, &load.asset) ? kIoSuccess : kErrorOutOfMemory;
         }
@@ -179,6 +186,26 @@ private:
 
 namespace
 {
+std::string ModsPath()
+{
+    return platform::UserFolder() + "\\mods.json";
+}
+
+std::vector<std::string> ReadModsOff()
+{
+    std::vector<uint8_t> text;
+    Json file;
+    std::string why;
+    std::vector<std::string> off;
+    if (!platform::ReadWholeFile(ModsPath(), &text) ||
+        !Json::Parse({reinterpret_cast<const char*>(text.data()), text.size()}, &file, &why))
+        return off;
+    const Json* const names = file.GetKind() == Json::Kind::Object ? file.Find("off") : nullptr;
+    for (size_t i = 0; names && names->GetKind() == Json::Kind::Array && i < names->Count(); ++i)
+        off.push_back(names->At(i).Text());
+    return off;
+}
+
 void Queue(std::shared_ptr<ContentLoad> load)
 {
     Content& content = TheContent();
@@ -196,6 +223,15 @@ void Queue(std::shared_ptr<ContentLoad> load)
         }
     }
     content.wake.notify_one();
+}
+
+std::string ShortName(const ContentRow& row)
+{
+    constexpr std::string_view kGameName = "banjox_";
+    std::string_view name = AssetStem(row);
+    if (name.starts_with(kGameName))
+        name.remove_prefix(kGameName.size());
+    return std::string(name);
 }
 } // namespace
 
@@ -216,7 +252,25 @@ bool Content_Open()
     Content& content = TheContent();
     content.folder = platform::HostPath("GAME:\\");
     content.packs.Load(content.folder);
+    // The folder's path ends in a separator, so its first parent is itself.
+    content.mods.Load(content.folder.parent_path().parent_path() / kModsFolder, ReadModsOff());
     return content.index.Load(content.folder / kIndexFile);
+}
+
+const std::vector<Mod>& Content_Mods()
+{
+    return TheContent().mods.All();
+}
+
+void Content_KeepModsOff(const std::vector<std::string>& names)
+{
+    Json list = Json::Array();
+    for (const std::string& name : names)
+        list.Add(Json::String(name));
+    Json file = Json::Object();
+    file.Set("off", std::move(list));
+    platform::DoOnDiskThread([text = file.Dump()]
+                             { platform::WriteWholeFile(ModsPath(), text.data(), text.size()); });
 }
 
 void Content_ReadAhead(std::initializer_list<uint32_t> movies)
@@ -240,12 +294,51 @@ bool Content_IsType(uint32_t id, std::string_view type)
     return row && row->type == type;
 }
 
+std::string Content_NameOf(uint32_t id)
+{
+    const ContentRow* const row = TheContent().index.Find(id, {});
+    if (!row)
+    {
+        char hex[9];
+        std::snprintf(hex, sizeof(hex), "%08x", id);
+        return hex;
+    }
+    return ShortName(*row);
+}
+
+std::vector<std::string> Content_Names(std::string_view type)
+{
+    std::vector<std::string> names;
+    for (const ContentRow& row : TheContent().index.Rows())
+    {
+        if (row.type == type)
+            names.push_back(ShortName(row));
+    }
+    std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
+    return names;
+}
+
+uint32_t Content_Find(std::string_view type, std::string_view name)
+{
+    constexpr size_t kHexLetters = 8;
+    const auto known = [&](uint32_t id) { return Content_IsType(id, type) ? id : 0; };
+    const std::string prefix = "aid_" + std::string(type) + "_";
+    if (name.starts_with(prefix))
+        name.remove_prefix(prefix.size());
+    if (name.size() == kHexLetters && name.find_first_not_of("0123456789abcdefABCDEF") == std::string_view::npos)
+        return known(static_cast<uint32_t>(std::strtoul(std::string(name).c_str(), nullptr, 16)));
+    if (const uint32_t id = known(AssetId_FromName((prefix + "banjox_" + std::string(name)).c_str(), 0)))
+        return id;
+    return known(AssetId_FromName((prefix + std::string(name)).c_str(), 0));
+}
+
 std::shared_ptr<ContentLoad> Content_Load(uint32_t id, std::string container)
 {
     const Content& content = TheContent();
     auto load = std::make_shared<ContentLoad>(id, std::move(container));
     load->row = content.index.Find(id, load->container);
-    load->packed = load->row ? content.packs.Find(*load->row) : nullptr;
+    load->packed = load->row && !content.mods.Changes(load->row->file) ? content.packs.Find(*load->row) : nullptr;
     if (const PackEntry* const packed = load->packed)
         ReadAhead_WhenRead(packed->file, packed->at, packed->StoredBytes(), [load] { Queue(load); });
     else
@@ -263,14 +356,14 @@ bool Content_ReadFile(uint32_t id, std::vector<uint8_t>* out)
 {
     const Content& content = TheContent();
     const ContentRow* const row = content.index.Find(id, {});
-    return row && InstalledFile(content.folder, *row).Read(out);
+    return row && InstalledFile(content.folder, *row, &content.mods).Read(out);
 }
 
 bool Content_FindPacked(uint32_t id, std::string_view part, PackedPlace* out)
 {
     const Content& content = TheContent();
     const ContentRow* const row = content.index.Find(id, {});
-    if (!row)
+    if (!row || content.mods.Changes(row->file))
         return false;
     ContentRow wanted = *row;
     wanted.container = part;
@@ -288,10 +381,13 @@ bool Content_OpenPack(size_t file, std::ifstream* out)
 
 std::string Content_GamePath(uint32_t id)
 {
-    const ContentRow* const row = TheContent().index.Find(id, {});
+    const Content& content = TheContent();
+    const ContentRow* const row = content.index.Find(id, {});
     if (!row)
         return {};
     std::string path = "GAME:\\" + row->file;
+    if (const std::filesystem::path* const changed = content.mods.Find(row->file))
+        path = "GAME:\\..\\" + changed->lexically_relative(content.folder.parent_path().parent_path()).generic_string();
     std::replace(path.begin(), path.end(), '/', '\\');
     return path;
 }

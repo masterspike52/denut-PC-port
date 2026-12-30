@@ -9,7 +9,8 @@ void GraphicsOptions_Load(); // before render::Start and Display_Init, which nee
 enum class GraphicsPage : int32_t
 {
     Options,
-    Rtx, // what rays are traced for, which the first page's last row opens
+    Rtx,  // what rays are traced for, which the first page's last row opens
+    Mods, // not of the graphics: game/mods_menu.h's, which the same list shows
 };
 
 int32_t GraphicsOptions_Count(GraphicsPage page);

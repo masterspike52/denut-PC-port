@@ -58,4 +58,6 @@ struct Adapter
 };
 // The networks this PC is on now, the one with a gateway first. Cheap: they're read again only after a change.
 std::vector<Adapter> Adapters();
+
+uint32_t Resolve(const char* host); // the address of the name, which may take seconds; 0 when it has none
 } // namespace net::udp

@@ -348,10 +348,12 @@ int32_t GameInformation::OnInit(const void* data)
     DeleteAllItems(menu);
     showsGraphics = params->showsGraphics;
     menu->showsGraphics = showsGraphics;
+    graphicsPage = wantedGraphicsPage = menu->graphicsPage = params->graphicsPage;
     menu->itemCount = showsGraphics ? GraphicsOptions_Count(graphicsPage) : g_infoMenuEntryCount;
     Common_util_823B2130(menu, menu->itemCount);
     Common_util_82570CA0(menu->object, 0);
-    if (showsGraphics)
+    // The mods are a page of the toolbar, which left and right still turn and which has their title.
+    if (showsGraphics && graphicsPage != GraphicsPage::Mods)
     {
         Common_util_82A25780(titleText, u"GRAPHICS");
         XuiSend_XM_CONTROL_SET_ENABLE(menuControl, 0);
@@ -515,10 +517,10 @@ int32_t GameInformation_OnGraphicsPress(GameInformation* scene, void* source)
 
 void GameInformation_GoBackInGraphics(GameInformation* scene)
 {
-    if (scene->graphicsPage == GraphicsPage::Options)
-        scene->wantsBack = 1;
-    else
+    if (scene->graphicsPage == GraphicsPage::Rtx)
         scene->wantedGraphicsPage = GraphicsPage::Options;
+    else
+        scene->wantsBack = 1;
 }
 
 // The list's items change here and not at the press, which comes from inside the list.

@@ -123,7 +123,8 @@ jobs:
         run: |
           mkdir -p denut-mac/licenses
           cp denut out/mac/denut_install "packaging/mac/READ ME.txt" denut-mac/
-          for library in jolt/LICENSE miniaudio/LICENSE smaa/LICENSE.txt wmapro/LICENSE.txt metal-cpp/LICENSE.txt comic_neue/OFL.txt; do
+          cp -r modding denut-mac/
+          for library in jolt/LICENSE lua-5.4.7/LICENSE miniaudio/LICENSE smaa/LICENSE.txt wmapro/LICENSE.txt metal-cpp/LICENSE.txt comic_neue/OFL.txt; do
             cp "thirdparty/$library" "denut-mac/licenses/$(dirname "$library").txt"
           done
           cp out/mac/_deps/sdl3-src/LICENSE.txt denut-mac/licenses/SDL3.txt

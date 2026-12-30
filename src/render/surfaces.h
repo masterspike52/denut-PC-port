@@ -3,7 +3,6 @@
 #include <compare>
 #include <cstdint>
 #include <map>
-#include <memory>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -11,7 +10,6 @@
 #include "render/backend.h"
 #include "render/copy_allowance.h"
 #include "render/draw_state.h"
-#include "render/panels.h"
 #include "render/shader_library.h"
 #include "render/texture_cache.h"
 
@@ -63,7 +61,7 @@ public:
     void Clear(const ClearCommand& clear);
     void Resolve(const ResolveCommand& resolve);
 
-    // Shows a texture in the window, with its shape kept, and the times over it unless they're null.
+    // Shows a texture in the window, with its shape kept, the times over it unless they're null, and then the overlay.
     // ramp has 256 entries of a value for red, green and blue.
     void Show(TextureId texture, uint32_t width, uint32_t height, const uint16_t (&ramp)[256][4], uint32_t rampVersion,
               const FrameTimes* times);
@@ -95,12 +93,6 @@ private:
     {
         TextureId texture = TextureId::None;
         uint64_t frame = 0;
-    };
-
-    struct PanelTexture
-    {
-        TextureId texture = TextureId::None;
-        std::shared_ptr<const Panel> panel; // what's in it
     };
 
     // What last happened at a place in EDRAM. A clear shows in the other surfaces there, which the game counts on.
@@ -135,7 +127,9 @@ private:
     void ResolveColor(const ResolveCommand& resolve, const SurfaceInfo& info, const Rect& source);
     void ResolveDepth(const ResolveCommand& resolve, const SurfaceInfo& info, const Rect& source);
     TextureId Scratch(Format format, uint32_t width, uint32_t height);
-    void ShowPanel(PanelPlace place, TextureId window, uint32_t windowWidth, uint32_t windowHeight);
+    // Where the picture is in the window, whose other parts are black.
+    Rect ShowPicture(TextureId window, uint32_t windowWidth, uint32_t windowHeight, TextureId texture, uint32_t width,
+                     uint32_t height, const FrameTimes* times);
 
     Backend& m_backend;
     CopyAllowance& m_allowance;
@@ -147,7 +141,6 @@ private:
     std::map<std::pair<Format, uint64_t>, ScratchTexture> m_scratch;
     TextureId m_ramp = TextureId::None;
     uint32_t m_rampVersion = 0;
-    PanelTexture m_panels[static_cast<size_t>(PanelPlace::Count)];
     uint64_t m_frame = 0;
 };
 } // namespace render

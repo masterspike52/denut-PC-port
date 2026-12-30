@@ -57,6 +57,7 @@
 #include "libraries/havok.h"
 #include "libraries/path_engine.h"
 #include "physics/constraint_data.h"
+#include "scripting/scripts.h"
 
 // 0x8254B3C0. The blocks' grid extent, the origin included, plus one cell each way; w comes out 1.
 void Group8254B3C0(const VehicleBlueprint* blueprint, Vec4* out)
@@ -2681,6 +2682,7 @@ void Vehicle_SetHealth(Entity* vehicle, float health)
         Vehicle_UpdateDamageStage(vehicle);
         return;
     }
+    scripting::Wrecked(vehicle);
     vehicle->healthShare = 0.0f;
     vehicle->damageStage = kWreckedStage;
     Vehicle_util_822717D8(vehicle);
@@ -2736,6 +2738,9 @@ void Vehicle_ApplyDamage(Entity* vehicle, float damage, const CollisionContact* 
     constexpr int32_t kHitTimeIndex = 6;    // vehicleBlockGlobals' 0x18
     constexpr int32_t kRecoverTimeIndex = 14; // and its 0x38
     if (damage <= 0.0f || (vehicle->vehicleFlags & kOffFlag))
+        return;
+    damage = scripting::Damaged(vehicle, damage);
+    if (damage <= 0.0f)
         return;
     const bool local = vehicle->netObject ? NetObj_IsLocal(vehicle->netObject) : vehicle->isLocal != 0;
     if (!local)

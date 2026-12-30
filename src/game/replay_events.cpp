@@ -1452,7 +1452,7 @@ int32_t FnTable821007C8_36(LevelScript* script, const ReplayRecord* record, void
 
 namespace
 {
-// Types 47 and 48's: a water entry's bytes from 0x150, then a body layer as Common_util_82385458 takes it.
+// Types 47 and 48's: a water entry's settings from swellScale on, then a body layer as Common_util_82385458 takes it.
 struct WaterRecord
 {
     uint8_t entry[0x11C];
@@ -1464,15 +1464,22 @@ struct WaterRecord
 };
 } // namespace
 
-// 0x8251EE28. Adds a water entry with the recorded bytes, its 0x10 to 0x150 cleared and its index at 0.
+// 0x8251EE28. Adds a water entry with the recorded settings, what it builds itself cleared. One without its textures,
+// as denut's first replays have it, stays out.
 int32_t FnTable821007C8_47(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
-    constexpr size_t kEntryOffset = 0x150;
+    constexpr size_t kTextures = offsetof(LevelWaterBody54, textureAssets) - offsetof(LevelWaterBody54, swellScale);
+    AssetId swell = 0;
+    std::memcpy(&swell, static_cast<const uint8_t*>(data) + kTextures, sizeof(swell));
+    const AssetKey key(swell);
+    if (!swell || !FileManager_Contains(&key, 0xFF))
+        return 0;
     LevelWater* const water = script->world->water;
-    auto* const entry = static_cast<uint8_t*>(Array_Push(&water->sheets));
-    std::memcpy(entry + kEntryOffset, data, sizeof(WaterRecord::entry));
-    std::memset(entry + 0x10, 0, 0x140);
-    *reinterpret_cast<int32_t*>(entry) = static_cast<int32_t>(Array_Count(water->sheets)) - 1;
+    auto* const entry = static_cast<LevelWaterBody54*>(Array_Push(&water->sheets));
+    std::memcpy(&entry->swellScale, data, sizeof(WaterRecord::entry));
+    auto* const built = reinterpret_cast<uint8_t*>(&entry->isBuilt);
+    std::memset(built, 0, reinterpret_cast<uint8_t*>(&entry->swellScale) - built);
+    entry->index = static_cast<int32_t>(Array_Count(water->sheets)) - 1;
     return 0;
 }
 

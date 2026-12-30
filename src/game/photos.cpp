@@ -2810,6 +2810,7 @@ void Photos_PhotoAlbum_RenameSelected(Photos_PhotoAlbum* list, const char16_t* n
     list->onRenamed = MultiRef_callback_callback_82593E10;
     WString_CopyN(item->title, kTitleSize, name, kTitleSize - 1);
     list->isRenaming = 1;
+    list->blocksInput = 1; // port only, as in Photos_PhotoAlbum_LoadLocalItem
     ++list->loadsInFlight;
     PhotoAlbum* const album = list->album;
     AssetId id = 0;
@@ -2913,6 +2914,8 @@ void Photos_PhotoAlbum_LoadLocalItem(Photos_PhotoAlbum* list, GameListItem* item
     PhotoAlbum_GetEntryInfo(list->album, entry, nullptr, nullptr, 0, data->title, kTitleSize - 1, &data->date, nullptr,
                             nullptr);
     data->authorXuid = owner->xuid;
+    // Port only: a load can be in before the next update, which on the Xbox always sees it run and then sets this.
+    list->blocksInput = 1;
     data->infoLoad = kLoadRunning;
     ++list->loadsInFlight;
     if (!list->album->vf2(entry, PhotoAlbumItem_OnInfoLoaded, data))

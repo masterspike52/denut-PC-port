@@ -2223,10 +2223,11 @@ const CutsceneCamera* PlayedCamera(const Cutscene* cutscene)
     return reinterpret_cast<const CutsceneCamera*>(Caff_Pointer(cutscene->asset->cameras)) + cutscene->cameraIndex;
 }
 
-// Flag 0x10 blends between keys, except on a frame the camera cuts.
+// The Xbox only blends between the keys, 30 a second, with flag 0x10; here every cutscene does, except where the
+// camera cuts.
 int32_t BlendCameraKeys(const Cutscene* cutscene)
 {
-    return cutscene->isCameraCut ? 0 : static_cast<int32_t>(cutscene->flags & 0x10);
+    return !cutscene->isCameraCut;
 }
 
 float SampleChannel(const CutsceneCameraChannel* channel, float time, int32_t blend)
@@ -2286,7 +2287,9 @@ int32_t WorldHook4_util_helper_822750A8(const CutsceneCameraChannel* channels, f
     const float after = KeyDistance(next, PositionKey(channels, frame + 2));
     const bool jumpBefore = before <= 1e-5f || step / before > 50.0f;
     const bool jumpAfter = after <= 1e-5f || step / after > 50.0f;
-    if (!jumpBefore || !jumpAfter)
+    // Port only: the few cuts in the files that the Xbox's test misses, which blending would show.
+    const bool jumpsFar = step > 0.5f && step > 5.0f * std::max(before, after);
+    if ((!jumpBefore || !jumpAfter) && !jumpsFar)
     {
         const Vec4 a = RotationKey(channels, frame);
         const Vec4 b = RotationKey(channels, frame + 1);
@@ -2343,16 +2346,27 @@ void WorldHook4_util_helper_822D5268(const Cutscene* cutscene, Vec4* position, V
     *rotation = Quat_Multiply(Quat_Normalize(Quat_FromEuler(cutscene->cameraAngles)), *rotation);
 }
 
-// 0x822D5830. Samples the played camera's last four channels; a null output is skipped.
+// 0x822D5830. Samples the played camera's last four channels, its depth of field; a null output is skipped, and all 0,
+// which is none, isn't blended with.
 void WorldHook4_util_helper_822D5830(const Cutscene* cutscene, float* a, float* b, float* c, float* d, float time,
                                      int32_t blend)
 {
     const CutsceneCameraChannel* const channels = PlayedCamera(cutscene)->channels;
     float* const outs[4] = {a, b, c, d};
+    bool startsBlurred = false;
+    bool endsBlurred = false;
+    for (int i = 0; i < 4; ++i)
+    {
+        float first = 0.0f;
+        float second = 0.0f;
+        CutsceneTrack_GetKeyPair(&channels[8 + i], time, &first, &second);
+        startsBlurred |= first != 0.0f;
+        endsBlurred |= second != 0.0f;
+    }
     for (int i = 0; i < 4; ++i)
     {
         if (outs[i])
-            *outs[i] = SampleChannel(&channels[8 + i], time, blend);
+            *outs[i] = SampleChannel(&channels[8 + i], time, blend && startsBlurred == endsBlurred);
     }
 }
 

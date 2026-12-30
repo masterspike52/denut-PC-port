@@ -93,7 +93,6 @@ void EffectChain::Run(float* samples, uint32_t* channels)
 void OutputMatrix::Add(uint32_t source, uint32_t destination, float volume)
 {
     entries.push_back({static_cast<uint8_t>(source), static_cast<uint8_t>(destination), volume, volume});
-    usedChannels = std::min(std::max(usedChannels, destination + 1), kMaxChannels);
 }
 
 int32_t OutputMatrix::SetMap(const XAudioChannelMap& map, uint32_t maxEntries)
@@ -101,7 +100,6 @@ int32_t OutputMatrix::SetMap(const XAudioChannelMap& map, uint32_t maxEntries)
     if (map.count > maxEntries)
         return kInvalidArg;
     entries.clear();
-    usedChannels = 0;
     for (uint32_t i = 0; i < map.count; ++i)
         Add(map.entries[i].inputChannel, map.entries[i].outputChannel, map.entries[i].volume);
     return kOk;
@@ -110,7 +108,6 @@ int32_t OutputMatrix::SetMap(const XAudioChannelMap& map, uint32_t maxEntries)
 void OutputMatrix::SetDefaultMap(uint32_t sourceChannels, uint32_t destinationChannels)
 {
     entries.clear();
-    usedChannels = 0;
     if (sourceChannels == destinationChannels || destinationChannels == 1)
     {
         for (uint32_t i = 0; i < sourceChannels; ++i)
@@ -403,8 +400,7 @@ void IXAudioSubmixVoice::RunVoice()
         IXAudioSubmixVoice& to = *entry.voice;
         if (to.type != VoiceType::Mastering && !to.IsActive()) // it would keep what it's given until its next start
             continue;
-        to.bufferChannels = std::max(to.bufferChannels, entry.matrix->GetDestinationChannels());
-        entry.matrix->Process(buffer, bufferChannels, to.buffer, to.bufferChannels);
+        entry.matrix->Process(buffer, bufferChannels, to.buffer, to.bufferChannels); // leaves out channels it lacks
     }
 }
 

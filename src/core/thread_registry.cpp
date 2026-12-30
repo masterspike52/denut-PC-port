@@ -6,6 +6,22 @@
 ThreadRegistry g_threadRegistry;
 bool g_threadRegistryReady;
 
+namespace
+{
+// Gives back the slot a thread took on its first lookup, once the thread ends.
+// The Xbox's few threads never end, but the port's do, and the slots would run out.
+struct SlotKeeper
+{
+    bool hasSlot = false;
+    ~SlotKeeper()
+    {
+        if (hasSlot)
+            ThreadRegistry_FreeOwnSlot();
+    }
+};
+thread_local SlotKeeper s_slotKeeper;
+} // namespace
+
 // 0x823ADCB8
 void ThreadRegistry_Init()
 {
@@ -63,6 +79,8 @@ int32_t ThreadRegistry_GetSlot(uint32_t threadId)
     }
 
     RecursiveLock_Leave(&g_threadRegistry.lock);
+    if (handle == kCurrentThreadHandle)
+        s_slotKeeper.hasSlot = true;
     return slot;
 }
 

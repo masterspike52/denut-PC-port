@@ -10,11 +10,11 @@
 #include <vector>
 
 #include "core/string_util.h"
+#include "platform/keyboard.h"
 #include "platform/low_heap.h"
 #include "platform/pads.h"
 #include "platform/paths.h"
 #include "platform/storage.h"
-#include "platform/system_ui.h"
 
 // What's the same on every system.
 namespace platform
@@ -74,12 +74,14 @@ void HoldInput(bool hold)
             waits = true;
     }
     s_inputHeld = hold;
+    keyboard::Withhold(hold);
 }
 
 uint32_t GetPadInput(uint32_t index, PadInput* input)
 {
     PadInput state{};
     const uint32_t result = pads::GetState(index, &state);
+    state.buttons &= static_cast<uint16_t>(~pads::kGuide);
     *input = {};
     if (index < pads::kMostPads && !s_inputHeld && !state.buttons)
         s_padWaits[index] = false;
@@ -100,7 +102,7 @@ uint32_t SetPadVibration(uint32_t index, uint16_t left, uint16_t right)
 uint32_t GetKeystroke(uint32_t index, uint32_t, Keystroke* keystroke)
 {
     *keystroke = {};
-    if (s_inputHeld) // the system dialog reads them
+    if (s_inputHeld)
         return pads::kNoKeystroke;
     Keystroke next{};
     const uint32_t result = pads::GetKeystroke(index, &next);

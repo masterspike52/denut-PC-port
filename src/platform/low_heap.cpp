@@ -21,6 +21,7 @@ constexpr int kSlLog2 = 5;
 constexpr int kSlCount = 1 << kSlLog2;
 constexpr int kFlShift = kSlLog2 + 4; // 4 = log2(kAlign)
 constexpr size_t kSmallSize = size_t(1) << kFlShift;
+constexpr size_t kBigSize = size_t(1) << 20;
 constexpr int kFlCount = 32 - kFlShift + 1; // block sizes stay below 4 GB
 
 constexpr size_t kMaxReserve = size_t(2) << 30;
@@ -130,12 +131,22 @@ void Remove(Block* block)
 }
 
 // A free block of at least size bytes; the size is rounded up a list so any block found fits.
+// Big sizes look for a tighter one first, as rounding them up passes over megabytes and the arena grows for nothing.
 Block* FindFree(size_t size)
 {
-    if (size >= kSmallSize)
-        size += (size_t(1) << (std::bit_width(size) - 1 - kSlLog2)) - 1;
     int fl;
     int sl;
+    if (size >= kBigSize)
+    {
+        Mapping(size, fl, sl);
+        for (Block* block = fl < kFlCount ? g_arena.heads[fl][sl] : nullptr; block; block = block->nextFree)
+        {
+            if (SizeOf(block) >= size)
+                return block;
+        }
+    }
+    if (size >= kSmallSize)
+        size += (size_t(1) << (std::bit_width(size) - 1 - kSlLog2)) - 1;
     Mapping(size, fl, sl);
     if (fl >= kFlCount)
         return nullptr;

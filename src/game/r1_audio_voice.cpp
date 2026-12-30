@@ -113,6 +113,13 @@ float Distance(const float* a, const float* b)
     const float z = a[2] - b[2];
     return std::sqrt(x * x + y * y + z * z);
 }
+
+// The Xbox gives every channel of a 3d sound the first one's places, so only the last one's volumes count.
+// Here each has its own, and a share that keeps the whole as loud.
+float ChannelShare(int32_t channels)
+{
+    return channels > 1 ? 1.0f / std::sqrt(static_cast<float>(channels)) : 1.0f;
+}
 } // namespace
 
 // 0x82B6CE28. The speaker angles come from the system's speakerAngles.
@@ -800,13 +807,14 @@ void AudioSubmixVoice3d_c::vf23()
 void AudioSubmixVoice3d_c::vf24(const X3DAudioDspSettings* settings)
 {
     const int32_t channels = channelCount;
+    const float share = ChannelShare(channels);
     masterVolumeMap = {static_cast<uint8_t>(6 * channels), masterVolumes};
     for (int32_t i = 0; i < channels; ++i)
     {
         for (int32_t j = 0; j < 6; ++j)
         {
-            masterVolumes[i * 6 + j].inputChannel = static_cast<uint8_t>(j);
-            masterVolumes[i * 6 + j].volume = settings->matrixCoefficients[j * channels + i] * voiceVolume;
+            masterVolumes[i * 6 + j].inputChannel = static_cast<uint8_t>(i * 6 + j);
+            masterVolumes[i * 6 + j].volume = settings->matrixCoefficients[j * channels + i] * voiceVolume * share;
         }
     }
     voiceVolumeMap = {static_cast<uint8_t>(channels), voiceVolumes};
@@ -825,6 +833,7 @@ void AudioSubmixVoice3d_c::vf24(const X3DAudioDspSettings* settings)
 void AudioSubmixVoice3d_c::vf25(const X3DAudioDspSettings* settings, const float* position, const float* listener)
 {
     const int32_t channels = channelCount;
+    const float share = ChannelShare(channels);
     const float distance = Distance(position, listener); // Math_Sqrt_wrapper
     float end = fadeInDistance + 10.0f;
     if (end > maxDistance && maxDistance > fadeInDistance)
@@ -841,9 +850,9 @@ void AudioSubmixVoice3d_c::vf25(const X3DAudioDspSettings* settings, const float
         for (int32_t j = 0; j < 6; ++j)
         {
             const float near = kNearSpeakerVolumes[j];
-            masterVolumes[i * 6 + j].inputChannel = static_cast<uint8_t>(j);
+            masterVolumes[i * 6 + j].inputChannel = static_cast<uint8_t>(i * 6 + j);
             masterVolumes[i * 6 + j].volume =
-                ((settings->matrixCoefficients[j * channels + i] - near) * t + near) * voiceVolume;
+                ((settings->matrixCoefficients[j * channels + i] - near) * t + near) * voiceVolume * share;
         }
     }
     masterVolumeMap = {static_cast<uint8_t>(6 * channels), masterVolumes};

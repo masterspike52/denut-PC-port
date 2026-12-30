@@ -4,6 +4,7 @@
 
 #include <dxgi.h>
 #include <shellapi.h>
+#include <windowsx.h>
 #include <wrl/client.h>
 
 #include <atomic>
@@ -14,9 +15,12 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 
+#include "platform/keyboard.h"
 #include "platform/platform.h"
 #include "platform/storage.h"
+#include "platform/ui_input.h"
 
 namespace platform
 {
@@ -173,6 +177,88 @@ void ToggleFullScreen(HWND window)
         state.fullScreenKeyHandler(state.isFullScreen);
 }
 
+size_t KeyOf(WPARAM code)
+{
+    if (code >= 'A' && code <= 'Z')
+        return keyboard::Find({"abcdefghijklmnopqrstuvwxyz" + (code - 'A'), 1});
+    if (code >= '0' && code <= '9')
+        return keyboard::Find({"0123456789" + (code - '0'), 1});
+    if (code >= VK_F1 && code <= VK_F12)
+    {
+        constexpr const char* kFunctionKeys[] = {"f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"};
+        return keyboard::Find(kFunctionKeys[code - VK_F1]);
+    }
+    struct Named
+    {
+        WPARAM code;
+        const char* name;
+    };
+    constexpr Named kNamed[] = {
+        {VK_UP, "up"},           {VK_DOWN, "down"},         {VK_LEFT, "left"},         {VK_RIGHT, "right"},
+        {VK_SPACE, "space"},     {VK_RETURN, "enter"},      {VK_ESCAPE, "escape"},     {VK_TAB, "tab"},
+        {VK_SHIFT, "shift"},     {VK_CONTROL, "ctrl"},      {VK_MENU, "alt"},          {VK_INSERT, "insert"},
+        {VK_HOME, "home"},       {VK_END, "end"},           {VK_PRIOR, "page_up"},     {VK_NEXT, "page_down"},
+        {VK_OEM_MINUS, "minus"}, {VK_OEM_PLUS, "plus"},     {VK_DELETE, "delete"},     {VK_OEM_COMMA, "comma"},
+        {VK_BACK, "backspace"},  {VK_OEM_PERIOD, "period"},
+    };
+    for (const Named& key : kNamed)
+    {
+        if (key.code == code)
+            return keyboard::Find(key.name);
+    }
+    return keyboard::kNoKey;
+}
+
+void NoteKey(WPARAM code, bool isDown)
+{
+    const size_t key = KeyOf(code);
+    keyboard::Note(key, isDown);
+    if (key != keyboard::kNoKey)
+        ui_input::Post({ui_input::Kind::Key, isDown, static_cast<uint32_t>(key)});
+}
+
+// They come as UTF-16, so some in two halves.
+void NoteCharacter(WPARAM unit)
+{
+    static uint32_t s_first = 0;
+    auto character = static_cast<uint32_t>(unit);
+    const uint32_t first = std::exchange(s_first, 0);
+    if (character >= 0xD800 && character < 0xDC00)
+    {
+        s_first = character;
+        return;
+    }
+    if (character >= 0xDC00 && character < 0xE000)
+        character = first ? 0x10000 + ((first - 0xD800) << 10) + character - 0xDC00 : 0;
+    if (character >= ' ' && character != 0x7F)
+        ui_input::Post({ui_input::Kind::Character, true, character});
+}
+
+void NoteMouse(HWND window, UINT message, WPARAM wide, LPARAM narrow)
+{
+    using ui_input::Kind;
+    if (message == WM_MOUSEWHEEL)
+    {
+        const float notches = static_cast<float>(GET_WHEEL_DELTA_WPARAM(wide)) / static_cast<float>(WHEEL_DELTA);
+        ui_input::Post({.kind = Kind::MouseWheel, .y = notches});
+        return;
+    }
+    ui_input::Post({.kind = Kind::MouseMove,
+                    .x = static_cast<float>(GET_X_LPARAM(narrow)),
+                    .y = static_cast<float>(GET_Y_LPARAM(narrow))});
+    if (message == WM_MOUSEMOVE)
+        return;
+    const bool isDown = message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_MBUTTONDOWN;
+    const uint32_t button = message == WM_LBUTTONDOWN || message == WM_LBUTTONUP   ? 0
+                            : message == WM_RBUTTONDOWN || message == WM_RBUTTONUP ? 1
+                                                                                   : 2;
+    if (isDown)
+        ::SetCapture(window); // so that it's also told when the button is let go elsewhere
+    else if (!(wide & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+        ::ReleaseCapture();
+    ui_input::Post({ui_input::Kind::MouseButton, isDown, button});
+}
+
 LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wide, LPARAM narrow)
 {
     switch (message)
@@ -187,10 +273,7 @@ LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wide, LPARAM 
         TheWindow().isDragged = false;
         return 0;
     case WM_CLOSE:
-        // The game's threads don't stop for this, so nothing of theirs can be taken down in order.
-        FinishDiskWork();
-        ::TerminateProcess(::GetCurrentProcess(), 0);
-        return 0;
+        CloseGame();
     case WM_ERASEBKGND:
         return 1;
     case kShowWindow:
@@ -203,20 +286,52 @@ LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wide, LPARAM 
     case kFitDisplay:
         FitDisplay(window);
         return 0;
+    case WM_KILLFOCUS:
+        keyboard::LetGo();
+        ui_input::Post({ui_input::Kind::FocusLost});
+        return 0;
+    case WM_MOUSEMOVE:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
+    case WM_RBUTTONDOWN:
+    case WM_RBUTTONUP:
+    case WM_MBUTTONDOWN:
+    case WM_MBUTTONUP:
+    case WM_MOUSEWHEEL:
+        NoteMouse(window, message, wide, narrow);
+        return 0;
+    case WM_CHAR:
+        NoteCharacter(wide);
+        return 0;
+    case WM_KEYUP:
+        NoteKey(wide, false);
+        return 0;
+    case WM_SYSKEYUP:
+        NoteKey(wide, false);
+        if (wide == VK_F10) // or it goes to the window's menu
+            return 0;
+        break;
     case WM_KEYDOWN:
         if (narrow & kRepeatedKey)
             return 0;
+        NoteKey(wide, true);
         if (wide == VK_F11)
             ToggleFullScreen(window);
         else if (wide == VK_F3)
             TheWindow().showsFrameRate = !TheWindow().showsFrameRate;
         return 0;
     case WM_SYSKEYDOWN:
-        if (wide == VK_RETURN && !(narrow & kRepeatedKey))
+        if (!(narrow & kRepeatedKey))
         {
-            ToggleFullScreen(window);
-            return 0;
+            NoteKey(wide, true);
+            if (wide == VK_RETURN)
+            {
+                ToggleFullScreen(window);
+                return 0;
+            }
         }
+        if (wide == VK_F10)
+            return 0;
         break;
     case WM_SYSCHAR:
         if (wide == VK_RETURN) // or it beeps
@@ -274,6 +389,10 @@ void RunWindow(const std::wstring& title, uint32_t width, uint32_t height)
     }
 }
 } // namespace
+
+void ui_input::WantText(bool)
+{
+}
 
 int RunGame(int, char**, int (*game)())
 {
@@ -427,6 +546,14 @@ void FailWithMessage(const char* message)
     ::MessageBoxW(TheWindow().handle, Widen(message).c_str(), L"denut", MB_OK | MB_ICONERROR);
     ::TerminateProcess(::GetCurrentProcess(), 1);
     ::ExitProcess(1);
+}
+
+void CloseGame()
+{
+    // The game's threads don't stop for this, so nothing of theirs can be taken down in order.
+    FinishDiskWork();
+    ::TerminateProcess(::GetCurrentProcess(), 0);
+    ::ExitProcess(0);
 }
 
 void WaitUntilCounter(int64_t counter)

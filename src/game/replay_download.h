@@ -94,6 +94,10 @@ bool ReplaySaving_util_826C5CD0(StatsUpload* upload, uint32_t view, uint32_t pro
 XUserData* ReplaySaving_util_826C5D30(StatsUpload* upload, uint32_t view, uint32_t property); // 0x826C5D30
 void ReplaySaving_util_823D4E10(StatsUpload* upload); // 0x823D4E10, frees the list, clears it and frees it
 
+// The rows read before a score goes up: one that gets among them takes its replay along, without which the online
+// service doesn't list it. The Xbox reads 10.
+constexpr uint32_t kReplayPlaces = 100;
+
 // The function-local static at 0x82E2B6A8: the leaderboard replay upload.
 struct LeaderboardUpload // 0x821BCFB8
 {

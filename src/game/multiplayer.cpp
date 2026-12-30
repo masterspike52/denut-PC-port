@@ -1743,6 +1743,16 @@ bool SyncTimeMsg_c::vf27()
     PartyClock& clock = party->clock;
     if (IsLocalHost(clock.party))
         return true;
+    // A PC that was loading while the answer waited can't tell the host's time from it, so it asks again.
+    constexpr int64_t kSlowAnswer = 500;
+    constexpr int32_t kMostSlowAnswers = 8;
+    if (replyArrivalTime - requestTime > kSlowAnswer && clock.slowAnswers < kMostSlowAnswers)
+    {
+        ++clock.slowAnswers;
+        JoinReplyMsg_util_8269ED90(&clock, true);
+        return true;
+    }
+    clock.slowAnswers = 0;
     if (!clock.isSynced)
     {
         clock.offset = offset;

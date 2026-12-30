@@ -13,6 +13,7 @@
 #include "game/level_elements.h"
 #include "game/multiplayer.h"
 #include "game/network_enum.h"
+#include "scripting/scripts.h"
 
 ObjectTypeIndexEntry* g_objectTypeIndex;     // 0x82D99448
 int32_t g_objectTypeIndexCount;              // 0x82D9944C
@@ -721,6 +722,7 @@ bool Group821EDD50(Object* object)
 void Object_DestroyAndFree(void* block)
 {
     auto* const object = static_cast<Object*>(block);
+    scripting::ObjectDestroyed(object);
     if (object->isNetworked)
     {
         if (object->netObject)
@@ -820,6 +822,7 @@ Object* Object_Create(int32_t type, const ObjCreateParams* params, MultiplayerOb
     if (object->isNetworked)
         g_networkedObjects.insert(object);
     ++g_liveObjectCount;
+    scripting::ObjectCreated(object);
     return object;
 }
 

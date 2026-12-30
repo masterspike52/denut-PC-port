@@ -25,6 +25,7 @@ enum Button : uint16_t
     kRightThumb = 0x80,
     kLeftShoulder = 0x100,
     kRightShoulder = 0x200,
+    kGuide = 0x400, // only of GetState: the game never gets it
     kA = 0x1000,
     kB = 0x2000,
     kX = 0x4000,
@@ -62,7 +63,18 @@ constexpr uint16_t kPressed = 1;
 constexpr uint16_t kReleased = 2;
 constexpr uint16_t kRepeated = 4;
 
+// Whose signs are on the buttons.
+enum class Model : uint8_t
+{
+    Xbox,
+    PlayStation3,
+    PlayStation4,
+    PlayStation5,
+    Switch,
+};
+
 uint32_t GetState(uint32_t index, PadInput* state); // 0, or kPadNotConnected
+Model ModelOf(uint32_t index);                      // Xbox when it isn't known
 uint32_t SetVibration(uint32_t index, uint16_t left, uint16_t right);
 uint32_t GetKeystroke(uint32_t index, Keystroke* keystroke); // the index can be kAnyUser
 

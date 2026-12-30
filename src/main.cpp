@@ -6,9 +6,12 @@
 #include "game/game_main.h"
 #include "game/graphics_options.h"
 #include "game/intro_movie.h"
+#include "guide/host.h"
+#include "online/client.h"
 #include "platform/platform.h"
 #include "platform/window.h"
 #include "render/renderer.h"
+#include "scripting/scripts.h"
 
 namespace
 {
@@ -27,6 +30,9 @@ int Game()
         platform::ShowProblem("The content folder next to denut is missing: run denut_install first.");
         std::_Exit(kNotInstalled); // as the graphics may still be starting
     }
+    guide::Start();
+    online::Start();
+    scripting::Start();
     IntroMovie_PrepareLogo();
     // On the Xbox, static constructors reach Mem_Alloc first, which registers this thread as slot 0.
     ThreadRegistry_Init();

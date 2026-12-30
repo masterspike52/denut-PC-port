@@ -27,6 +27,9 @@
 /render captures/
 *.rdc
 
+# Mods, which can have files out of other games
+/mods/
+
 # Saves and settings
 /user/
 

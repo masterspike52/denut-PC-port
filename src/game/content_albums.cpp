@@ -1228,7 +1228,7 @@ int32_t PhotoAlbum::vf4(Profile* profile, const void* params, uint32_t* transfer
     const auto* upload = static_cast<const PhotoUploadParams*>(params);
     char name[128] = {};
     uint32_t thumbnailSize = kThumbnailSize;
-    uint8_t thumbnail[kThumbnailSize];
+    uint8_t thumbnail[kThumbnailSize] = {}; // all of it is shared, which the Xbox leaves as it was
     char16_t author[128] = {};
     char16_t description[128] = {};
     AssetId id = 0;

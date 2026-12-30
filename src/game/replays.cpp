@@ -1984,6 +1984,8 @@ void Replays_Album_LoadItem(Replays_Album* list, GameListItem* item)
     }
     const auto entry = static_cast<uint32_t>(data->entry);
     ReplayAlbum_GetEntryInfo(list->album, entry, nullptr, 0, data->title, kTitleSize, &data->date, nullptr, nullptr);
+    // Port only: a load can be in before the next update, which on the Xbox always sees it run and then sets this.
+    list->blocksInput = 1;
     data->infoLoadState = kLoadRunning;
     ++list->loadsInFlight;
     if (!list->album->vf2(entry, ReplayAlbumItem_OnInfoLoaded, data))

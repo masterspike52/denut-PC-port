@@ -4431,7 +4431,8 @@ void MultiplayerPrompts_Update_helper_824C9F08(UIManager* manager)
                 const int32_t id = Common_util_823F0890(level->dialogQueue, &dialog, nullptr, g_session.players[0],
                                                         it->suffix.c_str(), 1,
                                                         welcome ? MultiplayerPrompts_Update_callback : nullptr, 1,
-                                                        text.c_str(), 0, info.skipIfQueued, 0, 0);
+                                                        text.empty() ? nullptr : text.c_str(), 0, info.skipIfQueued,
+                                                        0, 0);
                 if (welcome && id != -1)
                     manager->welcomeDialog = id;
             }

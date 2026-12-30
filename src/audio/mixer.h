@@ -93,7 +93,6 @@ public:
     int32_t SetMap(const XAudioChannelMap& map, uint32_t maxEntries);
     void SetDefaultMap(uint32_t sourceChannels, uint32_t destinationChannels);
     int32_t SetVolumes(const XAudioChannelMap& map, bool now); // or over the next frame
-    uint32_t GetDestinationChannels() const { return usedChannels; } // the ones the map reaches
     // Adds the source's samples to the destination's, both channel after channel.
     void Process(const float* source, uint32_t sourceChannels, float* destination, uint32_t destinationChannels);
 
@@ -108,6 +107,5 @@ private:
         float target;
     };
     std::vector<Entry> entries; // none means each channel to its own at full volume
-    uint32_t usedChannels = 0;
 };
 } // namespace audio

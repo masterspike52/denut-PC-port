@@ -111,7 +111,7 @@ bool TakesPart(const WorldLevel* level, uint32_t value)
     if (!level->playersInRound[value])
         return false;
     MultiplayerObject* const net = NetPlayer_FindBySlot(static_cast<int32_t>(value));
-    return static_cast<uint8_t>(PlayerFields(net)->isAi()->vf14()) == 0;
+    return net && static_cast<uint8_t>(PlayerFields(net)->isAi()->vf14()) == 0;
 }
 } // namespace
 
@@ -868,6 +868,8 @@ bool WorldHook4_util_helper_82549318(GameWorld* world, Profile* player, const Le
     if (found)
         *found = nullptr;
     MultiplayerObject* const net = NetPlayer_FindBySlot(static_cast<int32_t>(value));
+    if (!net)
+        return false;
     const LevelElementLists* const lists = world->elementLists;
     if (element->groupElementId)
     {

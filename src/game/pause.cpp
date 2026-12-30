@@ -15,6 +15,7 @@
 #include "game/content_albums.h"
 #include "game/during_challenge.h"
 #include "game/entity.h"
+#include "game/exit_game.h"
 #include "game/frontend.h"
 #include "game/game_callback3.h"
 #include "game/game_hooks.h"
@@ -27,6 +28,7 @@
 #include "game/load_vehicle_display.h"
 #include "game/loading_screen.h"
 #include "game/localization.h"
+#include "game/mods_menu.h"
 #include "game/mp_level_game.h"
 #include "game/mp_menu_stack.h"
 #include "game/mp_prompts.h"
@@ -93,6 +95,7 @@ constexpr int32_t kPageGameInformation = 4;
 constexpr int32_t kPageDisplay = 5;
 constexpr int32_t kPageAudio = 6;
 constexpr int32_t kPagePlayers = 7;
+constexpr int32_t kPageMods = 8; // not the Xbox's, nor one of kToolbar's
 
 // kGameSettings' entries.
 constexpr int32_t kAssignComponents = 0;
@@ -105,6 +108,7 @@ constexpr int32_t kReturnToTitle = 6;
 constexpr int32_t kLeaveMatch = 8;
 constexpr int32_t kLeaveSeries = 9;
 constexpr int32_t kLeaveCarPark = 10;
+constexpr int32_t kExitGame = 11; // not the Xbox's, nor one of kGameSettings'
 
 // kPhotos' entries.
 constexpr int32_t kTakePhoto = 0;
@@ -297,8 +301,11 @@ void PopMusic(Pause* scene)
 void SetTitle(Pause* scene)
 {
     char16_t text[kTextSize] = {};
-    const int32_t index = XuiSend_XM_2007(scene->toolBarList->object);
-    GameText_GetFrontEnd(kToolbar[g_pausePages[index]].text, text, kTextSize, 1);
+    const int32_t page = g_pausePages[XuiSend_XM_2007(scene->toolBarList->object)];
+    if (page == kPageMods)
+        WString_CopyS(text, kTextSize, kModsTitle);
+    else
+        GameText_GetFrontEnd(kToolbar[page].text, text, kTextSize, 1);
     Common_util_82A25780(scene->titleText, text);
 }
 
@@ -594,6 +601,7 @@ Pause::Pause() : UIScene(kPauseScene)
     g_pausePages[count++] = kPageControls;
     g_pausePages[count++] = kPageDisplay;
     g_pausePages[count++] = kPageAudio;
+    g_pausePages[count++] = kPageMods;
     g_pausePageCount = count;
 }
 
@@ -790,6 +798,12 @@ void Pause::vf6(float frameTime)
         Pause_SetPage(this, kPageDisplay);
         showsGraphics = 0;
     }
+    else if (currentPage == kPageMods && gameInformation->wantsBack && !isClosing)
+    {
+        PlaySound(kBackSound);
+        PauseMenu_Close(Owner(this), 0);
+        return;
+    }
 
     if (currentPage == kPagePlayers)
         Class82155C60_shared_8258FF60(playerList);
@@ -878,6 +892,7 @@ int32_t Pause::vf13(void* source, int32_t key, uint8_t user)
     case kPageMap:
         return 1;
     case kPageGameInformation:
+    case kPageMods:
         return 0;
     case kPageDisplay:
         return Class82155C60_vf13_helper_8258DA40(this, source);
@@ -994,6 +1009,7 @@ void Pause_SetPage(Pause* scene, int32_t page)
     case kPageControls: Pause_ShowToggleOptions(scene); break;
     case kPageMap: Class82155C60_util_8258D2D8(scene, "", "resumegame", "", ""); break;
     case kPageGameInformation: Pause_ShowGameInformation(scene); break;
+    case kPageMods: Pause_ShowGameInformation(scene, GraphicsPage::Mods); break;
     case kPageDisplay: Pause_ShowDisplaySettings(scene); break;
     case kPageAudio: Pause_ShowAudioSettings(scene); break;
     case kPagePlayers:
@@ -1028,6 +1044,7 @@ void Pause_HideCurrentPage(Pause* scene)
         Class82155C60_shared_helper_8258E9E0(scene);
         break;
     case kPageGameInformation:
+    case kPageMods:
         XuiSend_XM_CONTROL_SET_ENABLE(scene->aButton, 0);
         if (scene->showsGraphics)
             GameInformation_LeaveGraphics(scene->gameInformation);
@@ -1077,6 +1094,11 @@ int32_t Pause_ToolBarList::HandleMessage(XuiMessage* message)
 // 0x8258D3A8. The page's icon.
 int32_t Pause_ToolBarList::vf10(int32_t index, GameListItem* item)
 {
+    if (g_pausePages[index] == kPageMods)
+    {
+        ModsMenu_SetIcon(item, 0);
+        return 1;
+    }
     AssetId icon = 0;
     NamedAssets_Find(kToolbar[g_pausePages[index]].icon, &icon);
     ListItem_SetImageAsset(item, 0, &icon);
@@ -1260,11 +1282,11 @@ int32_t Class82155C60_vf13_helper_8258DA40(Pause* scene, void* source)
 }
 
 // 0x8258DB30. The toolbar and title are the game information scene's to hide and put back.
-void Pause_ShowGameInformation(Pause* scene)
+void Pause_ShowGameInformation(Pause* scene, GraphicsPage page)
 {
     const char* const backLabel = scene->showsGraphics ? "back" : "resumegame";
     const GameInformationParams params{scene->buttonBarScene, backLabel, scene->toolBarListControl, scene->toolBarBackdrop, scene->titleText, 0,
-                                       scene->showsGraphics};
+                                       scene->showsGraphics || page == GraphicsPage::Mods, page};
     UIScene_LoadChildScene(scene, u"gameInformation", kGameInformationScene, &scene->gameInformationScene, scene->userIndex,
                            scene->ownerWorld, 0, 0, &params, 0);
     if (!g_gameInformationClass)
@@ -1317,6 +1339,7 @@ void Pause_ShowGameSettingsMenu(Pause* scene)
             g_pauseGameSettings[count++] = kReturnToSdt;
         if (!garage)
             g_pauseGameSettings[count++] = kReturnToTitle;
+        g_pauseGameSettings[count++] = kExitGame;
     }
     g_pauseGameSettingCount = count;
 
@@ -1392,6 +1415,11 @@ int32_t UsesStr_pause_confirmrestartjiggygame(Pause* scene, void* source, uint8_
         key = "pause_confirmquittotitlescreen";
         onYes = UsesStr_pause_confirmrestartjiggygame_callback_8258E650;
         break;
+    case kExitGame:
+        ExitGame_Ask(player, reinterpret_cast<void*>(scene->ownerWorld), Group8258E568, scene);
+        g_isPauseMessageOpen = 1;
+        PlaySound(kSelectSound);
+        return 1;
     case kLeaveMatch:
     case kLeaveSeries:
     case kLeaveCarPark:
@@ -1535,12 +1563,16 @@ int32_t Pause_GameSettingsMenuList::HandleMessage(XuiMessage* message)
 // 0x8258E8F8. The entry's text, its icon in column 1, and every other row checked.
 int32_t Pause_GameSettingsMenuList::vf10(int32_t index, GameListItem* item)
 {
-    const MenuEntry& entry = kGameSettings[g_pauseGameSettings[index]];
+    const bool isExit = g_pauseGameSettings[index] == kExitGame;
     char16_t text[kTextSize] = {};
-    GameText_GetFrontEnd(entry.text, text, kTextSize, 1);
+    if (isExit)
+        WString_CopyS(text, kTextSize, kExitGameTitle);
+    else
+        GameText_GetFrontEnd(kGameSettings[g_pauseGameSettings[index]].text, text, kTextSize, 1);
     ListItem_SetText(item, 0, text);
+    const char* const name = isExit ? kExitGameIcon : kGameSettings[g_pauseGameSettings[index]].icon;
     AssetId icon = 0;
-    if (entry.icon[0] && NamedAssets_Find(entry.icon, &icon))
+    if (name[0] && NamedAssets_Find(name, &icon))
         ListItem_SetImageAsset(item, 1, &icon);
     item->isChecked = index % 2 == 1;
     return 1;

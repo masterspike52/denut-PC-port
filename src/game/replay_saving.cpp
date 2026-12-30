@@ -238,6 +238,7 @@ void ReplaySaving_Update()
         const int32_t state = download->transfer->state;
         if (state == 0)
         {
+            download->bufferSize = download->transfer->transferredSize;
             Mem_Free(download->transfer);
             download->transfer = nullptr;
         }

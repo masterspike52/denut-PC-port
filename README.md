@@ -95,6 +95,26 @@ the same page has these, and they change right away too:
 
 if the game gets slow, turn SCREEN-SPACE REFLECTIONS, AMBIENT OCCLUSION, SHADOW SOFTNESS and MSAA down first.
 
+**Mods**
+
+a mod is a folder inside `mods`, which goes next to `content`. its files have the same names and folders as the ones in `content`, and the game loads them instead of those, packed or not. for example, `mods\my mod\texture\<name>.json` and `.dds` replace that texture. if two mods change the same file, the first one in the alphabet wins.
+
+a mod can also have lua scripts, in `mods\my mod\scripts\main.lua`. they can spawn things, change vehicles and the world, react to what happens, draw on the screen and more, and the game loads them again as soon as you save the file. <a href="modding/README.md">modding/README.md</a> explains how, and `modding\example` is one to start from.
+
+MODS in the main menu and the pause menu lists them and turns them on and off. mods with only scripts change at once, the ones that change files from the next start on.
+
+**Playing online**
+
+the game's Xbox LIVE is <a href="https://rexliveless.xyz">RexLiveless</a> by SolarCookies here. it has nothing to do with microsoft, and your xbox account doesn't work on it, so make a new one. use a password you don't use anywhere else.
+
+* the guide is where you sign in, add friends, read messages and see your achievements. the Guide button on your controller or F10 on the keyboard opens it. if windows opens its own Game Bar too, turn that off in the windows settings under Gaming > Game Bar
+* to play together, one of you picks Xbox LIVE in MULTIPLAYER and invites the other from the friends list with X. the other one gets a message, and can also pick JOIN FRIEND from their own list
+* you both need the same version of the game, and denut players only play with other denut players
+* nobody has to open ports on their router. if two pcs can't reach each other directly, the game goes through the server
+* leaderboards work, and you can send replays, photos and blueprints to your friends
+
+you can also stay signed out. the game saves and counts achievements as always then.
+
 **Recording or streaming with OBS**
 
 use a Game Capture source. Window Capture only works with its method set to "Windows 10 (1903 and up)", as the older BitBlt method can't see the game's picture. if the recording stutters, run OBS as administrator, so that it still gets its turn when the game keeps the graphics card busy.
@@ -199,3 +219,10 @@ What's the plan?
 What can the decomp do the recomp cant?
 -----------------------------------------------
 a ton more, recomps are good, but the limitations are what hold it back. as we can currently mod renut, if you hit the 512mb limit it'll just crash. 
+
+Credits
+-----------------------------------------------
+* SolarCookies made <a href="https://github.com/SolarCookies/RexLiveless">RexLiveless</a>, which is the online service and the guide
+* u/EKAJ13 made most of the guide's gamerpics
+* the guide's font is Microsoft's Selawik (SIL Open Font License), its keyboard and mouse pictures are Kenney's (CC0)
+* it's drawn with <a href="https://github.com/ocornut/imgui">Dear ImGui</a> and reads the service's answers with <a href="https://github.com/nlohmann/json">JSON for Modern C++</a> (both MIT)

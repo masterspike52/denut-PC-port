@@ -24,6 +24,7 @@ struct GameInformationParams
     void* titleText;           // 0x10, the title text element; its text is kept and put back on the menu
     int32_t offersCredits;     // 0x14, set to offer the credits
     int32_t showsGraphics = 0; // not the Xbox's: set to list the graphics options instead of the menu
+    GraphicsPage graphicsPage = GraphicsPage::Options; // and the page of them that it opens on
 };
 
 // The GameInformation scene (scene 27, vtable 0x8214D060), 848 bytes on the Xbox: a menu of the game's stats,

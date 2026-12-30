@@ -6,6 +6,7 @@
 
 #include "core/asset_id.h"
 #include "game/app.h"
+#include "game/graphics_options.h"
 #include "game/net_message.h"
 #include "game/xui_list.h"
 
@@ -232,7 +233,8 @@ void Pause_ShowToggleOptions(Pause* scene);      // 0x8258D898
 void Pause_ShowDisplaySettings(Pause* scene);    // 0x8258D968
 // A on the display page starts or ends moving the focused slider.
 int32_t Class82155C60_vf13_helper_8258DA40(Pause* scene, void* source); // 0x8258DA40
-void Pause_ShowGameInformation(Pause* scene);    // 0x8258DB30
+// The port's own lists are pages of this scene too.
+void Pause_ShowGameInformation(Pause* scene, GraphicsPage page = GraphicsPage::Options); // 0x8258DB30
 void Pause_ShowGameSettingsMenu(Pause* scene);   // 0x8258DC38
 // A on the game settings page: components, vehicles, or a box asking to restart or leave.
 int32_t UsesStr_pause_confirmrestartjiggygame(Pause* scene, void* source, uint8_t user); // 0x8258E008

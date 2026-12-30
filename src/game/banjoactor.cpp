@@ -288,7 +288,8 @@ void banjoactor_GetSize(ObjectSizes* sizes)
 // 0x823CF920
 MultiplayerObject* banjoactor_Slot4(MultiplayerSession* party)
 {
-    return new BanjoactorNetObj(party);
+    void* const block = Mem_Alloc(sizeof(BanjoactorNetObj));
+    return block ? new (block) BanjoactorNetObj(party) : nullptr;
 }
 
 // 0x823D0988

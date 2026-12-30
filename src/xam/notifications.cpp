@@ -5,8 +5,8 @@
 #include <mutex>
 #include <vector>
 
+#include "guide.h"
 #include "platform/platform.h"
-#include "platform/system_ui.h"
 #include "xam/handles.h"
 #include "xam/overlapped.h"
 #include "xam/xam.h"
@@ -18,7 +18,10 @@ constexpr uint32_t kAreaShift = 25; // an id holds its area's number above this
 class Listener;
 std::mutex s_mutex; // of the listeners and what waits in them
 std::vector<Listener*> s_listeners;
-std::atomic<bool> s_systemUI{false};
+constexpr uint32_t kTitleUI = 1; // what of the system UI is up: something the game asked for, the guide
+constexpr uint32_t kGuideUI = 2;
+std::mutex s_systemUIMutex;
+std::atomic<uint32_t> s_systemUI{0};
 
 class Listener : public xam::HandleObject
 {
@@ -37,6 +40,17 @@ public:
     const uint64_t areas;
     std::map<uint32_t, uint32_t> waiting; // the param by id: a later one replaces it
 };
+
+// With s_systemUIMutex held. The game only hears of the first part that comes and the last one that goes.
+void SetSystemUI(uint32_t parts)
+{
+    const bool isUp = parts != 0;
+    const bool wasUp = s_systemUI.exchange(parts) != 0;
+    if (isUp == wasUp)
+        return;
+    platform::HoldInput(isUp);
+    xam::PostNotification(xam::kNotifySystemUI, isUp ? 1 : 0);
+}
 } // namespace
 
 namespace platform
@@ -63,7 +77,7 @@ bool NotifyGetNext(void* listener, uint32_t filter, uint32_t* id, uintptr_t* par
 
 void NotifyPositionUI(uint32_t position)
 {
-    SetToastPosition(position);
+    rexglue_guide::SetToastPosition(position);
 }
 } // namespace platform
 
@@ -82,18 +96,23 @@ void PostNotification(uint32_t id, uint32_t param)
 
 bool BeginSystemUI()
 {
-    if (s_systemUI.exchange(true))
+    const std::lock_guard lock(s_systemUIMutex);
+    if (s_systemUI)
         return false;
-    platform::HoldInput(true);
-    PostNotification(kNotifySystemUI, 1);
+    SetSystemUI(kTitleUI);
     return true;
 }
 
 void EndSystemUI()
 {
-    platform::HoldInput(false);
-    PostNotification(kNotifySystemUI, 0);
-    s_systemUI = false;
+    const std::lock_guard lock(s_systemUIMutex);
+    SetSystemUI(s_systemUI & ~kTitleUI);
+}
+
+void SetGuideUp(bool isUp)
+{
+    const std::lock_guard lock(s_systemUIMutex);
+    SetSystemUI(isUp ? s_systemUI | kGuideUI : s_systemUI & ~kGuideUI);
 }
 
 uint32_t PassSystemUI()

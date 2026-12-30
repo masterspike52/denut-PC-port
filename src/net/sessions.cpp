@@ -204,9 +204,10 @@ std::vector<Advert::Property> AdvertProperties(uint32_t user)
     }
     return properties;
 }
-} // namespace
 
-std::vector<Advert> HostedSessions(const XnKid* id)
+// The hosted sessions that the check picks.
+template <typename Check>
+std::vector<Advert> Adverts(Check&& isWanted)
 {
     std::vector<Advert> adverts;
     std::vector<uint32_t> users;
@@ -216,12 +217,15 @@ std::vector<Advert> HostedSessions(const XnKid* id)
         {
             if (session->phase == Phase::Deleted || !(session->flags & kHost))
                 continue;
-            if (id && !SameBytes(*id, session->info.sessionId))
-                continue;
-            if (!id && (!(session->flags & kMatchmaking) ||
-                        (session->phase == Phase::InGame && (session->flags & (kInProgressDisabled | kArbitration)))))
-                continue;
+            const bool isClosed =
+                session->phase == Phase::InGame && (session->flags & (kInProgressDisabled | kArbitration));
             Advert advert;
+            advert.isOffered = (session->flags & kMatchmaking) && !isClosed;
+            advert.isJoinable = (session->flags & kPresence) && !isClosed && !(session->flags & kViaPresenceDisabled);
+            if (!isWanted(*session, advert))
+                continue;
+            for (const Member& member : session->members)
+                advert.players.push_back(member.xuid);
             advert.info = session->info;
             advert.openPublic = session->Open(false);
             advert.openPrivate = session->Open(true);
@@ -237,6 +241,40 @@ std::vector<Advert> HostedSessions(const XnKid* id)
         adverts[i].properties = AdvertProperties(users[i]);
     }
     return adverts;
+}
+} // namespace
+
+std::vector<Advert> HostedSessions(const XnKid* id)
+{
+    return Adverts([id](const LanSession& session, const Advert& advert) {
+        return id ? SameBytes(*id, session.info.sessionId) : advert.isOffered;
+    });
+}
+
+std::vector<Advert> OnlineSessions()
+{
+    return Adverts([](const LanSession& session, const Advert&) {
+        return (session.flags & (kPresence | kMatchmaking)) != 0;
+    });
+}
+
+bool IsInSession()
+{
+    std::lock_guard lock(s_mutex);
+    return std::any_of(Sessions().begin(), Sessions().end(),
+                       [](const LanSession* session) { return session->phase != Phase::Deleted; });
+}
+
+bool FindInviteSession(XnKid* id)
+{
+    std::lock_guard lock(s_mutex);
+    const auto found = std::find_if(Sessions().rbegin(), Sessions().rend(), [](const LanSession* session) {
+        return session->phase != Phase::Deleted && (session->flags & kPresence) && !(session->flags & kInvitesDisabled);
+    });
+    if (found == Sessions().rend())
+        return false;
+    *id = (*found)->info.sessionId;
+    return true;
 }
 } // namespace net
 
@@ -482,15 +520,4 @@ uint32_t SharedVf0_shared_82C522C0(void* session, int32_t user, XSessionInfo* in
     }
     *info = moved;
     return Finish(overlapped, xam::kSuccess);
-}
-
-// 0x82C52200. XSessionWriteStats. There's no leaderboard to write to; the Xbox leaves a guest's stats out too.
-uint32_t ReplaySaving_util_helper_82C52200(void* session, uint64_t xuid, uint32_t, const StatsWriteEntry*,
-                                           XOverlapped* overlapped)
-{
-    if ((xuid >> 48 & 0xF) == 9 && (xuid & 0x00C0000000000000))
-        return xam::kSuccess;
-    if (!xam::FromHandle<LanSession>(session))
-        return xam::kErrorInvalidHandle;
-    return Finish(overlapped, kErrorNotLoggedOn);
 }

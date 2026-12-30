@@ -25,7 +25,14 @@ struct Advert
     uint32_t filledPrivate = 0;
     std::vector<xam::UserContext> contexts; // the hosting user's
     std::vector<Property> properties;
+    bool isOffered = false;        // to matchmaking; the others are only for who has the id
+    bool isJoinable = false;       // for the players' friends
+    std::vector<uint64_t> players; // the XUIDs of who's in it
 };
 // With an id the hosted session that has it, else every one that matchmaking may offer now.
 std::vector<Advert> HostedSessions(const XnKid* id);
+// Those hosted here that players elsewhere may see, which the online service lists.
+std::vector<Advert> OnlineSessions();
+bool IsInSession(); // one of any kind, hosted here or not
+bool FindInviteSession(XnKid* id); // the one this player's invites are for, wherever its host is
 } // namespace net

@@ -666,6 +666,8 @@ void WorldHook4_helper_82504EC8(WorldLevel* level)
         if (level->playersInRound[v])
         {
             MultiplayerObject* const net = NetPlayer_FindBySlot(static_cast<int32_t>(v));
+            if (!net)
+                continue; // the player has just left
             if (NetObj_IsLocal(net))
             {
                 WorldHook4_shared_82508988(level, player);

@@ -21,6 +21,7 @@
 #include "game/system_ui.h"
 #include "game/transitions.h"
 #include "game/worlds.h"
+#include "scripting/scripts.h"
 
 std::set<BundleRequest*> g_pendingBundleSet;
 
@@ -188,4 +189,5 @@ void Game_Update()
     UpdateMode();
     Hooks_Call(47, 0);
     SystemUI_Update();
+    scripting::Update();
 }

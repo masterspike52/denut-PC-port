@@ -73,6 +73,8 @@ public:
     virtual bool vf17() { return false; } // 0x826B9BC8; whether a packet that went out may free it
     virtual void vf18(int32_t peer);      // 0x82B6D880, sets peer
     virtual void vf19(int32_t peer);      // 0x82B6DC08, sets relayPeer
+    // Not the Xbox's: gives it to the message that carries it, if there's one, instead of being deleted.
+    virtual bool GiveToCarrier() { return false; }
 
     uint8_t unk04[4];
     uint64_t queueTime = 0;   // 0x08, when it was queued; a peer's queue is sorted by it
@@ -136,12 +138,14 @@ public:
     virtual bool vf29() { return false; } // 0x826B9BC8
     virtual bool vf30() { return false; } // 0x826B9BC8
     virtual void vf31(MultiplayerSession* party); // 0x82A695E8, sets party
+    bool GiveToCarrier() override;
 
     NetObjKey objectKey = kNoNetObjKey; // 0x40, the net object it's about
     uint8_t wasForwarded = 0;           // 0x48, set once a ForwardNetObjMsg_c carries it
     uint8_t forwardDone = 0;            // 0x49, set once that one is freed; vf9 returns it from then on
     uint8_t unk4A[2];
     MultiplayerSession* party = nullptr; // 0x4C, the party
+    class ForwardNetObjMsg_c* carrier = nullptr; // not the Xbox's: the one that carries it, while it does
 };
 
 // Queues the message for the peer, or frees it when the peer is -1 or the party's state refuses its type.
@@ -225,8 +229,8 @@ public:
     bool vf28() override { return true; }   // 0x826B9BD0
 
     NetObjKey forwardedKey = kNoNetObjKey; // 0x50, the object's key
-    PartyMessage* message;                 // 0x58, the message
-    int32_t fromPeer;                      // 0x5C, the peer it came from, 16 bits
+    PartyMessage* message = nullptr;       // 0x58, the message
+    int32_t fromPeer = -1;                 // 0x5C, the peer it came from, 16 bits
     uint8_t messageIsBorrowed = 0;         // 0x60, set while message belongs to someone else
 };
 NetMessage* ForwardNetObjMsg_c_Create(); // 0x826BF608

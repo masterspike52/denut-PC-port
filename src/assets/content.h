@@ -15,6 +15,7 @@
 namespace assets
 {
 struct ContentRow;
+struct Mod;
 struct PackEntry;
 
 // One asset being loaded from the content folder by a worker thread.
@@ -46,12 +47,18 @@ private:
     bool taken = false;
 };
 
-// Reads the content folder's index and the packs', before any other call.
+// Reads the content folder's index, the packs' and the mods folder, before any other call.
 bool Content_Open();
+const std::vector<Mod>& Content_Mods(); // as they were then
+void Content_KeepModsOff(const std::vector<std::string>& names); // from the next start on
 // Then reads the packs that the title and the town need before anything asks for them, or all of them.
 void Content_ReadAhead(std::initializer_list<uint32_t> movies); // those first
 bool Content_Has(uint32_t id);
 bool Content_IsType(uint32_t id, std::string_view type); // the game's name for the asset type
+// An asset's name without the "banjox_" most start with, or its id in hex when the name isn't known.
+std::string Content_NameOf(uint32_t id);
+uint32_t Content_Find(std::string_view type, std::string_view name); // the other way round; 0 when it isn't installed
+std::vector<std::string> Content_Names(std::string_view type); // of all that are installed, sorted
 // Starts a load, and wakes the I/O thread when it ends. The container is the bundle or language asking.
 std::shared_ptr<ContentLoad> Content_Load(uint32_t id, std::string container);
 void Content_Free(void* address);

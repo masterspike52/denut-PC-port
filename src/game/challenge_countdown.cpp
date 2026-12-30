@@ -1410,7 +1410,6 @@ void ChallengeCountdown_c_UpdateLeaderboardUpload(ChallengeCountdown* scene)
     case 2:
     {
         constexpr uint32_t kInvertedScoreBase = 10000000;
-        constexpr uint32_t kReadRows = 10;
         if (Common_util_821BCFB8()->scoreDropped)
         {
             fail();
@@ -1438,7 +1437,7 @@ void ChallengeCountdown_c_UpdateLeaderboardUpload(ChallengeCountdown* scene)
         upload->ownRowXuid = xuid;
         upload->readVerdict = 0;
         upload->expectedRating = ((static_cast<uint64_t>(score) << 32) | static_cast<uint32_t>(0u - ms)) | (place << 60);
-        Class8214D060_util_824E60C0(Common_util_8226C0B8(), static_cast<uint32_t>(view), kReadRows, 1,
+        Class8214D060_util_824E60C0(Common_util_8226C0B8(), static_cast<uint32_t>(view), kReplayPlaces, 1,
                                     UsesStr_leaderboard_upload_replay_callback);
         scene->uploadStep = 3;
         return;

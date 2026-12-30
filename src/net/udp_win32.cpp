@@ -214,4 +214,16 @@ std::vector<Adapter> Adapters()
         s_adapters = ReadAdapters();
     return s_adapters;
 }
+
+uint32_t Resolve(const char* host)
+{
+    addrinfo wanted{};
+    wanted.ai_family = AF_INET;
+    addrinfo* found = nullptr;
+    if (!Startup() || ::getaddrinfo(host, nullptr, &wanted, &found) != 0 || !found)
+        return 0;
+    const uint32_t address = ntohl(reinterpret_cast<const sockaddr_in*>(found->ai_addr)->sin_addr.s_addr);
+    ::freeaddrinfo(found);
+    return address;
+}
 } // namespace net::udp

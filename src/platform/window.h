@@ -29,5 +29,6 @@ bool ShowsFrameRate();                                                    // F3 
 bool HasArgument(const char* argument); // on the command line
 void ShowProblem(const char* message);  // as text where something takes it, else in a box; for before there's a window
 [[noreturn]] void FailWithMessage(const char* message);
+[[noreturn]] void CloseGame(); // as closing the window does; saves that are being written get done first
 void WaitUntilCounter(int64_t counter); // a QueryCounter value
 }

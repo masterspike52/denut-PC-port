@@ -32,7 +32,7 @@ constexpr float kWaitForCreate = 2.0f; // seconds a new owner message waits for 
 
 NetFieldBlock* Block(MultiplayerObject* object)
 {
-    return reinterpret_cast<NetFieldBlock*>(object->vf2());
+    return object->fields; // what its vf2 gives, but also while it's being made
 }
 
 std::string ObjectText(MultiplayerSession* party, const NetObjKey* key, int32_t html)

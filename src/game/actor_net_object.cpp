@@ -272,6 +272,8 @@ bool actor_util_8227F170(ActorNetObj* net, Entity* entity)
     if (!net->vf37(net->appliedState))
         return false;
     ActorNetObjVDTStateDefault* const value = StateValue(net);
+    if (!value)
+        return false; // its first state hasn't come yet
     const int32_t state = value->stateId;
     g_canPumpNetwork = 0;
     const bool taken = value->vf6(entity);

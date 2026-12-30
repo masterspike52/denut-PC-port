@@ -1,48 +1,52 @@
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "game/achievements.h"
+#include "game/profiles.h"
+#include "guide.h"
+#include "guide/host.h"
+#include "keyboard.h"
 #include "libraries/xam.h"
-#include "platform/system_ui.h"
 #include "xam/overlapped.h"
+#include "xam/text.h"
 #include "xam/xam.h"
 
 namespace
 {
 constexpr int32_t kStorageDevice = 1; // the one device of xam/content.cpp
 
-std::u16string TextOr(const char16_t* text)
+std::string TextOf(const char16_t* text)
 {
-    return text ? std::u16string(text) : std::u16string();
+    return text ? xam::ToUtf8(text) : std::string();
 }
 } // namespace
 
-// 0x826F0650. XShowKeyboardUI: the port's own text window; backing out of it ends the call as cancelled.
+// 0x826F0650. XShowKeyboardUI: the guide's keyboard; backing out of it ends the call as cancelled.
 uint32_t j_XamShowKeyboardUI(int32_t, uint32_t, const char16_t* defaultText, const char16_t* title,
                              const char16_t* description, char16_t* result, int32_t length, XOverlapped* overlapped)
 {
     if (!result || length < 2 || !overlapped)
         return xam::kErrorInvalidParameter;
-    platform::TextEntry entry;
-    entry.title = TextOr(title);
-    entry.description = TextOr(description);
-    entry.text = TextOr(defaultText);
-    entry.capacity = static_cast<uint32_t>(length) - 1;
     if (!xam::BeginSystemUI())
         return xam::kErrorAccessDenied;
     const uint64_t call = xam::BeginCall(overlapped);
-    platform::ShowTextEntry(std::move(entry), [call, result, length](bool accepted, const std::u16string& text) {
+    rexglue_guide::KeyboardRequest request;
+    request.title = TextOf(title);
+    request.description = TextOf(description);
+    request.text = TextOf(defaultText);
+    request.max_length = static_cast<size_t>(length) - 1;
+    request.done = [call, result, length](const std::optional<std::string>& accepted) {
         xam::EndSystemUI();
         xam::EndCall(call, [&](uint32_t*) {
             if (!accepted)
                 return xam::kErrorCancelled;
-            const size_t count = std::min(text.size(), static_cast<size_t>(length) - 1);
-            std::copy_n(text.data(), count, result);
-            result[count] = 0;
+            xam::CopyWide(xam::ToUtf16(*accepted), result, static_cast<size_t>(length));
             return xam::kSuccess;
         });
-    });
+    };
+    rexglue_guide::ShowTitleKeyboard(std::move(request));
     return xam::kErrorIoPending;
 }
 
@@ -55,19 +59,28 @@ uint32_t j_XamShowDeviceSelectorUI(int32_t, int32_t, uint32_t, uint64_t, void* d
     return xam::FinishCall(overlapped, xam::kSuccess);
 }
 
-// 0x826F0648. Controller 0's player is always signed in and no one else can be.
+// 0x826F0648. Controller 0's player is always signed in here, so it's for the online account.
 uint32_t XamShowSigninUI(uint32_t, uint32_t)
 {
-    return xam::PassSystemUI();
+    if (!xam::BeginSystemUI())
+        return xam::kErrorAccessDenied;
+    rexglue_guide::ShowSignIn(xam::EndSystemUI);
+    return xam::kSuccess;
 }
 
-// 0x826F0658. XShowGamerCardUI: gamer cards are Xbox Live's.
-uint32_t XamShowGamerCardUIForXUID_thunk(uint32_t, uint64_t)
+// 0x826F0658. XShowGamerCardUI
+uint32_t XamShowGamerCardUIForXUID_thunk(uint32_t, uint64_t xuid)
 {
-    return xam::PassSystemUI();
+    if (!xam::BeginSystemUI())
+        return xam::kErrorAccessDenied;
+    const auto isIt = [xuid](const auto& entry) { return entry.second->xuid == xuid; };
+    const auto found = std::find_if(g_allProfiles.begin(), g_allProfiles.end(), isIt);
+    guide::ShowGamercard(xuid, found == g_allProfiles.end() ? std::string() : found->second->userName,
+                         xam::EndSystemUI);
+    return xam::kSuccess;
 }
 
-// 0x826F0668. XShowPlayerReviewUI: so are reviews.
+// 0x826F0668. XShowPlayerReviewUI: reviews were Xbox Live's.
 uint32_t j_XamShowPlayerReviewUI(uint32_t, uint64_t)
 {
     return xam::PassSystemUI();

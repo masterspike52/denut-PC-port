@@ -290,7 +290,9 @@ void UsesStr_mpVehicleSpawn_helper_825F1E60(MultiplayerObject* net)
     }
     if (static_cast<uint8_t>(fields->damagedEffect.vf14()) != 1)
         return;
-    Vehicle_SpawnDestructionDerbyDestroyedEffect(vehicle);
+    // The Xbox starts the effect over every update, which at a PC's rates never gets to show anything.
+    if (!(vehicle->vehicleFlags & kWrecked) || !vehicle->damageEffect)
+        Vehicle_SpawnDestructionDerbyDestroyedEffect(vehicle);
     if (vehicle->disabledCount <= 0)
     {
         net->wasWrecked = 1;

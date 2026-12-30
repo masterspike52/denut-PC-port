@@ -371,6 +371,7 @@ endif()
 if(DENUT_METAL)
     denut_add_resource(997 ${MATERIAL_METAL_SHADERS}.packed)
 endif()
+denut_add_resource(996 ${CMAKE_SOURCE_DIR}/src/game/pictures/mods.png) # for src/game/mods_menu.cpp
 
 if(WIN32)
     get_property(SHADER_OUTPUTS GLOBAL PROPERTY DENUT_SHADER_OUTPUTS)

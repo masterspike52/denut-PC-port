@@ -11,16 +11,19 @@
 #include "libraries/xam.h"
 #include "net/live_calls.h"
 #include "net/sessions.h"
+#include "online/client.h"
 #include "physics/objects.h"
 #include "platform/platform.h"
 
-// XSessionSearch without Live's servers: the LAN is asked by broadcast, and each host answers for its own sessions.
+// XSessionSearch without Live's servers: the LAN is asked by broadcast, where each host answers for its own sessions,
+// and the online service for those of its players.
 namespace net
 {
 namespace
 {
 constexpr uint64_t kQueryTime = 1000; // milliseconds to wait for hosts
 constexpr uint64_t kLookupTime = 1500;
+constexpr uint64_t kOnlineTime = 6000; // at most, for the online service's answer
 constexpr uint64_t kAskAgain = 300; // broadcasts can get lost
 constexpr uint32_t kIdleWait = 200;
 constexpr uint32_t kMaxResults = 64;
@@ -72,6 +75,7 @@ struct Search
     platform::Event* done = nullptr;  // without: the caller waits for it
     uint64_t started = 0;
     uint64_t lastAsked = 0;
+    bool isAskingOnline = true;
     std::vector<Advert> found;
 };
 
@@ -205,7 +209,7 @@ void End(Search& search)
     });
 }
 
-void Answer(const udp::Endpoint& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
+void Answer(const Path& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
 {
     SearchBody body;
     if (size < sizeof(body))
@@ -261,7 +265,29 @@ bool ReadAdvert(const uint8_t* payload, uint32_t size, Advert* advert)
     return true;
 }
 
-void TakeAnswer(const udp::Endpoint& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
+bool IsWanted(const Search& search, const Advert& advert)
+{
+    return search.byId ? SameBytes(search.session, advert.info.sessionId) : Matches(search.criteria, advert);
+}
+
+// Of the two that may describe a session, the one from its host itself is the newer.
+void Take(Search& search, Advert advert, bool isHosts)
+{
+    const auto known = std::find_if(search.found.begin(), search.found.end(), [&](const Advert& other) {
+        return SameBytes(other.info.sessionId, advert.info.sessionId);
+    });
+    if (known == search.found.end())
+    {
+        if (search.found.size() < search.maxResults)
+            search.found.push_back(std::move(advert));
+    }
+    else if (isHosts)
+    {
+        *known = std::move(advert);
+    }
+}
+
+void TakeAnswer(const Path& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
 {
     Advert advert;
     if (!ReadAdvert(payload, size, &advert) || MachineIdOf(advert.info.hostAddress) != header.sender)
@@ -272,18 +298,42 @@ void TakeAnswer(const udp::Endpoint& from, const PacketHeader& header, const uin
     {
         if (search->id != header.echo)
             continue;
-        if (search->byId ? !SameBytes(search->session, advert.info.sessionId) : !Matches(search->criteria, advert))
+        if (!IsWanted(*search, advert))
             return;
         LearnRoute(header.sender, from);
-        const auto known = std::find_if(search->found.begin(), search->found.end(), [&](const Advert& other) {
-            return SameBytes(other.info.sessionId, advert.info.sessionId);
-        });
-        if (known != search->found.end())
-            *known = std::move(advert);
-        else if (search->found.size() < search->maxResults)
-            search->found.push_back(std::move(advert));
+        Take(*search, std::move(advert), true);
         return;
     }
+}
+
+// What the online service lists, on its client's thread.
+void TakeListed(uint32_t id, std::vector<Advert> adverts)
+{
+    {
+        State& s = TheState();
+        std::lock_guard lock(s.mutex);
+        const auto found =
+            std::find_if(s.searches.begin(), s.searches.end(), [id](const auto& search) { return search->id == id; });
+        if (found == s.searches.end())
+            return;
+        Search& search = **found;
+        search.isAskingOnline = false;
+        for (Advert& advert : adverts)
+        {
+            if (IsWanted(search, advert))
+                Take(search, std::move(advert), false);
+        }
+    }
+    WakeService();
+}
+
+void AskOnline(const Search& search)
+{
+    const auto done = [id = search.id](std::vector<Advert> adverts) { TakeListed(id, std::move(adverts)); };
+    if (search.byId)
+        online::FindSession(search.session, done);
+    else
+        online::FindSessions(done);
 }
 
 // Starts the search, or sees to the call of one that can't.
@@ -302,6 +352,7 @@ uint32_t Begin(const std::shared_ptr<Search>& search, XOverlapped* overlapped)
         search->id = ++s.nextId;
         s.searches.push_back(search);
     }
+    AskOnline(*search);
     WakeService();
     if (overlapped)
         return xam::kErrorIoPending;
@@ -339,7 +390,7 @@ uint32_t Query(int32_t user, uint32_t maxResults, uint32_t users, uint16_t prope
 }
 } // namespace
 
-void HandleSearchPacket(const udp::Endpoint& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
+void HandleSearchPacket(const Path& from, const PacketHeader& header, const uint8_t* payload, uint32_t size)
 {
     if (header.type == PacketType::Search)
         Answer(from, header, payload, size);
@@ -358,7 +409,7 @@ uint32_t StepSearches()
         for (size_t i = 0; i < s.searches.size();)
         {
             Search& search = *s.searches[i];
-            const uint64_t time = search.byId ? kLookupTime : kQueryTime;
+            const uint64_t time = search.isAskingOnline ? kOnlineTime : search.byId ? kLookupTime : kQueryTime;
             const bool over = now - search.started >= time || (search.byId && !search.found.empty()) ||
                               (search.call && !xam::IsCallPending(search.call));
             if (over)

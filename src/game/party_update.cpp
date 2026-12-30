@@ -93,12 +93,13 @@ bool IsMoveForSession(const PartyMover* block)
 }
 } // namespace
 
-// 0x82D89310
+// 0x82D89310. The first four were 4.5, 6, 7 and 12, which every Xbox kept to; a slow PC can be quiet for longer while
+// it loads a world.
 const PartyTimeout kPartyTimeouts[11] = {
-    {0, 4.5f, 0, "GENERAL_MACHINE_IF_OWNER_OR_TIMEOUT_TO_OWNER_TRY_REGEN"},
-    {1, 6.0f, 0, "GENERAL_MACHINE_IF_OWNER"},
-    {2, 7.0f, 0, "GENERAL_MACHINE_IF_NOT_OWNER_TRY_REROUTE_AND_REGEN"},
-    {3, 12.0f, 0, "GENERAL_MACHINE_IF_NOT_OWNER"},
+    {0, 15.0f, 0, "GENERAL_MACHINE_IF_OWNER_OR_TIMEOUT_TO_OWNER_TRY_REGEN"},
+    {1, 20.0f, 0, "GENERAL_MACHINE_IF_OWNER"},
+    {2, 21.0f, 0, "GENERAL_MACHINE_IF_NOT_OWNER_TRY_REROUTE_AND_REGEN"},
+    {3, 30.0f, 0, "GENERAL_MACHINE_IF_NOT_OWNER"},
     {4, 5.0f, 1, "JOIN_NO_REPLY"},
     {5, 11.0f, 0, "JOIN_OTHERS"},
     {6, 0.8f, 1, "MATCH_RESULT_SYSLINK"},
@@ -303,8 +304,9 @@ void SharedVf0_util(MultiplayerSession* party, float step)
         const float time = SystemClock_GetInstance()->GetSeconds();
         if (link->linkState != kLinkActive)
             continue;
-        const int32_t peer = Common_util_8268C608(link);
-        if (WorldHook4_util()->links.at(static_cast<uint32_t>(peer)).sendsAllowed)
+        const auto& stats = WorldHook4_util()->links;
+        const auto found = stats.find(static_cast<uint32_t>(Common_util_8268C608(link)));
+        if (found != stats.end() && found->second.sendsAllowed)
         {
             SharedVf0_util_helper_82677430(party, link);
             SharedVf0_util_helper_8267DCB8(link);

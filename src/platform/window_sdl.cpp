@@ -17,9 +17,11 @@
 #include <thread>
 #include <utility>
 
+#include "platform/keyboard.h"
 #include "platform/main_thread_sdl.h"
 #include "platform/platform.h"
 #include "platform/storage.h"
+#include "platform/ui_input.h"
 #include "render/spin.h"
 
 namespace platform
@@ -163,10 +165,73 @@ void ToggleFullScreen()
     std::_Exit(result);
 }
 
+size_t KeyOf(SDL_Keycode code)
+{
+    if (code >= SDLK_A && code <= SDLK_Z)
+        return keyboard::Find({"abcdefghijklmnopqrstuvwxyz" + (code - SDLK_A), 1});
+    if (code >= SDLK_0 && code <= SDLK_9)
+        return keyboard::Find({"0123456789" + (code - SDLK_0), 1});
+    if (code >= SDLK_F1 && code <= SDLK_F12)
+    {
+        constexpr const char* kFunctionKeys[] = {"f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"};
+        return keyboard::Find(kFunctionKeys[code - SDLK_F1]);
+    }
+    struct Named
+    {
+        SDL_Keycode code;
+        const char* name;
+    };
+    constexpr Named kNamed[] = {
+        {SDLK_UP, "up"},         {SDLK_DOWN, "down"},      {SDLK_LEFT, "left"},     {SDLK_RIGHT, "right"},
+        {SDLK_SPACE, "space"},   {SDLK_RETURN, "enter"},   {SDLK_ESCAPE, "escape"}, {SDLK_TAB, "tab"},
+        {SDLK_LSHIFT, "shift"},  {SDLK_RSHIFT, "shift"},   {SDLK_LCTRL, "ctrl"},    {SDLK_RCTRL, "ctrl"},
+        {SDLK_LALT, "alt"},      {SDLK_RALT, "alt"},       {SDLK_INSERT, "insert"}, {SDLK_HOME, "home"},
+        {SDLK_END, "end"},       {SDLK_PAGEUP, "page_up"}, {SDLK_MINUS, "minus"},   {SDLK_PAGEDOWN, "page_down"},
+        {SDLK_EQUALS, "plus"},   {SDLK_DELETE, "delete"},  {SDLK_COMMA, "comma"},   {SDLK_BACKSPACE, "backspace"},
+        {SDLK_PERIOD, "period"},
+    };
+    for (const Named& key : kNamed)
+    {
+        if (key.code == code)
+            return keyboard::Find(key.name);
+    }
+    return keyboard::kNoKey;
+}
+
+void NoteKey(SDL_Keycode code, bool isDown)
+{
+    const size_t key = KeyOf(code);
+    keyboard::Note(key, isDown);
+    if (key != keyboard::kNoKey)
+        ui_input::Post({ui_input::Kind::Key, isDown, static_cast<uint32_t>(key)});
+}
+
+void NoteText(const char* text)
+{
+    while (const uint32_t character = SDL_StepUTF8(&text, nullptr))
+        ui_input::Post({ui_input::Kind::Character, true, character});
+}
+
+void NoteMouseMove(float x, float y)
+{
+    const float density = SDL_GetWindowPixelDensity(TheWindow().handle);
+    ui_input::Post({.kind = ui_input::Kind::MouseMove, .x = x * density, .y = y * density});
+}
+
+void NoteMouseButton(const SDL_MouseButtonEvent& button)
+{
+    if (button.button < SDL_BUTTON_LEFT || button.button > SDL_BUTTON_RIGHT)
+        return;
+    const uint32_t number = button.button == SDL_BUTTON_LEFT ? 0 : button.button == SDL_BUTTON_RIGHT ? 1 : 2;
+    NoteMouseMove(button.x, button.y);
+    ui_input::Post({ui_input::Kind::MouseButton, button.down, number});
+}
+
 void OnKey(const SDL_KeyboardEvent& key)
 {
     if (key.repeat)
         return;
+    NoteKey(key.key, true);
     if (key.key == SDLK_F11 || (key.key == SDLK_RETURN && (key.mod & SDL_KMOD_ALT)))
         ToggleFullScreen();
     else if (key.key == SDLK_F3)
@@ -192,6 +257,26 @@ void OnEvent(const SDL_Event& event)
         break;
     case SDL_EVENT_KEY_DOWN:
         OnKey(event.key);
+        break;
+    case SDL_EVENT_KEY_UP:
+        NoteKey(event.key.key, false);
+        break;
+    case SDL_EVENT_TEXT_INPUT:
+        NoteText(event.text.text);
+        break;
+    case SDL_EVENT_MOUSE_MOTION:
+        NoteMouseMove(event.motion.x, event.motion.y);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        NoteMouseButton(event.button);
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        ui_input::Post({.kind = ui_input::Kind::MouseWheel, .y = event.wheel.y});
+        break;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        keyboard::LetGo();
+        ui_input::Post({ui_input::Kind::FocusLost});
         break;
     default:
         break;
@@ -259,6 +344,18 @@ void OnMainThread(const std::function<void()>& work)
 }
 } // namespace sdl
 
+void ui_input::WantText(bool isWanted)
+{
+    static std::atomic<bool> s_isWanted{false};
+    const auto apply = [](void*)
+    {
+        if (SDL_Window* const window = TheWindow().handle)
+            s_isWanted ? SDL_StartTextInput(window) : SDL_StopTextInput(window);
+    };
+    if (s_isWanted.exchange(isWanted) != isWanted)
+        SDL_RunOnMainThread(apply, nullptr, false);
+}
+
 int RunGame(int count, char** arguments, int (*game)())
 {
     Window& window = TheWindow();
@@ -291,8 +388,7 @@ int RunGame(int count, char** arguments, int (*game)())
         if (event.type == SDL_EVENT_USER)
             break;
         pads::TakeEvent(event);
-        if (!system_ui::TakeEvent(event))
-            OnEvent(event);
+        OnEvent(event);
     }
     End(window.result);
 }
@@ -440,6 +536,11 @@ void FailWithMessage(const char* message)
         sdl::OnMainThread(
             [&] { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "denut", message, TheWindow().handle); });
     std::_Exit(1);
+}
+
+void CloseGame()
+{
+    End(0);
 }
 
 void WaitUntilCounter(int64_t counter)

@@ -28,7 +28,7 @@ PendingSessionPlayer SlotEntry(MultiplayerObject* player, bool join, bool privat
     entry.isPrivateSlot = privateSlot ? 1 : 0;
     entry.isLocal = NetObj_IsLocal(player) ? 1 : 0;
     entry.userIndex = static_cast<uint8_t>(fields->userIndex()->vf14());
-    fields->xuid()->vf15(&entry.xuid);
+    entry.xuid = Common_util_826933A0(player);
     return entry;
 }
 
@@ -67,8 +67,7 @@ PlayerNetObject::PlayerNetObject(const RemoteObjectParams* params) : Multiplayer
     if (const NetPeer* const peer = Network_FindPeer(static_cast<uint32_t>(this->fields->owner->peerId)))
         std::memcpy(&address, &peer->xnAddress, sizeof(address));
     PlayerNetFields* const fields = Fields();
-    uint64_t xuid;
-    fields->xuid()->vf15(&xuid);
+    const uint64_t xuid = Common_util_826933A0(this);
     const auto user = static_cast<uint8_t>(fields->userIndex()->vf14());
     profile = FnTable821007C8_util_826C9028(Common_util_82693270(this), &xuid, user, &address);
     profile->remoteHasGamercard = static_cast<uint8_t>(fields->hasGamercard()->vf14());
@@ -111,8 +110,7 @@ bool PlayerNetObject::vf3()
 std::string PlayerNetObject::vf4(bool html)
 {
     PlayerNetFields* const fields = Fields();
-    uint64_t xuid;
-    fields->xuid()->vf15(&xuid);
+    const uint64_t xuid = Common_util_826933A0(this);
     char hex[24];
     std::snprintf(hex, sizeof(hex), "0x%016llX", static_cast<unsigned long long>(xuid));
     const char* const kind = static_cast<uint8_t>(fields->isAi()->vf14()) ? "AI" : "human";

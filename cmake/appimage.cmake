@@ -26,6 +26,7 @@ add_custom_target(denut_appimage
     COMMAND install -D -m 644 ${CMAKE_BINARY_DIR}/ffmpeg_build/src/ffmpeg_build/COPYING.LGPLv2.1
         ${APPIMAGE_LICENSES}/FFmpeg.txt
     COMMAND install -D -m 644 ${CMAKE_SOURCE_DIR}/thirdparty/comic_neue/OFL.txt ${APPIMAGE_LICENSES}/ComicNeue.txt
+    COMMAND install -D -m 644 ${CMAKE_SOURCE_DIR}/thirdparty/lua-5.4.7/LICENSE ${APPIMAGE_LICENSES}/Lua.txt
     COMMAND ${CMAKE_COMMAND} -E create_symlink denut.svg ${APPIMAGE_FOLDER}/.DirIcon
     COMMAND ${MKSQUASHFS} ${APPIMAGE_FOLDER} ${APPIMAGE}.files -root-owned -noappend -no-progress -quiet
         -comp zstd -Xcompression-level 19 -b 131072

@@ -32,10 +32,13 @@ void SystemClock::vf1()
 {
 }
 
-// 0x8224B7C8
+// 0x8224B7C8. Counted from the game's start, since a float of the time since a PC's, which can be weeks, gets coarse.
+// It starts at kStart so that a time of 0 is long ago, as on an Xbox that has been on for a while.
 float SystemClock::GetSeconds()
 {
-    return static_cast<float>(static_cast<double>(CounterToMicroseconds()) * 0.000001);
+    constexpr double kStart = 1000.0;
+    static const uint64_t s_start = CounterToMicroseconds();
+    return static_cast<float>(kStart + static_cast<double>(CounterToMicroseconds() - s_start) * 0.000001);
 }
 
 // 0x8224B818

@@ -24,6 +24,7 @@ constexpr uint32_t kScoreFlip = 10000000;
 constexpr int32_t kOfflineReason = 0x1F; // the leave reasons this hands Class82150178_util_82691D98
 constexpr int32_t kDoneReason = 0x29;
 constexpr uint32_t kFail = 0x80004005;     // E_FAIL
+constexpr uint32_t kDownloadSpare = 0x10000;
 constexpr uint32_t kUploadMagic = 0xBEEF;
 
 // What an uploaded replay starts with, 12 bytes on the Xbox.
@@ -88,8 +89,9 @@ void ReplaySaving_util_824E6B98(ReplayDownloader* download)
             download->buffer = nullptr;
             download->bufferSize = 0;
         }
-        download->buffer = Mem_Alloc(download->requestedSize);
-        download->bufferSize = download->requestedSize;
+        // The file is in the Xbox's byte order; turned round and packed again, it can come out a little longer.
+        download->bufferSize = download->requestedSize + download->requestedSize / 4 + kDownloadSpare;
+        download->buffer = Mem_Alloc(download->bufferSize);
         download->currentLeaderboardId = download->requestedLeaderboardId;
         download->currentXuid = download->requestedXuid;
 
@@ -126,7 +128,7 @@ void ReplaySaving_util_helper_826C6028(ReplayTransfer* download)
 {
     char16_t path[kPathCapacity] = {};
     uint32_t pathLength = kPathCapacity;
-    download->needsFullSize = 1;
+    download->needsFullSize = 0; // the Xbox wants the buffer filled, but here it has room to spare
     uint32_t result = ReplaySaving_util_helper_82A05868(download->ownerXuid, kGameClipFacility, &download->leaderboardId,
                                                         sizeof(download->leaderboardId), u"", path, &pathLength);
     download->overlapped = XOverlapped{};
@@ -463,7 +465,8 @@ void ReplaySaving_Update_helper_82267A00(LeaderboardUpload* upload)
         Class82150178_util_82691D98(party, kDoneReason);
 }
 
-// 0x823D4FF8. The board read's verdict: 1 when the rating beats a row above the player's own or the board is empty.
+// 0x823D4FF8. The board read's verdict: 1 when the rating beats a row above the player's own. The Xbox also takes it for
+// an empty board, denut for one with fewer rows than kReplayPlaces and none of the player's.
 void UsesStr_leaderboard_upload_replay_callback(StatsReadTask* task, int32_t, bool success)
 {
     LeaderboardUpload* const upload = Common_util_821BCFB8();
@@ -477,7 +480,7 @@ void UsesStr_leaderboard_upload_replay_callback(StatsReadTask* task, int32_t, bo
         const uint32_t viewId = task->specCount ? task->specList[0].viewId : 0;
         const XUserStatsView* const view = MultiplayerPrompts_util_826C4F60(task, viewId);
         const uint32_t count = view ? view->rowCount : 0;
-        if (!count)
+        if (count < kReplayPlaces)
             result = 1;
         for (uint32_t i = 0; i < count; ++i)
         {
@@ -491,7 +494,10 @@ void UsesStr_leaderboard_upload_replay_callback(StatsReadTask* task, int32_t, bo
                 break;
             }
             if (upload->ownRowXuid == xuid)
+            {
+                result = 2;
                 break;
+            }
         }
     }
     upload->readVerdict = result;

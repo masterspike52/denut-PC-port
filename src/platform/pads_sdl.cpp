@@ -27,6 +27,7 @@ constexpr ButtonPair kButtons[] = {
     {SDL_GAMEPAD_BUTTON_NORTH, kY},
     {SDL_GAMEPAD_BUTTON_BACK, kBack},
     {SDL_GAMEPAD_BUTTON_TOUCHPAD, kBack},
+    {SDL_GAMEPAD_BUTTON_GUIDE, kGuide},
     {SDL_GAMEPAD_BUTTON_START, kStart},
     {SDL_GAMEPAD_BUTTON_LEFT_STICK, kLeftThumb},
     {SDL_GAMEPAD_BUTTON_RIGHT_STICK, kRightThumb},
@@ -143,6 +144,28 @@ uint32_t GetState(uint32_t index, PadInput* state)
     const std::lock_guard lock(pads.mutex);
     *state = pads.slots[index].state;
     return pads.slots[index].pad ? 0 : kPadNotConnected;
+}
+
+Model ModelOf(uint32_t index)
+{
+    Pads& pads = ThePads();
+    const std::lock_guard lock(pads.mutex);
+    switch (index < kMostPads ? SDL_GetGamepadType(pads.slots[index].pad) : SDL_GAMEPAD_TYPE_UNKNOWN)
+    {
+    case SDL_GAMEPAD_TYPE_PS3:
+        return Model::PlayStation3;
+    case SDL_GAMEPAD_TYPE_PS4:
+        return Model::PlayStation4;
+    case SDL_GAMEPAD_TYPE_PS5:
+        return Model::PlayStation5;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+        return Model::Switch;
+    default:
+        return Model::Xbox;
+    }
 }
 
 uint32_t SetVibration(uint32_t index, uint16_t left, uint16_t right)

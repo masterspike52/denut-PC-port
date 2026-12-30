@@ -932,6 +932,8 @@ bool vehicleBlockWeapon_shared_826265B0(Entity* vehicle, VehicleBlockWeapon* blo
     }
     if (fired)
         Vehicle_ConsumeResource(vehicle, kResourceAmmo, block->ammoPerShot);
+    else if (block->netObject && NetObj_IsLocal(block->netObject))
+        block->shotDelay = std::max(block->shotDelay, kXboxFrameTime); // tells the others as often as on the Xbox
     return fired;
 }
 

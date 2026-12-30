@@ -107,10 +107,7 @@ struct Effect
     uint8_t transformChanged; // 0xE3, set when transform changes
     const Matrix44* followedFrame; // 0xE4, a frame to follow in place of transform, or null
     uint32_t segmentCount; // 0xE8, FxFuel's segment count
-    uint8_t unkEC;
-    uint8_t red;   // 0xED, FxFuel's red, green and blue
-    uint8_t green; // 0xEE
-    uint8_t blue;  // 0xEF
+    uint32_t colour;       // 0xEC, FxFuel's, 0xRRGGBB
     uint32_t ringCount; // 0xF0, FxFuel's ring count
     float bulge;        // 0xF4, FxFuel's bulge
     int32_t boneIndex;            // 0xF8, the bone it follows, or -1 for none

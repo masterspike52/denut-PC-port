@@ -808,6 +808,11 @@ void Camera_FovFromFocalLength(int32_t mode, float* fov, float focalLength)
     *fov = std::min(*fov * g_graphicsQuality.fieldOfView, std::max(*fov, kWidest));
 }
 
+float Camera_FocalLengthFromFov(int32_t mode, float fov)
+{
+    return kAspectModeLenses[std::clamp(mode, 0, 2)][1] / (2.0f * std::tan(fov / 114.59155f));
+}
+
 // 0x822BB8F0. Rebuilds the view matrices from the current camera while g_viewIsStale asks for it.
 void Restart_Begin()
 {

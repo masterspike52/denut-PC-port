@@ -4963,7 +4963,7 @@ void WorldHook4_helper_824FCE00(WorldLevel* level)
         if (g_isOnline)
         {
             MultiplayerObject* const net = NetPlayer_FindBySlot(static_cast<int32_t>(value));
-            if (static_cast<uint8_t>(PlayerFields(net)->isAi()->vf14()))
+            if (net && static_cast<uint8_t>(PlayerFields(net)->isAi()->vf14()))
                 continue;
         }
         if (player && !player->isAI && static_cast<uint32_t>(player->padIndex) < 4 &&

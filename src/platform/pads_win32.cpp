@@ -45,6 +45,7 @@ constexpr uint8_t kCalibrationReport = 0x05; // asking for it makes them send fu
 constexpr DWORD kCalibrationSize = 41;
 constexpr size_t kBluetoothOutputSize = 78; // of which the last four bytes are a checksum
 
+constexpr uint8_t kLogoButton = 1;
 constexpr uint8_t kTouchpadClick = 2;
 constexpr WORD kShoulderButtons[8] = {XINPUT_GAMEPAD_LEFT_SHOULDER, XINPUT_GAMEPAD_RIGHT_SHOULDER, 0, 0,
                                       XINPUT_GAMEPAD_BACK, XINPUT_GAMEPAD_START, XINPUT_GAMEPAD_LEFT_THUMB,
@@ -66,6 +67,7 @@ struct Device
 struct Slot
 {
     bool isConnected = false;
+    bool isDualSense = false;
     std::wstring path;
     XINPUT_STATE state{};
     XINPUT_VIBRATION vibration{};
@@ -144,7 +146,30 @@ bool ReadReport(const Device& device, const uint8_t* report, XINPUT_GAMEPAD* pad
     }
     if (report[buttons + 2] & kTouchpadClick)
         pad->wButtons |= XINPUT_GAMEPAD_BACK;
+    if (report[buttons + 2] & kLogoButton)
+        pad->wButtons |= kGuide;
     return true;
+}
+
+// XInputGetState leaves the Guide button out, but the function that XInput's own number 100 is has it.
+DWORD GetWholeState(DWORD index, XINPUT_STATE* state)
+{
+    using Get = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
+    static const Get get = []
+    {
+        constexpr WORD kGetStateEx = 100;
+        const HMODULE library = ::GetModuleHandleW(XINPUT_DLL_W);
+        const FARPROC found = library ? ::GetProcAddress(library, MAKEINTRESOURCEA(kGetStateEx)) : nullptr;
+        return found ? reinterpret_cast<Get>(found) : &::XInputGetState;
+    }();
+    struct
+    {
+        XINPUT_STATE state;
+        DWORD reserved; // which it may write to as well
+    } whole{};
+    const DWORD result = get(index, &whole.state);
+    *state = whole.state;
+    return result;
 }
 
 void SendVibration(const Device& device, const XINPUT_VIBRATION& vibration)
@@ -292,6 +317,7 @@ void Search(Pads& pads)
             const std::lock_guard lock(pads.mutex);
             *place = {};
             place->isConnected = true;
+            place->isDualSense = device.isDualSense;
             place->path = path;
         }
         std::thread(ReadPad, std::ref(pads), std::move(device), std::ref(*place)).detach();
@@ -327,7 +353,7 @@ uint32_t GetState(uint32_t index, PadInput* state)
     if (pads.hasXInputPad || index >= XUSER_MAX_COUNT)
     {
         XINPUT_STATE native{};
-        const DWORD result = ::XInputGetState(index, &native);
+        const DWORD result = GetWholeState(index, &native);
         *state = std::bit_cast<PadInput>(native);
         return result;
     }
@@ -335,6 +361,15 @@ uint32_t GetState(uint32_t index, PadInput* state)
     const Slot& slot = pads.slots[index];
     *state = std::bit_cast<PadInput>(slot.state);
     return slot.isConnected ? 0 : kPadNotConnected;
+}
+
+Model ModelOf(uint32_t index)
+{
+    Pads& pads = ThePads();
+    const std::lock_guard lock(pads.mutex);
+    if (pads.hasXInputPad || index >= XUSER_MAX_COUNT || !pads.slots[index].isConnected)
+        return Model::Xbox;
+    return pads.slots[index].isDualSense ? Model::PlayStation5 : Model::PlayStation4;
 }
 
 uint32_t SetVibration(uint32_t index, uint16_t left, uint16_t right)

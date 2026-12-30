@@ -482,7 +482,9 @@ void VehicleSteering82115B2C::CalcSteering(float deltaTime, VehicleInstance82115
         }
         else if (c[0][1] == 0.0f || steer == 0.0f)
         {
-            angles[i] = Common_util_82210520(angles[i], 0.0f, least, most, kSteerRate, deltaTime);
+            // The Xbox turns about 0 here, which gives nearly a full turn on the way back from the left.
+            // The wheels then kicked for a moment, only on that side.
+            angles[i] = Common_util_82210520(angles[i] + kPi, kPi, least, most, kSteerRate, deltaTime) - kPi;
             continue;
         }
         else if (speed <= c[0][0])

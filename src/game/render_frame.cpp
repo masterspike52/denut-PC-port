@@ -47,6 +47,7 @@
 #include "platform/low_address.h"
 #include "platform/platform.h"
 #include "render/renderer.h"
+#include "scripting/scripts.h"
 
 void (*g_afterRenderHook)(GameWorld* world);      // 0x82E18220
 void (*g_afterWorldRenderHook)(GameWorld* world); // 0x82E1821C
@@ -593,6 +594,7 @@ void Game_RenderFrame()
     if (CurrentWorld())
         StartViewportTasks(world->renderer);
     Game_RenderFrame_helper_82284400();
+    scripting::Draw();
     Game_RenderFrame_helper();
     Display_PresentFrame();
     Render_ResetDeviceState();

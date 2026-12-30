@@ -1,18 +1,78 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "game/live_search.h"
 #include "game/photos.h"
-#include "game/stats_read.h"
+#include "game/ui.h"
 #include "net/live_calls.h"
+#include "net/transport.h"
+#include "online/client.h"
+#include "xam/handles.h"
+#include "xam/text.h"
+#include "xam/xam.h"
 
-// Live's own services: leaderboards, title storage, invites, friends and text checks. Their servers are gone, so all
-// but the last answer as an Xbox does whose player isn't signed in to Live.
+// Live's friends and invites, which are the online service's (src/online).
 using net::Finish;
 using net::kErrorNotLoggedOn;
 
 namespace
 {
+constexpr uint32_t kFriendOnline = 0x1; // XOnlineFriend's state
+constexpr uint32_t kFriendPlaying = 0x2;
+constexpr uint32_t kFriendJoinable = 0x10;
+constexpr uint32_t kFriendInvited = 0x04000000;
+
+// Those online first, as they are when it's made.
+class FriendEnumerator : public xam::Enumerator
+{
+public:
+    explicit FriendEnumerator(uint32_t first)
+        : m_friends(online::Friends()), m_next(std::min<size_t>(first, m_friends.size()))
+    {
+    }
+
+    uint32_t Next(void* buffer, uint32_t size, uint32_t* items) override
+    {
+        const size_t count = std::min(size / sizeof(XOnlineFriend), m_friends.size() - m_next);
+        if (!count)
+            return xam::kErrorNoMoreFiles;
+        for (size_t i = 0; i < count; ++i)
+        {
+            const XOnlineFriend entry = EntryOf(m_friends[m_next++]);
+            std::memcpy(static_cast<uint8_t*>(buffer) + i * sizeof(entry), &entry, sizeof(entry));
+        }
+        *items = static_cast<uint32_t>(count);
+        return xam::kSuccess;
+    }
+
+private:
+    static XOnlineFriend EntryOf(const online::Friend& from)
+    {
+        XOnlineFriend entry{};
+        entry.xuid = from.xuid;
+        std::snprintf(entry.gamertag, sizeof(entry.gamertag), "%s", from.name.c_str());
+        entry.state = (from.isOnline ? kFriendOnline : 0) | (from.isHere ? kFriendPlaying : 0) |
+                      (from.isJoinable ? kFriendJoinable : 0) | (from.isInvited ? kFriendInvited : 0);
+        entry.session = from.session;
+        entry.titleId = from.isHere ? xam::kTitleId : 0; // reNut's players can't be joined, so they're elsewhere
+        const std::u16string presence = xam::ToUtf16(from.presence);
+        xam::CopyWide(presence, entry.presence, std::size(entry.presence));
+        entry.presenceLength = static_cast<uint32_t>(std::min(presence.size(), std::size(entry.presence) - 1));
+        return entry;
+    }
+
+    const std::vector<online::Friend> m_friends;
+    size_t m_next;
+};
+
 uint32_t FailEnumerator(uint32_t* bufferSize)
 {
     if (bufferSize)
@@ -21,106 +81,46 @@ uint32_t FailEnumerator(uint32_t* bufferSize)
 }
 } // namespace
 
-// 0x826EFE88. XUserReadStats: the size it takes, then the read itself.
-uint32_t StatsReadByXuids_shared(uint32_t, uint32_t xuidCount, const uint64_t* xuids, uint32_t specCount,
-                              const XUserStatsSpec* specs, uint32_t* resultsSize, XUserStatsReadResults* results,
-                              XOverlapped* overlapped)
+// 0x82A03EF8. XFriendsCreateEnumerator. Without an account the game's handle stays -1, which it closes all the same.
+uint32_t Class82125114_util_82A03EF8(uint32_t user, uint32_t first, uint32_t count, uint32_t* size, void** handle)
 {
-    if (!xuidCount || !xuids || !specCount || !specs || !resultsSize)
+    if (!count || !size || !handle)
         return xam::kErrorInvalidParameter;
-    size_t needed = sizeof(XUserStatsReadResults) +
-                    specCount * (sizeof(XUserStatsView) + xuidCount * sizeof(XUserStatsRow));
-    for (uint32_t i = 0; i < specCount; ++i)
-        needed += static_cast<size_t>(specs[i].columnCount) * xuidCount * sizeof(XUserStatsColumn);
-    if (!results || *resultsSize < needed)
-    {
-        *resultsSize = static_cast<uint32_t>(needed);
-        return xam::kErrorInsufficientBuffer;
-    }
-    return Finish(overlapped, kErrorNotLoggedOn);
+    if (!net::IsOnLive(static_cast<int32_t>(user)))
+        return FailEnumerator(size);
+    *size = count * static_cast<uint32_t>(sizeof(XOnlineFriend));
+    *handle = xam::MakeHandle(std::make_unique<FriendEnumerator>(first));
+    return xam::kSuccess;
 }
 
-// 0x826EFF60. XUserCreateStatsEnumeratorByRank
-uint32_t StatsReadFromRank_vf2_helper(uint32_t, uint64_t, uint32_t, uint32_t, const XUserStatsSpec*, uint32_t* bufferSize,
-                                  void**)
-{
-    return FailEnumerator(bufferSize);
-}
-
-// 0x826EFFC0. XUserCreateStatsEnumeratorByXuid
-uint32_t StatsReadAroundXuid_vf2_helper(uint32_t, uint64_t, uint32_t, uint32_t, const XUserStatsSpec*, uint32_t* bufferSize,
-                                  void**)
-{
-    return FailEnumerator(bufferSize);
-}
-
-// 0x82A03EF8. XFriendsCreateEnumerator. The game's handle stays -1, which it closes all the same.
-uint32_t Class82125114_util_82A03EF8(uint32_t, uint32_t, uint32_t, uint32_t* size, void**)
-{
-    return FailEnumerator(size);
-}
-
-// 0x82A04058. XInviteGetAcceptedInfo. No invite ever arrives, so none was accepted.
-uint32_t SharedVf0_util_helper_82A04058(uint32_t, XInviteInfo* info)
+// 0x82A04058. XInviteGetAcceptedInfo
+uint32_t SharedVf0_util_helper_82A04058(uint32_t user, XInviteInfo* info)
 {
     if (!info)
         return xam::kErrorInvalidParameter;
     *info = {};
-    return Finish(nullptr, xam::kErrorNotFound);
+    const std::optional<XInviteInfo> accepted = user ? std::nullopt : online::AcceptedInvite();
+    if (!accepted)
+        return Finish(nullptr, xam::kErrorNotFound);
+    *info = *accepted;
+    return xam::kSuccess;
 }
 
-// 0x82A04188. XInviteSend
-uint32_t UsesStr_invitesend_helper_82A04188(int32_t, uint32_t count, const uint64_t* xuids, const char16_t*,
+// 0x82A04188. XInviteSend. The text it comes with is the game's own, which the service has no use for.
+uint32_t UsesStr_invitesend_helper_82A04188(int32_t user, uint32_t count, const uint64_t* xuids, const char16_t*,
                                             XOverlapped* overlapped)
 {
-    if (!count || !xuids)
+    if (!count || !xuids || !overlapped)
         return xam::kErrorInvalidParameter;
-    return Finish(overlapped, kErrorNotLoggedOn);
+    if (!net::IsOnLive(user))
+        return Finish(overlapped, kErrorNotLoggedOn);
+    online::SendInvites({xuids, xuids + count}, [call = xam::BeginCall(overlapped)](const std::string& problem) {
+        xam::EndCall(call, problem.empty() ? xam::kSuccess : xam::kErrorFunctionFailed);
+    });
+    return xam::kErrorIoPending;
 }
 
-// 0x82A04490. XStorageDownloadToMemory
-uint32_t ReplaySaving_util_82A04490(uint32_t, const char16_t*, uint32_t, void*, uint32_t, void*,
-                                    XOverlapped* overlapped)
-{
-    return Finish(overlapped, kErrorNotLoggedOn);
-}
-
-// 0x82A04770. XStorageEnumerate
-uint32_t UsesStr_V_3i_OSInfo_helper_82A04770(uint32_t, const char16_t*, uint32_t, uint32_t, uint32_t, void*,
-                                             XOverlapped* overlapped)
-{
-    return Finish(overlapped, kErrorNotLoggedOn);
-}
-
-// 0x82A049F8. XStorageUploadFromMemory
-uint32_t UsesStr_leaderboard_upload_replay_helper_82A049F8(uint32_t, const char16_t*, uint32_t, const void*,
-                                                           XOverlapped* overlapped)
-{
-    return Finish(overlapped, kErrorNotLoggedOn);
-}
-
-// 0x82A057D0. XStorageBuildServerPath
-uint32_t Group82A057D0(uint32_t, uint32_t, const void*, uint32_t, const char16_t*, char16_t*, uint32_t*)
-{
-    return Finish(nullptr, kErrorNotLoggedOn);
-}
-
-// 0x82A05868. XStorageBuildServerPathByXuid
-uint32_t ReplaySaving_util_helper_82A05868(uint64_t, uint32_t, const void*, uint32_t, const char16_t*, char16_t*,
-                                           uint32_t*)
-{
-    return Finish(nullptr, kErrorNotLoggedOn);
-}
-
-// 0x82A057C8. A storage call's progress; none ever runs.
-uint32_t Group826C60D8_82A057C8(XOverlapped*, uint32_t* percent, void*, void*)
-{
-    if (percent)
-        *percent = 0;
-    return xam::kErrorNotFound;
-}
-
-// 0x82A04C88. XStringVerify. Nothing leaves this PC, so every text is fine; a string's result is its HRESULT.
+// 0x82A04C88. XStringVerify. Nobody checks texts now, so every one is fine; a string's result is its HRESULT.
 uint32_t Group82A04C88(uint32_t, const char*, uint32_t count, const void* strings, uint32_t resultsSize, void* results,
                        XOverlapped* overlapped)
 {
