@@ -55,7 +55,7 @@ public:
     int32_t neverHolds;                // 0x118, never holds
     uint32_t savedFilterInfo;      // 0x11C, the body's filter info from before it was held
     int32_t cancelsGravityWhenOff; // 0x120, while inactive, the body's gravity is cancelled
-    uint8_t unk124[0xC];
+    bool wasPlaced;                // set once the body was put on its targets while held; the Xbox has none
     Vec4 halfExtents;          // 0x130, the body's half extents about its origin
     HavokAabbPhantom* phantom; // 0x140
 };

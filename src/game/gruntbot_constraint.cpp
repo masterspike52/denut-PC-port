@@ -131,8 +131,9 @@ void GruntbotConstraint_Destroy(GruntbotConstraint* constraint)
         message.holder = constraint->holder;
         message.isHeld = 0;
         message.hasBlock = 0;
-        Entity* const target = constraint->target;
-        target->objectClass->handleMessage(reinterpret_cast<Object*>(target), &message);
+        // The target is already gone if its removal cleared it, which the Xbox doesn't check.
+        if (Entity* const target = constraint->target)
+            target->objectClass->handleMessage(reinterpret_cast<Object*>(target), &message);
     }
     if (constraint->breakableData)
     {

@@ -256,6 +256,7 @@ void Actuator::Hold()
     if (!HavokPhantom_World(phantom))
         hkpWorld_AddPhantom(HavokAction_World(this), phantom);
     isHeld = 1;
+    wasPlaced = false;
     savedFilterInfo = HavokEntity_FilterInfo(entity);
     HavokEntity_SetFilterInfo(entity, kHeldFilterInfo);
     hkpWorld_UpdateCollisionFilterOnEntity(t_threadContext.world, entity, 0, 1);
@@ -276,6 +277,10 @@ void Actuator::Activate()
 {
     cancelsGravityWhenOff = 0;
     isActive = 1;
+    // The Xbox's two steps a frame always placed the body before it got here.
+    // With one step it would be let go where it is each time, and fall.
+    if (isHeld && !wasPlaced)
+        UpdatePhantom();
     if (isHeld)
         Release();
     name = "Actuator (active)";
@@ -300,6 +305,7 @@ void Actuator_SetTargets(Actuator* actuator, const Vec4& position, const Vec4& r
 // is let go.
 bool Actuator::UpdatePhantom()
 {
+    wasPlaced = true;
     Matrix44 transform{};
     hkRotation_setFromQuaternion(&transform, &targetRotation);
     transform.r[3] = targetPosition;

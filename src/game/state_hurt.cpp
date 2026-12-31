@@ -510,13 +510,19 @@ int32_t entityStateFlyback_Init(Object* object, const ObjCreateParams* params)
     ++body->noInputCount;
     SetFlag(body, kActorBodyFlagIsInKnockDown);
 
+    // What hit it may be gone by now, and then it flies back from where it faces.
+    // The Xbox reads through the null pointer.
     const Entity* const attacker = body->attacker;
-    Vec4 way{entity->position.x - attacker->position.x, 0.0f, entity->position.z - attacker->position.z, 0.0f};
-    if (NearZero(way))
-        way = Vec3_Normalize(entity->transform.r[2]);
-    const Vec4 heading = Vec3_Normalize(attacker->velocity);
-    if (heading.x * way.x + heading.y * way.y + heading.z * way.z < 0.0f)
-        way = Vec4{-way.x, -way.y, -way.z, -way.w};
+    Vec4 way{-entity->transform.r[2].x, 0.0f, -entity->transform.r[2].z, 0.0f};
+    if (attacker)
+    {
+        way = Vec4{entity->position.x - attacker->position.x, 0.0f, entity->position.z - attacker->position.z, 0.0f};
+        if (NearZero(way))
+            way = Vec3_Normalize(entity->transform.r[2]);
+        const Vec4 heading = Vec3_Normalize(attacker->velocity);
+        if (heading.x * way.x + heading.y * way.y + heading.z * way.z < 0.0f)
+            way = Vec4{-way.x, -way.y, -way.z, -way.w};
+    }
     if (!NearZero(body->hitPush))
     {
         const float strength = Length3(body->hitPush);

@@ -1235,7 +1235,6 @@ const ObjectClass* EntityStateJump_GetClass()
 
 namespace
 {
-constexpr int32_t kStateFlybackAir = 64;
 constexpr int32_t kStateRolling = 101;
 constexpr int32_t kTypeVehicle = 267;
 
@@ -1293,7 +1292,7 @@ const TargetBox* Target(const Entity* entity)
 struct EntityStateJumpAtVehicle : ActorState
 {
     int32_t caughtState;        // 0x60, the state once it's on
-    int32_t unk64;              // 0x64, another state its params name
+    int32_t missedState;        // 0x64, and once it has missed, as its params name them
     float upForce;              // 0x68, the force up, as those below for each unit of its mass
     float launchForce;          // 0x6C, the one toward the vehicle
     float homingForce;          // 0x70, and the one that keeps it going there
@@ -1383,7 +1382,7 @@ int32_t entityStateJumpAtVehicle_Init(Object* object, const ObjCreateParams* par
     if (body->physicsKind != 1)
         return 0;
     self->caughtState = StateByName(own->caughtState);
-    self->unk64 = StateByName(own->unkE8);
+    self->missedState = StateByName(own->unkE8);
     const EntityStateJumpAtVehicleParams::Kind& kind = own->kinds[actorBody_GetSizeIndex(body)];
     self->leadTime = kind.leadTime;
     self->catchDistance = kind.catchDistance;
@@ -1445,7 +1444,7 @@ void entityStateJumpAtVehicle_CatchOnBlock(ActorState* state, ActorBody* body, E
     {
         if (record->otherEntity != world->background && !(record->flags & 1))
             continue;
-        self->nextState = kStateFlybackAir;
+        self->nextState = self->missedState;
         return;
     }
 }
@@ -1469,7 +1468,7 @@ void entityStateJumpAtVehicle_CatchOnWhole(ActorState* state, ActorBody* body, E
     {
         if ((record->flags & 1) && record->otherEntity == world->background)
         {
-            self->nextState = kStateFlybackAir;
+            self->nextState = self->missedState;
             return;
         }
         if ((record->flags & 4) || contact->otherEntity != vehicle || !vehicle->rigidBody)
@@ -1489,12 +1488,12 @@ void entityStateJumpAtVehicle_Step(Object* object, ActorBody* body, Entity* enti
         if (!Flag(body, kActorBodyFlagIsOnTheFloor))
             self->phase = 2;
         else if ((self->launchFrames += entity->frameTime * kXboxFrameRate) > 10.0f)
-            self->nextState = kStateFlybackAir;
+            self->nextState = self->missedState;
     }
     else if (self->phase == 2)
     {
         if (!self->vehicle || !self->vehicle->rigidBody)
-            self->nextState = kStateFlybackAir;
+            self->nextState = self->missedState;
         else if (self->vehicle->type == kTypeVehicle)
             entityStateJumpAtVehicle_CatchOnBlock(self, body, entity, world);
         else
